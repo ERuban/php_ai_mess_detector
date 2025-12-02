@@ -1,0 +1,283 @@
+# CLAUDE.md — Руководство для ИИ агентов
+
+**AI Mess Detector** — CLI-инструмент статического анализа PHP кода
+
+---
+
+## Обязательно прочитай
+
+**Перед началом работы:**
+1. Этот файл (CLAUDE.md) — правила работы
+2. [ARCHITECTURE.md](docs/ARCHITECTURE.md) — понимание архитектуры
+3. Документ в `/docs` для текущей задачи
+
+**Перед реализацией компонента:**
+- Прочитай соответствующий документ в `/docs`
+- Проверь Definition of Done в конце документа
+- Изучи связанные интерфейсы в `/docs/CORE.md`
+
+---
+
+## Структура проекта
+
+```
+src/
+├── Core/                   # Контракты и примитивы (CORE.md)
+│   ├── Metric/             # MetricBag, MetricCollectorInterface
+│   ├── Rule/               # RuleInterface, RuleCategory
+│   ├── Violation/          # Violation, Severity, SymbolPath
+│   └── Exception/
+│
+├── Metrics/                # Коллекторы метрик (METRICS.md)
+│   ├── Complexity/         # CyclomaticComplexityCollector
+│   ├── Size/               # LocCollector, ClassCountCollector
+│   └── Halstead/
+│
+├── Rules/                  # Правила анализа (RULES.md)
+│   ├── Complexity/         # CyclomaticComplexityRule
+│   ├── Size/               # NamespaceSizeRule
+│   └── Module/
+│
+├── Analysis/               # Оркестрация (ANALYSIS.md)
+│   ├── Analyzer.php        # Главный оркестратор
+│   ├── Discovery/          # FileDiscoveryInterface
+│   ├── Namespace/          # PSR-4, Tokenizer детекторы
+│   ├── Collector/          # CompositeCollector
+│   ├── Aggregator/         # MetricAggregator
+│   └── Repository/         # InMemory/SqliteMetricRepository
+│
+├── Reporting/              # Вывод (REPORTING.md)
+│   └── Formatter/          # Text, JSON, Checkstyle
+│
+├── Configuration/          # Конфигурация (CONFIGURATION.md)
+│   └── Loader/             # YamlConfigLoader
+│
+└── Infrastructure/         # CLI, DI, кеш (INFRASTRUCTURE.md, CACHING.md)
+    ├── Ast/                # PhpFileParser, CachedFileParser
+    ├── Cache/              # FileCache
+    ├── DependencyInjection/
+    └── Console/            # AnalyzeCommand
+```
+
+---
+
+## Критические правила
+
+### 1. Граф зависимостей (НЕ НАРУШАТЬ!)
+
+```
+Infrastructure → Analysis → Metrics/Rules/Reporting/Configuration → Core
+```
+
+- **Core** не зависит ни от чего (только PHP + php-parser types)
+- **Infrastructure** зависит от всех доменов
+- Зависимости только ВНИЗ по графу
+
+### 2. Stateless Rules, Stateful-per-file Collectors
+
+```php
+// ✅ Правильно: Rule читает готовые метрики
+public function analyze(AnalysisContext $context): array {
+    foreach ($context->metrics->all(SymbolType::Method) as $method) {
+        $ccn = $context->metrics->get($method->symbolPath);
+    }
+}
+
+// ❌ Неправильно: Rule обходит AST
+public function analyze(AnalysisContext $context): array {
+    $traverser = new NodeTraverser(); // WRONG!
+}
+```
+
+### 3. Разделение фаз pipeline
+
+```
+Collection (parallel) → Aggregation → Analysis → Reporting
+     ↓                      ↓            ↓           ↓
+  MetricBag[]        AggregatedMetrics  Violation[]  Output
+```
+
+- **Collection** — единственная параллелизуемая фаза (85-95% времени)
+- **Aggregation/Analysis/Reporting** — последовательные, быстрые
+
+### 4. SymbolPath для идентификации
+
+```php
+// ✅ Используй SymbolPath для violations и метрик
+SymbolPath::forMethod('App\Service', 'UserService', 'calculate');
+SymbolPath::forClass('App\Service', 'UserService');
+SymbolPath::forNamespace('App\Service');
+SymbolPath::forFile('src/Service/UserService.php');
+
+// ❌ Не используй строковые FQN напрямую
+$repository->forMethod('App\Service\UserService::calculate'); // OLD API
+```
+
+### 5. Atomic cache writes
+
+```php
+// ✅ Правильно: atomic rename
+$tmp = $path . '.tmp.' . getmypid();
+file_put_contents($tmp, serialize($data));
+rename($tmp, $path);
+
+// ❌ Неправильно: прямая запись (race condition)
+file_put_contents($path, serialize($data));
+```
+
+### 6. Анонимные классы — игнорировать
+
+```php
+// В ClassCountCollector:
+if ($node instanceof Class_ && $node->name !== null) {
+    // именованный класс — считаем
+}
+// anonymous — пропускаем
+```
+
+---
+
+## Порядок реализации
+
+### Этап 1: Core
+1. Severity, RuleCategory (enums)
+2. Location, SymbolPath, Violation (VO)
+3. MetricBag, AggregatedMetrics (VO)
+4. Все интерфейсы
+
+**DoD:** PHPStan level 9, unit-тесты для VO
+
+### Этап 2: Infrastructure/Ast
+1. PhpFileParser
+2. CacheInterface, FileCache, CacheKeyGenerator
+3. CachedFileParser
+4. FileParserFactory
+
+**DoD:** Парсинг работает, кеш с atomic writes
+
+### Этап 3: Metrics
+1. CyclomaticComplexityCollector + Visitor
+2. ClassCountCollector
+3. LocCollector
+
+**DoD:** Коллекторы возвращают корректные MetricBag
+
+### Этап 4: Analysis
+1. FileDiscovery
+2. NamespaceDetectors (PSR-4, Tokenizer, Chain)
+3. CompositeCollector
+4. InMemoryMetricRepository, SqliteMetricRepository
+5. MetricRepositoryFactory
+6. MetricAggregator
+7. Analyzer
+
+**DoD:** 4-фазный pipeline работает end-to-end
+
+### Этап 5: Rules
+1. CyclomaticComplexityRule
+2. NamespaceSizeRule
+
+**DoD:** Правила генерируют корректные Violation
+
+### Этап 6: Reporting
+1. TextFormatter
+2. FormatterRegistry
+
+**DoD:** Вывод читаемый, exit codes корректные
+
+### Этап 7: Configuration
+1. YamlConfigLoader
+2. RuleOptionsFactory
+3. CliOptionsParser
+
+**DoD:** Конфиг мержится: defaults → file → CLI
+
+### Этап 8: Infrastructure/Console
+1. ContainerFactory + CompilerPasses
+2. AnalyzeCommand
+3. bin/aimd
+
+**DoD:** `bin/aimd analyze src/` работает
+
+---
+
+## Технологический стек
+
+| Инструмент | Версия | Назначение |
+|------------|--------|-----------|
+| PHP | ^8.4 | Runtime |
+| nikic/php-parser | ^5.0 | Парсинг AST |
+| symfony/console | ^8.0 | CLI |
+| symfony/dependency-injection | ^8.0 | DI контейнер |
+| PHPUnit | ^12.0 | Тесты |
+| PHPStan | ^2.0, level 8 | Статический анализ |
+| PHP-CS-Fixer | ^3.0 | Code style (PER-CS 2.0) |
+| Deptrac | ^2.0 | Архитектурные слои |
+
+## Команды
+
+```bash
+# Установка зависимостей
+composer install
+
+# Тесты
+composer test           # PHPUnit
+composer test:coverage  # с coverage
+
+# Статический анализ
+composer phpstan        # PHPStan level 8
+
+# Архитектурные правила
+composer deptrac        # Проверка слоёв
+
+# Полная валидация
+composer check          # tests + phpstan + deptrac
+
+# Code style
+composer cs-fix         # PHP-CS-Fixer
+```
+
+---
+
+## Процесс работы
+
+### После каждого этапа
+
+1. `composer check` — тесты + phpstan + deptrac
+2. Исправить все ошибки
+3. Коммит с описанием этапа
+
+### При реализации компонента
+
+1. Прочитай документ в `/docs`
+2. Реализуй контракт (интерфейс)
+3. Напиши unit-тесты
+4. Проверь граничные случаи из документа
+5. `composer check`
+
+### Формат коммитов
+
+```
+<тип>: краткое описание
+
+Детали (опционально)
+
+🤖 Generated with Claude Code
+Co-Authored-By: Claude <noreply@anthropic.com>
+```
+
+Типы: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
+
+---
+
+## Связанные документы
+
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — общая архитектура
+- [CORE.md](docs/CORE.md) — контракты и примитивы
+- [METRICS.md](docs/METRICS.md) — коллекторы метрик
+- [RULES.md](docs/RULES.md) — правила анализа
+- [ANALYSIS.md](docs/ANALYSIS.md) — оркестрация
+- [REPORTING.md](docs/REPORTING.md) — форматирование
+- [CONFIGURATION.md](docs/CONFIGURATION.md) — конфигурация
+- [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) — CLI, DI
+- [CACHING.md](docs/CACHING.md) — кеширование

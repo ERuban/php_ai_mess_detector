@@ -1,0 +1,17 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use AiMessDetector\Infrastructure\Console\Application;
+
+require_once dirname(__DIR__) . '/vendor/autoload.php';
+
+// TODO: Initialize DI container and run application
+// $container = ContainerFactory::create();
+// $application = $container->get(Application::class);
+// exit($application->run());
+
+echo "AI Mess Detector - CLI tool for PHP static analysis\n";
+echo "Not yet implemented. See docs/ for architecture.\n";
+exit(0);
