@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Metrics\Complexity;
 
+use AiMessDetector\Core\Metric\MethodWithMetrics;
+use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Metrics\ResettableVisitorInterface;
 use PhpParser\Node;
 use PhpParser\Node\Expr\BinaryOp\BooleanAnd;
@@ -47,6 +49,9 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
     /** @var array<string, int> Method/function FQN => complexity */
     private array $complexities = [];
 
+    /** @var array<string, array{namespace: ?string, class: ?string, method: string, line: int}> FQN => method info */
+    private array $methodInfos = [];
+
     /** @var list<array{fqn: string, depth: int}> Stack of nested methods/functions */
     private array $methodStack = [];
 
@@ -57,6 +62,7 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
     public function reset(): void
     {
         $this->complexities = [];
+        $this->methodInfos = [];
         $this->methodStack = [];
         $this->currentNamespace = null;
         $this->currentClass = null;
@@ -69,6 +75,31 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
     public function getComplexities(): array
     {
         return $this->complexities;
+    }
+
+    /**
+     * Returns structured method metrics for each analyzed method.
+     *
+     * @return list<MethodWithMetrics>
+     */
+    public function getMethodsWithMetrics(): array
+    {
+        $result = [];
+
+        foreach ($this->methodInfos as $fqn => $info) {
+            $metrics = new MetricBag();
+            $metrics->set('ccn', $this->complexities[$fqn] ?? 1);
+
+            $result[] = new MethodWithMetrics(
+                namespace: $info['namespace'],
+                class: $info['class'],
+                method: $info['method'],
+                line: $info['line'],
+                metrics: $metrics,
+            );
+        }
+
+        return $result;
     }
 
     public function enterNode(Node $node): ?int
@@ -98,7 +129,7 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         // Start of a method
         if ($node instanceof ClassMethod) {
             $fqn = $this->buildMethodFqn($node->name->toString());
-            $this->startMethod($fqn);
+            $this->startMethod($fqn, $node->name->toString(), $node->getStartLine());
 
             return null;
         }
@@ -106,7 +137,7 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         // Start of a function
         if ($node instanceof Function_) {
             $fqn = $this->buildFunctionFqn($node->name->toString());
-            $this->startMethod($fqn);
+            $this->startMethod($fqn, $node->name->toString(), $node->getStartLine());
 
             return null;
         }
@@ -115,7 +146,8 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         if ($node instanceof Closure) {
             ++$this->closureCounter;
             $fqn = $this->buildClosureFqn();
-            $this->startMethod($fqn);
+            $closureName = '{closure#' . $this->closureCounter . '}';
+            $this->startMethod($fqn, $closureName, $node->getStartLine());
 
             return null;
         }
@@ -160,11 +192,18 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         return null;
     }
 
-    private function startMethod(string $fqn): void
+    private function startMethod(string $fqn, string $methodName, int $line): void
     {
         $this->methodStack[] = ['fqn' => $fqn, 'depth' => \count($this->methodStack)];
         // Initialize with base complexity of 1
         $this->complexities[$fqn] = 1;
+        // Store method info for later retrieval
+        $this->methodInfos[$fqn] = [
+            'namespace' => $this->currentNamespace,
+            'class' => $this->currentClass,
+            'method' => $methodName,
+            'line' => $line,
+        ];
     }
 
     private function endMethod(): void

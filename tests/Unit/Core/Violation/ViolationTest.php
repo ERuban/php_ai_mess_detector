@@ -84,7 +84,7 @@ final class ViolationTest extends TestCase
     {
         $violation = new Violation(
             location: new Location('src/functions.php', 5),
-            symbolPath: SymbolPath::forGlobalFunction('myFunction'),
+            symbolPath: SymbolPath::forGlobalFunction('', 'myFunction'),
             ruleName: 'cyclomatic-complexity',
             message: 'Function has high complexity',
             severity: Severity::Warning,

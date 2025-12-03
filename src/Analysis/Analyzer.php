@@ -10,6 +10,7 @@ use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Exception\ParseException;
+use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleInterface;
@@ -67,6 +68,9 @@ final class Analyzer
                 $fileSymbol = SymbolPath::forFile($file->getPathname());
                 $repository->add($fileSymbol, $metrics, $file->getPathname(), 1);
 
+                // Extract and register method-level metrics from specialized collectors
+                $this->registerMethodMetrics($repository, $file->getPathname());
+
                 $filesAnalyzed++;
             } catch (ParseException) {
                 $filesSkipped++;
@@ -105,5 +109,31 @@ final class Analyzer
         }
 
         return $violations;
+    }
+
+    /**
+     * Extracts method-level metrics from collectors and registers them in repository.
+     */
+    private function registerMethodMetrics(InMemoryMetricRepository $repository, string $filePath): void
+    {
+        foreach ($this->compositeCollector->getCollectors() as $collector) {
+            if ($collector instanceof MethodMetricsProviderInterface) {
+                foreach ($collector->getMethodsWithMetrics() as $methodWithMetrics) {
+                    $symbolPath = $methodWithMetrics->getSymbolPath();
+
+                    // Skip closures and other symbols without stable identity
+                    if ($symbolPath === null) {
+                        continue;
+                    }
+
+                    $repository->add(
+                        $symbolPath,
+                        $methodWithMetrics->metrics,
+                        $filePath,
+                        $methodWithMetrics->line,
+                    );
+                }
+            }
+        }
     }
 }

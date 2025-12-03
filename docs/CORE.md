@@ -11,6 +11,8 @@ Core/
 ├── Metric/
 │   ├── MetricBag.php
 │   ├── MetricCollectorInterface.php
+│   ├── MethodMetricsProviderInterface.php
+│   ├── MethodWithMetrics.php
 │   ├── MetricRepositoryInterface.php
 │   └── AggregatedMetrics.php
 ├── Rule/
@@ -47,6 +49,32 @@ Core/
 - `reset(): void` — сброс состояния visitor между файлами
 
 **Теги DI:** `aimd.collector`
+
+### MethodMetricsProviderInterface
+
+Опциональный интерфейс для коллекторов, предоставляющих метрики на уровне методов/функций.
+
+Позволяет Analyzer извлекать детальные метрики без знания о конкретных типах коллекторов.
+Это обеспечивает корректное разделение слоёв: Analysis зависит от Core-абстракций, не от Metrics-реализаций.
+
+**Методы:**
+- `getMethodsWithMetrics(): list<MethodWithMetrics>` — возвращает метрики методов после обхода AST
+
+**Использование:** Реализуется коллекторами, которые собирают метрики на уровне методов (например, CyclomaticComplexityCollector).
+
+### MethodWithMetrics
+
+Value Object — метод/функция с собранными метриками.
+
+**Поля:**
+- `namespace: ?string` — namespace (null для глобальных функций)
+- `class: ?string` — имя класса (null для функций)
+- `method: string` — имя метода/функции
+- `line: int` — номер строки
+- `metrics: MetricBag` — собранные метрики
+
+**Методы:**
+- `getSymbolPath(): ?SymbolPath` — создаёт SymbolPath (null для closures)
 
 ### MetricBag
 
@@ -183,7 +211,7 @@ Value Object — агрегированные метрики для namespace/mo
 - `forClass(namespace, class): self`
 - `forNamespace(namespace): self`
 - `forFile(path): self`
-- `forGlobalFunction(function): self`
+- `forGlobalFunction(namespace, function): self`
 
 **Примеры canonical:**
 - `App\Service\UserService::calculateTotal` — метод

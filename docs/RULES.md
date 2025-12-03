@@ -180,6 +180,6 @@ Rules/
 
 - Метод без метрики `ccn` → пропускать (коллектор не запущен)
 - Namespace без классов → `classCount = 0`, не генерировать violation
-- Глобальные функции → `SymbolPath::forGlobalFunction(name)`
+- Глобальные функции → `SymbolPath::forGlobalFunction(namespace, name)`
 - Анонимные классы → не учитывать
 - Методы в trait → `SymbolPath::forMethod(namespace, trait, method)`

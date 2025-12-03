@@ -46,7 +46,7 @@ deptrac:
           value: src/Infrastructure/.*
 
   ruleset:
-    # Core has no dependencies (except PHP and php-parser types)
+    # Core has no dependencies on other internal layers
     Core: []
 
     # Domain layers depend only on Core

@@ -59,7 +59,7 @@ final class SymbolPathTest extends TestCase
         ];
 
         yield 'global function' => [
-            SymbolPath::forGlobalFunction('globalFunction'),
+            SymbolPath::forGlobalFunction('', 'globalFunction'),
             '::globalFunction',
         ];
     }
@@ -102,7 +102,7 @@ final class SymbolPathTest extends TestCase
 
     public function testForGlobalFunctionCreatesCorrectSymbolPath(): void
     {
-        $symbolPath = SymbolPath::forGlobalFunction('myFunction');
+        $symbolPath = SymbolPath::forGlobalFunction('', 'myFunction');
 
         self::assertNull($symbolPath->namespace);
         self::assertNull($symbolPath->type);

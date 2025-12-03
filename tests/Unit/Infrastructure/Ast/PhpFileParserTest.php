@@ -11,6 +11,8 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Declare_;
 use PhpParser\Node\Stmt\Namespace_;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Constraint\IsType;
+use PHPUnit\Framework\NativeType;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use SplFileInfo;
@@ -112,7 +114,7 @@ final class PhpFileParserTest extends TestCase
         $mockParser = $this->createMock(\PhpParser\Parser::class);
         $mockParser->expects(self::once())
             ->method('parse')
-            ->with(self::isType('string'))
+            ->with(new IsType(NativeType::String))
             ->willReturn([]);
 
         $fileParser = new PhpFileParser($mockParser);

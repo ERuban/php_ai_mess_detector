@@ -130,7 +130,7 @@ TEXT;
         $report = ReportBuilder::create()
             ->addViolation(new Violation(
                 location: new Location('src/functions.php', 5),
-                symbolPath: SymbolPath::forGlobalFunction('myComplexFunction'),
+                symbolPath: SymbolPath::forGlobalFunction('', 'myComplexFunction'),
                 ruleName: 'cyclomatic-complexity',
                 message: 'Function has complexity of 20',
                 severity: Severity::Warning,

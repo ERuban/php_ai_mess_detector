@@ -50,10 +50,10 @@ final readonly class SymbolPath
         );
     }
 
-    public static function forGlobalFunction(string $function): self
+    public static function forGlobalFunction(string $namespace, string $function): self
     {
         return new self(
-            namespace: null,
+            namespace: $namespace !== '' ? $namespace : null,
             type: null,
             member: $function,
         );
@@ -67,7 +67,8 @@ final readonly class SymbolPath
      * - App\Service\UserService — class
      * - file:src/Service/UserService.php — file
      * - App\Service — namespace
-     * - ::globalFunction — global function
+     * - App\Utils::helper — namespaced function
+     * - ::globalFunction — global function (no namespace)
      */
     public function toCanonical(): string
     {
@@ -75,7 +76,12 @@ final readonly class SymbolPath
             return 'file:' . $this->filePath;
         }
 
+        // Global function (no type, has member)
         if ($this->member !== null && $this->type === null) {
+            if ($this->namespace !== null) {
+                return $this->namespace . '::' . $this->member;
+            }
+
             return '::' . $this->member;
         }
 
