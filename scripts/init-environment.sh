@@ -177,24 +177,9 @@ fi
 # Определяем версию PHP для путей
 PHP_VERSION=$(php -r "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;")
 PHP_INI_DIR="/etc/php/${PHP_VERSION}/cli/conf.d"
-PHP_MODS_DIR="/etc/php/${PHP_VERSION}/mods-available"
 
-# Шаг 1: Удаляем сломанные конфигурации pcov (которые вызывают warnings)
-log_info "Проверка конфигурации PHP расширений..."
-
-# Ищем и удаляем все конфигурации pcov которые ссылаются на несуществующий .so
-# Проверяем только если pcov НЕ загружается (значит конфиг сломан)
-if ! php -m 2>/dev/null | grep -q "^pcov$"; then
-    # Используем find для поиска ini файлов с pcov
-    while IFS= read -r ini_file; do
-        if [ -n "$ini_file" ] && [ -f "$ini_file" ]; then
-            log_info "Удаление сломанной конфигурации: $ini_file"
-            rm -f "$ini_file" 2>/dev/null || true
-        fi
-    done < <(find /etc/php -name "*pcov*.ini" -type f 2>/dev/null || true)
-fi
-
-# Шаг 2: Установка PCOV (быстрый драйвер code coverage)
+# Установка PCOV (быстрый драйвер code coverage)
+# В базовом образе есть pcov.ini, но pcov.so отсутствует — нужно доустановить
 if ! php -m 2>/dev/null | grep -q "^pcov$"; then
     log_info "Установка PCOV для code coverage..."
 
