@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Rules\Size;
 
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Violation\Severity;
 
 /**
  * Options for NamespaceSizeRule.
@@ -33,5 +34,23 @@ final readonly class NamespaceSizeOptions implements RuleOptionsInterface
             countTraits: (bool) ($config['countTraits'] ?? true),
             countEnums: (bool) ($config['countEnums'] ?? true),
         );
+    }
+
+    public function isEnabled(): bool
+    {
+        return $this->enabled;
+    }
+
+    public function getSeverity(int|float $value): ?Severity
+    {
+        if ($value >= $this->errorThreshold) {
+            return Severity::Error;
+        }
+
+        if ($value >= $this->warningThreshold) {
+            return Severity::Warning;
+        }
+
+        return null;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Rules\Complexity;
 
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Violation\Severity;
 
 /**
  * Options for CyclomaticComplexityRule.
@@ -27,5 +28,23 @@ final readonly class CyclomaticComplexityOptions implements RuleOptionsInterface
             warningThreshold: (int) ($config['warningThreshold'] ?? 10),
             errorThreshold: (int) ($config['errorThreshold'] ?? 20),
         );
+    }
+
+    public function isEnabled(): bool
+    {
+        return $this->enabled;
+    }
+
+    public function getSeverity(int|float $value): ?Severity
+    {
+        if ($value >= $this->errorThreshold) {
+            return Severity::Error;
+        }
+
+        if ($value >= $this->warningThreshold) {
+            return Severity::Warning;
+        }
+
+        return null;
     }
 }
