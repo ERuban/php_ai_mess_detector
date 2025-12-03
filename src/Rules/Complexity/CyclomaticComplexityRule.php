@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace AiMessDetector\Rules\Complexity;
 
 use AiMessDetector\Core\Metric\MetricBag;
-use AiMessDetector\Core\Metric\SymbolType;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\Violation;
@@ -111,5 +111,16 @@ final class CyclomaticComplexityRule extends AbstractRule
     public static function getOptionsClass(): string
     {
         return CyclomaticComplexityOptions::class;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getCliAliases(): array
+    {
+        return [
+            'cc-warning' => 'warningThreshold',
+            'cc-error' => 'errorThreshold',
+        ];
     }
 }

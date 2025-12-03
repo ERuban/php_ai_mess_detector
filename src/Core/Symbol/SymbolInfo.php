@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Core\Metric;
+namespace AiMessDetector\Core\Symbol;
 
 use AiMessDetector\Core\Violation\SymbolPath;
 

@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Configuration;
 
-use AiMessDetector\Configuration\CliOptionsParser;
+use AiMessDetector\Configuration\RuleOptionsParser;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
-#[CoversClass(CliOptionsParser::class)]
-final class CliOptionsParserTest extends TestCase
+#[CoversClass(RuleOptionsParser::class)]
+final class RuleOptionsParserTest extends TestCase
 {
-    private CliOptionsParser $parser;
+    private RuleOptionsParser $parser;
 
     protected function setUp(): void
     {
-        $this->parser = new CliOptionsParser();
+        // Create parser with short aliases like rules would provide
+        $this->parser = new RuleOptionsParser([
+            'cc-warning' => ['rule' => 'cyclomatic-complexity', 'option' => 'warningThreshold'],
+            'cc-error' => ['rule' => 'cyclomatic-complexity', 'option' => 'errorThreshold'],
+            'ns-warning' => ['rule' => 'namespace-size', 'option' => 'warningThreshold'],
+            'ns-error' => ['rule' => 'namespace-size', 'option' => 'errorThreshold'],
+        ]);
     }
 
     public function testParseRuleOptionsBasic(): void
@@ -120,43 +126,22 @@ final class CliOptionsParserTest extends TestCase
         ], $result);
     }
 
-    public function testParseShortOptions(): void
+    public function testParseShortAlias(): void
     {
-        $result = $this->parser->parseShortOptions(
-            ccWarning: 10,
-            ccError: 20,
-            nsWarning: 15,
-            nsError: 25,
-        );
+        $result = $this->parser->parseShortAlias('cc-warning', 10);
 
         self::assertSame([
-            'cyclomatic-complexity' => [
-                'warningThreshold' => 10,
-                'errorThreshold' => 20,
-            ],
-            'namespace-size' => [
-                'warningThreshold' => 15,
-                'errorThreshold' => 25,
-            ],
+            'rule' => 'cyclomatic-complexity',
+            'option' => 'warningThreshold',
+            'value' => 10,
         ], $result);
     }
 
-    public function testParseShortOptionsPartial(): void
+    public function testParseShortAliasUnknown(): void
     {
-        $result = $this->parser->parseShortOptions(
-            ccWarning: 10,
-        );
+        $result = $this->parser->parseShortAlias('unknown-alias', 10);
 
-        self::assertSame([
-            'cyclomatic-complexity' => ['warningThreshold' => 10],
-        ], $result);
-    }
-
-    public function testParseShortOptionsEmpty(): void
-    {
-        $result = $this->parser->parseShortOptions();
-
-        self::assertSame([], $result);
+        self::assertNull($result);
     }
 
     public function testParseDisabledRules(): void
@@ -183,46 +168,12 @@ final class CliOptionsParserTest extends TestCase
         self::assertSame(['cyclomatic-complexity'], $result);
     }
 
-    public function testParseAll(): void
+    public function testParserWithoutAliases(): void
     {
-        $result = $this->parser->parseAll(
-            ruleOpts: [
-                'cyclomatic-complexity:errorThreshold=30',
-            ],
-            ccWarning: 10,
-            ccError: 20, // This will be overridden by ruleOpts
-            disableRules: ['namespace-size'],
-            onlyRules: ['cyclomatic-complexity'],
-        );
+        $parser = new RuleOptionsParser();
 
-        // ruleOpts override short options
-        self::assertSame(10, $result['rules']['cyclomatic-complexity']['warningThreshold']);
-        self::assertSame(30, $result['rules']['cyclomatic-complexity']['errorThreshold']);
+        $result = $parser->parseShortAlias('cc-warning', 10);
 
-        self::assertSame(['namespace-size'], $result['disabledRules']);
-        self::assertSame(['cyclomatic-complexity'], $result['onlyRules']);
-    }
-
-    public function testParseAllShortOptionsHaveLowerPriority(): void
-    {
-        $result = $this->parser->parseAll(
-            ruleOpts: [
-                'cyclomatic-complexity:warningThreshold=100',
-            ],
-            ccWarning: 10, // This will be overridden
-        );
-
-        self::assertSame(100, $result['rules']['cyclomatic-complexity']['warningThreshold']);
-    }
-
-    public function testParseAllEmpty(): void
-    {
-        $result = $this->parser->parseAll();
-
-        self::assertSame([
-            'rules' => [],
-            'disabledRules' => [],
-            'onlyRules' => [],
-        ], $result);
+        self::assertNull($result);
     }
 }

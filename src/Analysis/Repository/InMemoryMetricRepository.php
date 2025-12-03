@@ -7,8 +7,8 @@ namespace AiMessDetector\Analysis\Repository;
 use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
-use AiMessDetector\Core\Metric\SymbolInfo;
-use AiMessDetector\Core\Metric\SymbolType;
+use AiMessDetector\Core\Symbol\SymbolInfo;
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
 
 final class InMemoryMetricRepository implements MetricRepositoryInterface

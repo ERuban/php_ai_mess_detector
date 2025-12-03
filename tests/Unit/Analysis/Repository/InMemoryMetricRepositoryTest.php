@@ -7,7 +7,7 @@ namespace AiMessDetector\Tests\Unit\Analysis\Repository;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
-use AiMessDetector\Core\Metric\SymbolType;
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;

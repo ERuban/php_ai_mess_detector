@@ -7,7 +7,7 @@ namespace AiMessDetector\Analysis\Aggregator;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
-use AiMessDetector\Core\Metric\SymbolType;
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
 
 final class MetricAggregator

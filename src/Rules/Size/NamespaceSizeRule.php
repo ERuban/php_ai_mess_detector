@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace AiMessDetector\Rules\Size;
 
 use AiMessDetector\Core\Metric\AggregatedMetrics;
-use AiMessDetector\Core\Metric\SymbolType;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\Violation;
@@ -109,5 +109,16 @@ final class NamespaceSizeRule extends AbstractRule
     public static function getOptionsClass(): string
     {
         return NamespaceSizeOptions::class;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getCliAliases(): array
+    {
+        return [
+            'ns-warning' => 'warningThreshold',
+            'ns-error' => 'errorThreshold',
+        ];
     }
 }

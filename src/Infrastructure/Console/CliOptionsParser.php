@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\Console;
 
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\RuleOptionsParser;
 use Symfony\Component\Console\Input\InputInterface;
 
 /**
- * Parses CLI options into configuration arrays.
+ * Parses CLI options from Symfony Console InputInterface.
  */
-final class CliOptionsParser
+final readonly class CliOptionsParser
 {
+    public function __construct(
+        private RuleOptionsParser $ruleOptionsParser,
+    ) {}
+
     /**
      * Parse CLI input into AnalysisConfiguration overrides.
      *
@@ -60,98 +65,39 @@ final class CliOptionsParser
     {
         $ruleOptions = [];
 
-        // Cyclomatic complexity thresholds
-        $ccWarning = $input->getOption('cc-warning');
-        $ccError = $input->getOption('cc-error');
-
-        if ($ccWarning !== null || $ccError !== null) {
-            $ruleOptions['cyclomatic-complexity'] = [];
-            if ($ccWarning !== null) {
-                $ruleOptions['cyclomatic-complexity']['warningThreshold'] = (int) $ccWarning;
-            }
-            if ($ccError !== null) {
-                $ruleOptions['cyclomatic-complexity']['errorThreshold'] = (int) $ccError;
-            }
-        }
-
-        // Namespace size thresholds
-        $nsWarning = $input->getOption('ns-warning');
-        $nsError = $input->getOption('ns-error');
-
-        if ($nsWarning !== null || $nsError !== null) {
-            $ruleOptions['namespace-size'] = [];
-            if ($nsWarning !== null) {
-                $ruleOptions['namespace-size']['warningThreshold'] = (int) $nsWarning;
-            }
-            if ($nsError !== null) {
-                $ruleOptions['namespace-size']['errorThreshold'] = (int) $nsError;
-            }
-        }
-
-        // Generic rule options from --rule-opt
+        // Parse generic --rule-opt options
         $genericOptions = $input->getOption('rule-opt');
         if (\is_array($genericOptions)) {
-            foreach ($genericOptions as $option) {
-                $parsed = $this->parseRuleOption($option);
-                if ($parsed !== null) {
-                    [$ruleName, $optionName, $value] = $parsed;
-                    $ruleOptions[$ruleName][$optionName] = $value;
-                }
+            /** @var list<string> $genericOptions */
+            $ruleOptions = $this->ruleOptionsParser->parseRuleOptions($genericOptions);
+        }
+
+        // Parse short aliases
+        $shortAliases = ['cc-warning', 'cc-error', 'ns-warning', 'ns-error'];
+        foreach ($shortAliases as $alias) {
+            $value = $input->getOption($alias);
+            if ($value === null) {
+                continue;
+            }
+
+            $parsed = $this->ruleOptionsParser->parseShortAlias($alias, (int) $value);
+            if ($parsed === null) {
+                continue;
+            }
+
+            $ruleName = $parsed['rule'];
+            $optionName = $parsed['option'];
+
+            if (!isset($ruleOptions[$ruleName])) {
+                $ruleOptions[$ruleName] = [];
+            }
+
+            // Short aliases have lower priority than --rule-opt
+            if (!isset($ruleOptions[$ruleName][$optionName])) {
+                $ruleOptions[$ruleName][$optionName] = $parsed['value'];
             }
         }
 
         return $ruleOptions;
-    }
-
-    /**
-     * Parse a single rule option string like "rule-name:option=value".
-     *
-     * @return array{0: string, 1: string, 2: mixed}|null
-     */
-    private function parseRuleOption(string $option): ?array
-    {
-        // Format: rule-name:option=value
-        if (!str_contains($option, ':') || !str_contains($option, '=')) {
-            return null;
-        }
-
-        [$rulePart, $valuePart] = explode(':', $option, 2);
-        if (!str_contains($valuePart, '=')) {
-            return null;
-        }
-
-        [$optionName, $rawValue] = explode('=', $valuePart, 2);
-
-        // Parse value type
-        $value = $this->parseValue($rawValue);
-
-        return [$rulePart, $optionName, $value];
-    }
-
-    /**
-     * Parse a string value into appropriate type.
-     */
-    private function parseValue(string $value): mixed
-    {
-        // Boolean
-        if ($value === 'true') {
-            return true;
-        }
-        if ($value === 'false') {
-            return false;
-        }
-
-        // Integer
-        if (ctype_digit($value) || (str_starts_with($value, '-') && ctype_digit(substr($value, 1)))) {
-            return (int) $value;
-        }
-
-        // Float
-        if (is_numeric($value) && str_contains($value, '.')) {
-            return (float) $value;
-        }
-
-        // String
-        return $value;
     }
 }

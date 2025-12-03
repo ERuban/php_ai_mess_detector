@@ -5,25 +5,20 @@ declare(strict_types=1);
 namespace AiMessDetector\Configuration;
 
 /**
- * Parses CLI options for rules.
+ * Parses CLI rule options.
  *
  * Supports:
- * - Short aliases: --cc-warning=N, --cc-error=N, --ns-warning=N, --ns-error=N
  * - Unified format: --rule-opt=RULE:OPTION=VALUE
+ * - Short aliases defined by rules (e.g., --cc-warning=N)
  */
-final readonly class CliOptionsParser
+final readonly class RuleOptionsParser
 {
     /**
-     * Short option aliases mapping to rule:option.
-     *
-     * @var array<string, array{rule: string, option: string}>
+     * @param array<string, array{rule: string, option: string}> $shortAliases
      */
-    private const array SHORT_ALIASES = [
-        'cc-warning' => ['rule' => 'cyclomatic-complexity', 'option' => 'warningThreshold'],
-        'cc-error' => ['rule' => 'cyclomatic-complexity', 'option' => 'errorThreshold'],
-        'ns-warning' => ['rule' => 'namespace-size', 'option' => 'warningThreshold'],
-        'ns-error' => ['rule' => 'namespace-size', 'option' => 'errorThreshold'],
-    ];
+    public function __construct(
+        private array $shortAliases = [],
+    ) {}
 
     /**
      * Parses --rule-opt format options.
@@ -55,35 +50,22 @@ final readonly class CliOptionsParser
     }
 
     /**
-     * Parses short option aliases.
+     * Parses a short alias option.
      *
-     * @return array<string, array<string, mixed>> Parsed options grouped by rule
+     * @return array{rule: string, option: string, value: mixed}|null
      */
-    public function parseShortOptions(
-        ?int $ccWarning = null,
-        ?int $ccError = null,
-        ?int $nsWarning = null,
-        ?int $nsError = null,
-    ): array {
-        $result = [];
-
-        if ($ccWarning !== null) {
-            $this->addToResult($result, 'cc-warning', $ccWarning);
+    public function parseShortAlias(string $alias, mixed $value): ?array
+    {
+        $mapping = $this->shortAliases[$alias] ?? null;
+        if ($mapping === null) {
+            return null;
         }
 
-        if ($ccError !== null) {
-            $this->addToResult($result, 'cc-error', $ccError);
-        }
-
-        if ($nsWarning !== null) {
-            $this->addToResult($result, 'ns-warning', $nsWarning);
-        }
-
-        if ($nsError !== null) {
-            $this->addToResult($result, 'ns-error', $nsError);
-        }
-
-        return $result;
+        return [
+            'rule' => $mapping['rule'],
+            'option' => $mapping['option'],
+            'value' => $value,
+        ];
     }
 
     /**
@@ -117,44 +99,6 @@ final readonly class CliOptionsParser
     }
 
     /**
-     * Combines all CLI options into a single result.
-     *
-     * @param list<string> $ruleOpts --rule-opt values
-     * @param list<string> $disableRules --disable-rule values
-     * @param list<string> $onlyRules --only-rule values
-     *
-     * @return array{rules: array<string, array<string, mixed>>, disabledRules: list<string>, onlyRules: list<string>}
-     */
-    public function parseAll(
-        array $ruleOpts = [],
-        ?int $ccWarning = null,
-        ?int $ccError = null,
-        ?int $nsWarning = null,
-        ?int $nsError = null,
-        array $disableRules = [],
-        array $onlyRules = [],
-    ): array {
-        // Parse unified rule options
-        $ruleOptions = $this->parseRuleOptions($ruleOpts);
-
-        // Parse short aliases and merge (short aliases have lower priority)
-        $shortOptions = $this->parseShortOptions($ccWarning, $ccError, $nsWarning, $nsError);
-        foreach ($shortOptions as $ruleName => $options) {
-            if (!isset($ruleOptions[$ruleName])) {
-                $ruleOptions[$ruleName] = [];
-            }
-            // Unified format overrides short aliases
-            $ruleOptions[$ruleName] = array_merge($options, $ruleOptions[$ruleName]);
-        }
-
-        return [
-            'rules' => $ruleOptions,
-            'disabledRules' => $this->parseDisabledRules($disableRules),
-            'onlyRules' => $this->parseOnlyRules($onlyRules),
-        ];
-    }
-
-    /**
      * Parses a single rule option.
      *
      * @return array{0: string, 1: string, 2: mixed}|null [ruleName, option, value] or null if invalid
@@ -183,28 +127,6 @@ final readonly class CliOptionsParser
         $value = $this->normalizeValue(substr($rest, $equalsPos + 1));
 
         return [$ruleName, $option, $value];
-    }
-
-    /**
-     * Adds option to result using short alias.
-     *
-     * @param array<string, array<string, mixed>> $result
-     */
-    private function addToResult(array &$result, string $alias, mixed $value): void
-    {
-        $mapping = self::SHORT_ALIASES[$alias] ?? null;
-        if ($mapping === null) {
-            return;
-        }
-
-        $ruleName = $mapping['rule'];
-        $option = $mapping['option'];
-
-        if (!isset($result[$ruleName])) {
-            $result[$ruleName] = [];
-        }
-
-        $result[$ruleName][$option] = $value;
     }
 
     /**

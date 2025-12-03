@@ -7,11 +7,15 @@ namespace AiMessDetector\Infrastructure\Console\Command;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
+use AiMessDetector\Configuration\RuleOptionsParser;
+use AiMessDetector\Configuration\RuleOptionsParserFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
+use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
+use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -117,7 +121,13 @@ final class AnalyzeCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $cliParser = new CliOptionsParser();
+        // Create RuleOptionsParser with aliases from known rules
+        $ruleOptionsParserFactory = new RuleOptionsParserFactory();
+        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses([
+            CyclomaticComplexityRule::class,
+            NamespaceSizeRule::class,
+        ]);
+        $cliParser = new CliOptionsParser($ruleOptionsParser);
 
         // Load base configuration from file if specified
         $config = $this->loadConfiguration($input);

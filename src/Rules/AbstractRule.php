@@ -27,4 +27,12 @@ abstract class AbstractRule implements RuleInterface
     abstract public function getDescription(): string;
 
     abstract public function getCategory(): RuleCategory;
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getCliAliases(): array
+    {
+        return [];
+    }
 }
