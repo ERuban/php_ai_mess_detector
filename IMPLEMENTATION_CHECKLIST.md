@@ -222,22 +222,22 @@ composer check  # tests + phpstan + deptrac
 
 ### Задачи
 
-- [ ] FileDiscoveryInterface
-- [ ] FinderFileDiscovery + тесты
-- [ ] Psr4NamespaceDetector + тесты
-- [ ] TokenizerNamespaceDetector + тесты
-- [ ] ChainNamespaceDetector
-- [ ] CompositeCollector + тесты
-- [ ] InMemoryMetricRepository + тесты
-- [ ] MetricAggregator + тесты
-- [ ] AnalysisContext
-- [ ] AnalysisResult
-- [ ] Analyzer + integration тесты
+- [x] FileDiscoveryInterface
+- [x] FinderFileDiscovery + тесты
+- [x] Psr4NamespaceDetector + тесты
+- [x] TokenizerNamespaceDetector + тесты
+- [x] ChainNamespaceDetector
+- [x] CompositeCollector + тесты
+- [x] InMemoryMetricRepository + тесты
+- [x] MetricAggregator + тесты
+- [x] AnalysisContext (обновлён)
+- [x] AnalysisResult
+- [x] Analyzer + integration тесты
 
 ### DoD
 
 ```bash
-composer check
+composer check  # ✅ passed
 ```
 
 ### Коммит
@@ -321,7 +321,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 2.4 Reporting | ✅ done | feature/reporting | Claude |
 | 2.5 Configuration | ✅ done | feature/configuration | Claude |
 | 3. Merge | ✅ done | main | Claude |
-| 4. Analysis | ⏳ pending | main | — |
+| 4. Analysis | ✅ done | main | Claude |
 | 5. Console | ⏳ pending | main | — |
 
 **Легенда:** ⏳ pending | 🔄 in progress | ✅ done | ❌ blocked
