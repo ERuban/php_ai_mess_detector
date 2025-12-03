@@ -85,11 +85,11 @@ git checkout main && git pull && git checkout -b feature/metrics
 
 #### Задачи
 
-- [ ] AbstractCollector
-- [ ] CyclomaticComplexityVisitor
-- [ ] CyclomaticComplexityCollector + тесты
-- [ ] ClassCountCollector + тесты
-- [ ] LocCollector + тесты
+- [x] AbstractCollector
+- [x] CyclomaticComplexityVisitor
+- [x] CyclomaticComplexityCollector + тесты
+- [x] ClassCountCollector + тесты
+- [x] LocCollector + тесты
 
 #### DoD
 
@@ -316,7 +316,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 |------|--------|-------|-------------|
 | 1. Core | ✅ done | main | Claude |
 | 2.1 Ast | ⏳ pending | feature/ast | — |
-| 2.2 Metrics | ⏳ pending | feature/metrics | — |
+| 2.2 Metrics | ✅ done | feature/metrics | Claude |
 | 2.3 Rules | ⏳ pending | feature/rules | — |
 | 2.4 Reporting | ⏳ pending | feature/reporting | — |
 | 2.5 Configuration | ⏳ pending | feature/configuration | — |
