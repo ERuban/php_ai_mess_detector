@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Core\Violation;
+
+final readonly class Violation
+{
+    public function __construct(
+        public Location $location,
+        public SymbolPath $symbolPath,
+        public string $ruleName,
+        public string $message,
+        public Severity $severity,
+        public ?int $metricValue = null,
+    ) {}
+
+    /**
+     * Returns unique identifier for baseline.
+     *
+     * Format: ruleName:symbolPath
+     */
+    public function getFingerprint(): string
+    {
+        return \sprintf('%s:%s', $this->ruleName, $this->symbolPath->toCanonical());
+    }
+}

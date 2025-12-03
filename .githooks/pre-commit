@@ -21,7 +21,7 @@ echo ""
 
 # PHP-CS-Fixer: проверка стиля (только проверка, без исправления)
 echo "🎨 Running PHP-CS-Fixer (dry-run)..."
-if ! vendor/bin/php-cs-fixer fix --dry-run --diff $STAGED_PHP_FILES 2>/dev/null; then
+if ! vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --dry-run --diff $STAGED_PHP_FILES 2>/dev/null; then
     echo ""
     echo "❌ Code style issues found!"
     echo "Run 'composer cs-fix' to fix them automatically"

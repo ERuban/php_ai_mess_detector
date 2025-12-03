@@ -11,22 +11,22 @@
 
 ### Задачи
 
-- [ ] Severity enum
-- [ ] RuleCategory enum
-- [ ] SymbolType enum
-- [ ] Location VO
-- [ ] SymbolPath VO + тесты `toCanonical()`
-- [ ] Violation VO + тесты `getFingerprint()`
-- [ ] MetricBag VO + тесты `merge()`
-- [ ] AggregatedMetrics VO
-- [ ] MethodInfo, ClassInfo
-- [ ] MetricCollectorInterface
-- [ ] MetricRepositoryInterface
-- [ ] RuleInterface, RuleOptionsInterface
-- [ ] FileParserInterface
-- [ ] NamespaceDetectorInterface
-- [ ] ViolationFilterInterface
-- [ ] ParseException
+- [x] Severity enum
+- [x] RuleCategory enum
+- [x] SymbolType enum
+- [x] Location VO
+- [x] SymbolPath VO + тесты `toCanonical()`
+- [x] Violation VO + тесты `getFingerprint()`
+- [x] MetricBag VO + тесты `merge()`
+- [x] AggregatedMetrics VO
+- [x] MethodInfo, ClassInfo, ClassType
+- [x] MetricCollectorInterface
+- [x] MetricRepositoryInterface + SymbolInfo
+- [x] RuleInterface, RuleOptionsInterface, AnalysisContext
+- [x] FileParserInterface
+- [x] NamespaceDetectorInterface
+- [x] ViolationFilterInterface
+- [x] ParseException
 
 ### DoD
 
@@ -314,7 +314,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 
 | Этап | Статус | Ветка | Исполнитель |
 |------|--------|-------|-------------|
-| 1. Core | ⏳ pending | main | — |
+| 1. Core | ✅ done | main | Claude |
 | 2.1 Ast | ⏳ pending | feature/ast | — |
 | 2.2 Metrics | ⏳ pending | feature/metrics | — |
 | 2.3 Rules | ⏳ pending | feature/rules | — |

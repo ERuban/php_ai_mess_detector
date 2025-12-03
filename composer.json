@@ -47,7 +47,7 @@
         "post-install-cmd": "@setup-hooks",
         "post-update-cmd": "@setup-hooks",
         "setup-hooks": "git config core.hooksPath .githooks || true",
-        "test": "phpunit",
+        "test": "phpunit --no-coverage",
         "test:coverage": "phpunit --coverage-html coverage",
         "phpstan": "phpstan analyse",
         "deptrac": "deptrac analyse",
