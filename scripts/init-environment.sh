@@ -177,41 +177,78 @@ fi
 # Определяем версию PHP для путей
 PHP_VERSION=$(php -r "echo PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;")
 PHP_INI_DIR="/etc/php/${PHP_VERSION}/cli/conf.d"
+PHP_MODS_DIR="/etc/php/${PHP_VERSION}/mods-available"
 
-# Проверка и установка PCOV (быстрый драйвер code coverage)
-if ! php -m | grep -q "^pcov$"; then
+# Шаг 1: Удаляем сломанные конфигурации pcov (которые вызывают warnings)
+log_info "Проверка конфигурации PHP расширений..."
+
+# Ищем и удаляем все конфигурации pcov которые ссылаются на несуществующий .so
+# Проверяем только если pcov НЕ загружается (значит конфиг сломан)
+if ! php -m 2>/dev/null | grep -q "^pcov$"; then
+    # Используем find для поиска ini файлов с pcov
+    while IFS= read -r ini_file; do
+        if [ -n "$ini_file" ] && [ -f "$ini_file" ]; then
+            log_info "Удаление сломанной конфигурации: $ini_file"
+            rm -f "$ini_file" 2>/dev/null || true
+        fi
+    done < <(find /etc/php -name "*pcov*.ini" -type f 2>/dev/null || true)
+fi
+
+# Шаг 2: Установка PCOV (быстрый драйвер code coverage)
+if ! php -m 2>/dev/null | grep -q "^pcov$"; then
     log_info "Установка PCOV для code coverage..."
 
-    # Установка зависимостей для сборки PHP расширений
     APT_TMP_DIR=$(mktemp -d)
     chmod 1777 "$APT_TMP_DIR"
 
-    TMPDIR="$APT_TMP_DIR" DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-        php${PHP_VERSION}-dev \
-        php-pear \
-        2>/dev/null || {
-            log_warning "Не удалось установить php-dev, пробуем альтернативный метод..."
-        }
+    # Метод 1: Попытка установить через apt пакет php-pcov (наиболее надёжный)
+    PCOV_INSTALLED=false
 
-    rm -rf "$APT_TMP_DIR"
+    # Обновляем apt если ещё не обновляли
+    TMPDIR="$APT_TMP_DIR" apt-get update -qq 2>/dev/null || true
 
-    # Установка PCOV через PECL
-    if command -v pecl &> /dev/null; then
-        pecl install pcov 2>/dev/null || {
-            log_warning "Не удалось установить PCOV через PECL"
-        }
+    # Пробуем установить php{version}-pcov или php-pcov
+    for pkg in "php${PHP_VERSION}-pcov" "php-pcov"; do
+        if apt-cache show "$pkg" &>/dev/null; then
+            log_info "Установка $pkg через apt..."
+            if TMPDIR="$APT_TMP_DIR" DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg" 2>/dev/null; then
+                PCOV_INSTALLED=true
+                log_success "PCOV установлен через apt ($pkg)"
+                break
+            fi
+        fi
+    done
 
-        # Включение расширения
-        if [ -d "$PHP_INI_DIR" ]; then
+    # Метод 2: Если apt пакет недоступен, пробуем PECL
+    if [ "$PCOV_INSTALLED" = false ]; then
+        log_info "apt пакет недоступен, пробуем PECL..."
+
+        # Установка зависимостей для сборки
+        TMPDIR="$APT_TMP_DIR" DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            "php${PHP_VERSION}-dev" \
+            php-pear \
+            build-essential \
+            2>/dev/null || true
+
+        # Установка PCOV через PECL
+        if command -v pecl &> /dev/null; then
+            # Отвечаем "no" на вопрос про включение (мы включим вручную)
+            echo "" | pecl install pcov 2>/dev/null && PCOV_INSTALLED=true || true
+        fi
+
+        # Включение расширения если установлено через PECL
+        if [ "$PCOV_INSTALLED" = true ] && [ -d "$PHP_INI_DIR" ]; then
             echo "extension=pcov.so" > "${PHP_INI_DIR}/99-pcov.ini" 2>/dev/null || true
         fi
     fi
 
-    # Проверка успешности установки
-    if php -m | grep -q "^pcov$"; then
+    rm -rf "$APT_TMP_DIR"
+
+    # Финальная проверка
+    if php -m 2>/dev/null | grep -q "^pcov$"; then
         log_success "PCOV установлен и активирован"
     else
-        log_warning "PCOV не установлен. Code coverage может быть недоступен или медленный"
+        log_warning "PCOV не удалось установить. Code coverage будет использовать fallback-драйвер"
     fi
 else
     log_success "PCOV уже установлен"
