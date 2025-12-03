@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Core\Rule;
 
+use AiMessDetector\Core\Violation\Severity;
+
 interface RuleOptionsInterface
 {
     /**
@@ -12,4 +14,14 @@ interface RuleOptionsInterface
      * @param array<string, mixed> $config
      */
     public static function fromArray(array $config): self;
+
+    /**
+     * Returns whether the rule is enabled.
+     */
+    public function isEnabled(): bool;
+
+    /**
+     * Returns severity for the given metric value, or null if within acceptable range.
+     */
+    public function getSeverity(int|float $value): ?Severity;
 }
