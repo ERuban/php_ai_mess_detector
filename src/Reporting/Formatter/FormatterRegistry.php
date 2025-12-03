@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Reporting\Formatter;
+
+use InvalidArgumentException;
+
+final class FormatterRegistry implements FormatterRegistryInterface
+{
+    /**
+     * @var array<string, FormatterInterface>
+     */
+    private array $formatters = [];
+
+    /**
+     * @param iterable<FormatterInterface> $formatters
+     */
+    public function __construct(iterable $formatters = [])
+    {
+        foreach ($formatters as $formatter) {
+            $this->register($formatter);
+        }
+    }
+
+    /**
+     * Registers a formatter.
+     */
+    public function register(FormatterInterface $formatter): void
+    {
+        $this->formatters[$formatter->getName()] = $formatter;
+    }
+
+    public function get(string $name): FormatterInterface
+    {
+        if (!isset($this->formatters[$name])) {
+            throw new InvalidArgumentException(\sprintf(
+                'Formatter "%s" not found. Available formatters: %s',
+                $name,
+                $this->formatters !== []
+                    ? implode(', ', array_keys($this->formatters))
+                    : 'none',
+            ));
+        }
+
+        return $this->formatters[$name];
+    }
+
+    public function has(string $name): bool
+    {
+        return isset($this->formatters[$name]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getAvailableNames(): array
+    {
+        $names = array_keys($this->formatters);
+        sort($names);
+
+        return $names;
+    }
+}
