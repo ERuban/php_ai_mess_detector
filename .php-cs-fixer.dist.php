@@ -9,7 +9,8 @@ $finder = PhpCsFixer\Finder::create()
     ])
     ->name('*.php')
     ->ignoreDotFiles(true)
-    ->ignoreVCS(true);
+    ->ignoreVCS(true)
+    ->notPath('Fixtures/Ast/invalid_syntax.php');
 
 return (new PhpCsFixer\Config())
     ->setRiskyAllowed(true)

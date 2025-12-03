@@ -58,8 +58,8 @@ git checkout main && git pull && git checkout -b feature/ast
 
 #### Задачи
 
-- [ ] PhpFileParser
-- [ ] Unit-тесты PhpFileParser
+- [x] PhpFileParser
+- [x] Unit-тесты PhpFileParser
 
 #### DoD
 
@@ -315,7 +315,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | Этап | Статус | Ветка | Исполнитель |
 |------|--------|-------|-------------|
 | 1. Core | ✅ done | main | Claude |
-| 2.1 Ast | ⏳ pending | feature/ast | — |
+| 2.1 Ast | ✅ done | feature/ast | Claude |
 | 2.2 Metrics | ⏳ pending | feature/metrics | — |
 | 2.3 Rules | ⏳ pending | feature/rules | — |
 | 2.4 Reporting | ⏳ pending | feature/reporting | — |
