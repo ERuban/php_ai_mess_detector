@@ -175,10 +175,10 @@ git checkout main && git pull && git checkout -b feature/configuration
 
 #### Задачи
 
-- [ ] AnalysisConfiguration
-- [ ] ConfigLoaderInterface
-- [ ] YamlConfigLoader + тесты
-- [ ] RuleOptionsFactory
+- [x] AnalysisConfiguration
+- [x] ConfigLoaderInterface
+- [x] YamlConfigLoader + тесты
+- [x] RuleOptionsFactory
 
 #### DoD
 
@@ -319,8 +319,8 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 2.2 Metrics | ✅ done | feature/metrics | Claude |
 | 2.3 Rules | ✅ done | feature/rules | Claude |
 | 2.4 Reporting | ✅ done | feature/reporting | Claude |
-| 2.5 Configuration | ⏳ pending | feature/configuration | — |
-| 3. Merge | ⏳ pending | main | — |
+| 2.5 Configuration | ✅ done | feature/configuration | Claude |
+| 3. Merge | ✅ done | main | Claude |
 | 4. Analysis | ⏳ pending | main | — |
 | 5. Console | ⏳ pending | main | — |
 
