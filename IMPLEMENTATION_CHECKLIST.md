@@ -145,11 +145,11 @@ git checkout main && git pull && git checkout -b feature/reporting
 
 #### Задачи
 
-- [ ] FormatterInterface
-- [ ] FormatterRegistryInterface
-- [ ] FormatterRegistry
-- [ ] TextFormatter + тесты
-- [ ] Report, ReportBuilder
+- [x] FormatterInterface
+- [x] FormatterRegistryInterface
+- [x] FormatterRegistry
+- [x] TextFormatter + тесты
+- [x] Report, ReportBuilder
 
 #### DoD
 
@@ -318,7 +318,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 2.1 Ast | ✅ done | feature/ast | Claude |
 | 2.2 Metrics | ✅ done | feature/metrics | Claude |
 | 2.3 Rules | ✅ done | feature/rules | Claude |
-| 2.4 Reporting | ⏳ pending | feature/reporting | — |
+| 2.4 Reporting | ✅ done | feature/reporting | Claude |
 | 2.5 Configuration | ⏳ pending | feature/configuration | — |
 | 3. Merge | ⏳ pending | main | — |
 | 4. Analysis | ⏳ pending | main | — |
