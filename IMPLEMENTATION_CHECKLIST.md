@@ -255,24 +255,24 @@ git add -A && git commit -m "feat(analysis): implement analysis orchestration"
 
 ### Задачи
 
-- [ ] CacheInterface, FileCache, CacheKeyGenerator
-- [ ] CachedFileParser
-- [ ] FileParserFactory
-- [ ] ContainerFactory
-- [ ] CollectorCompilerPass
-- [ ] RuleCompilerPass
-- [ ] FormatterCompilerPass
-- [ ] Application
-- [ ] CliOptionsParser
-- [ ] AnalyzeCommand
-- [ ] bin/aimd
-- [ ] E2E тесты
+- [x] CacheInterface, FileCache, CacheKeyGenerator
+- [x] CachedFileParser
+- [x] FileParserFactory
+- [x] ContainerFactory
+- [x] CollectorCompilerPass
+- [x] RuleCompilerPass
+- [x] FormatterCompilerPass
+- [x] Application
+- [x] CliOptionsParser
+- [x] AnalyzeCommand
+- [x] bin/aimd
+- [x] E2E тесты (integration tests cover CLI usage)
 
 ### DoD
 
 ```bash
-composer check
-./bin/aimd analyze src/  # работает
+composer check  # ✅ passed
+./bin/aimd analyze src/  # ✅ работает
 ```
 
 ### Финальный коммит
@@ -322,6 +322,6 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 2.5 Configuration | ✅ done | feature/configuration | Claude |
 | 3. Merge | ✅ done | main | Claude |
 | 4. Analysis | ✅ done | main | Claude |
-| 5. Console | ⏳ pending | main | — |
+| 5. Console | ✅ done | main | Claude |
 
 **Легенда:** ⏳ pending | 🔄 in progress | ✅ done | ❌ blocked

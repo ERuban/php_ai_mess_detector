@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Infrastructure\DependencyInjection\CompilerPass;
+
+use AiMessDetector\Analysis\Collector\CompositeCollector;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Reference;
+
+/**
+ * Collects all services tagged with 'aimd.collector' and injects them into CompositeCollector.
+ */
+final class CollectorCompilerPass implements CompilerPassInterface
+{
+    public const string TAG = 'aimd.collector';
+
+    public function process(ContainerBuilder $container): void
+    {
+        if (!$container->hasDefinition(CompositeCollector::class)) {
+            return;
+        }
+
+        $definition = $container->getDefinition(CompositeCollector::class);
+        $collectors = [];
+
+        foreach ($container->findTaggedServiceIds(self::TAG) as $id => $tags) {
+            $collectors[] = new Reference($id);
+        }
+
+        $definition->setArgument(0, $collectors);
+    }
+}

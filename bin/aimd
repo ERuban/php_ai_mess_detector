@@ -3,15 +3,41 @@
 
 declare(strict_types=1);
 
+namespace AiMessDetector;
+
+use AiMessDetector\Configuration\Loader\YamlConfigLoader;
 use AiMessDetector\Infrastructure\Console\Application;
+use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 
-require_once dirname(__DIR__) . '/vendor/autoload.php';
+// Find autoloader
+$autoloadPaths = [
+    __DIR__ . '/../vendor/autoload.php',           // Local development
+    __DIR__ . '/../../../autoload.php',             // Installed as dependency
+];
 
-// TODO: Initialize DI container and run application
-// $container = ContainerFactory::create();
-// $application = $container->get(Application::class);
-// exit($application->run());
+$autoloaderFound = false;
+foreach ($autoloadPaths as $autoloadPath) {
+    if (file_exists($autoloadPath)) {
+        require_once $autoloadPath;
+        $autoloaderFound = true;
+        break;
+    }
+}
 
-echo "AI Mess Detector - CLI tool for PHP static analysis\n";
-echo "Not yet implemented. See docs/ for architecture.\n";
-exit(0);
+if (!$autoloaderFound) {
+    fwrite(STDERR, "Error: Could not find autoloader. Run 'composer install'.\n");
+    exit(1);
+}
+
+// Create config loader if yaml extension is available
+$configLoader = null;
+if (class_exists(YamlConfigLoader::class)) {
+    $configLoader = new YamlConfigLoader();
+}
+
+// Create and run application
+$application = new Application();
+$application->addCommand(new AnalyzeCommand($configLoader));
+$application->setDefaultCommand('analyze', true);
+
+exit($application->run());
