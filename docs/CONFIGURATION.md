@@ -55,6 +55,9 @@ Defaults           # Значения по умолчанию в *Options кла
 - `isEnabled(): bool`
 - `getSeverity(int|float $value): ?Severity` — null если значение в норме
 
+**Static:**
+- `fromArray(array $config): self` — создаёт экземпляр из массива конфигурации
+
 ### ConfigLoaderInterface
 
 **Методы:**

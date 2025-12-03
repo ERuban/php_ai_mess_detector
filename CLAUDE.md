@@ -34,27 +34,28 @@
 src/
 ├── Core/                   # Контракты и примитивы (CORE.md)
 │   ├── Metric/             # MetricBag, MetricCollectorInterface
-│   ├── Rule/               # RuleInterface, RuleCategory
+│   ├── Rule/               # RuleInterface, RuleCategory, AnalysisContext
+│   ├── Symbol/             # SymbolType, MethodInfo, ClassInfo
 │   ├── Violation/          # Violation, Severity, SymbolPath
 │   └── Exception/
 │
 ├── Metrics/                # Коллекторы метрик (METRICS.md)
 │   ├── Complexity/         # CyclomaticComplexityCollector
 │   ├── Size/               # LocCollector, ClassCountCollector
-│   └── Halstead/
+│   └── Halstead/           # [PLANNED]
 │
 ├── Rules/                  # Правила анализа (RULES.md)
 │   ├── Complexity/         # CyclomaticComplexityRule
 │   ├── Size/               # NamespaceSizeRule
-│   └── Module/
+│   └── Module/             # [PLANNED]
 │
 ├── Analysis/               # Оркестрация (ANALYSIS.md)
 │   ├── Analyzer.php        # Главный оркестратор
 │   ├── Discovery/          # FileDiscoveryInterface
-│   ├── Namespace/          # PSR-4, Tokenizer детекторы
+│   ├── Namespace_/         # PSR-4, Tokenizer детекторы
 │   ├── Collector/          # CompositeCollector
 │   ├── Aggregator/         # MetricAggregator
-│   └── Repository/         # InMemory/SqliteMetricRepository
+│   └── Repository/         # InMemoryMetricRepository
 │
 ├── Reporting/              # Вывод (REPORTING.md)
 │   └── Formatter/          # Text, JSON, Checkstyle
@@ -176,12 +177,13 @@ if ($node instanceof Class_ && $node->name !== null) {
 1. FileDiscovery
 2. NamespaceDetectors (PSR-4, Tokenizer, Chain)
 3. CompositeCollector
-4. InMemoryMetricRepository, SqliteMetricRepository
-5. MetricRepositoryFactory
-6. MetricAggregator
-7. Analyzer
+4. InMemoryMetricRepository
+5. MetricAggregator
+6. Analyzer
 
 **DoD:** 4-фазный pipeline работает end-to-end
+
+> **[PLANNED]:** SqliteMetricRepository, MetricRepositoryFactory — для больших проектов
 
 ### Этап 5: Rules
 1. CyclomaticComplexityRule

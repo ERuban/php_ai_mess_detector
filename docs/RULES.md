@@ -16,8 +16,8 @@ Rules/
 │   └── CyclomaticComplexityRule.php
 ├── Size/
 │   └── NamespaceSizeRule.php
-└── Module/
-    └── ModuleComplexityRule.php
+└── Module/                              # [PLANNED]
+    └── ModuleComplexityRule.php         # [PLANNED]
 ```
 
 ---
@@ -103,7 +103,9 @@ Rules/
 
 ---
 
-## Правило: Module Complexity
+## Правило: Module Complexity [PLANNED]
+
+> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
 
 ### Характеристики
 
@@ -153,6 +155,7 @@ Rules/
 
 **Static:**
 - `getOptionsClass(): class-string<RuleOptionsInterface>`
+- `getCliAliases(): array<string, string>` — CLI short aliases для опций
 
 ---
 

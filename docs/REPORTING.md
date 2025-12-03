@@ -108,7 +108,6 @@ final readonly class Report
         public int $warningCount,
     ) {}
 
-    public static function fromAnalysisResult(AnalysisResult $result): self;
     public function isEmpty(): bool;
     public function getTotalViolations(): int;
 }

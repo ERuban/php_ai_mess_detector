@@ -19,8 +19,8 @@ CLI-инструмент для статического анализа PHP ко
 - Cyclomatic Complexity для методов/функций
 - Подсчёт классов в namespace
 - LOC/LLOC/CLOC метрики
-- Halstead metrics
-- Модульная сложность
+- Halstead metrics [PLANNED]
+- Модульная сложность [PLANNED]
 
 ## Зависимости
 
@@ -30,11 +30,11 @@ CLI-инструмент для статического анализа PHP ко
 |-------|--------|------------|
 | `php` | ^8.4 | Runtime |
 | `nikic/php-parser` | ^5.0 | Парсинг PHP → AST |
-| `symfony/console` | ^7.0 | CLI интерфейс |
-| `symfony/finder` | ^7.0 | Поиск PHP файлов |
-| `symfony/dependency-injection` | ^7.0 | DI контейнер |
-| `symfony/config` | ^7.0 | Загрузка конфигурации |
-| `symfony/yaml` | ^7.0 | Парсинг YAML |
+| `symfony/console` | ^8.0 | CLI интерфейс |
+| `symfony/finder` | ^8.0 | Поиск PHP файлов |
+| `symfony/dependency-injection` | ^8.0 | DI контейнер |
+| `symfony/config` | ^8.0 | Загрузка конфигурации |
+| `symfony/yaml` | ^8.0 | Парсинг YAML |
 
 **Dev:**
 
@@ -58,10 +58,17 @@ AiMessDetector/
 │   │   └── AggregatedMetrics.php            # Агрегированные метрики
 │   ├── Rule/
 │   │   ├── RuleInterface.php                # Контракт правила (stateless)
-│   │   └── RuleCategory.php
+│   │   ├── RuleCategory.php
+│   │   └── AnalysisContext.php              # Контекст для правил
+│   ├── Symbol/
+│   │   ├── SymbolType.php                   # Enum типов символов
+│   │   ├── SymbolInfo.php                   # Базовый info-класс
+│   │   ├── MethodInfo.php                   # Info для методов
+│   │   ├── ClassInfo.php                    # Info для классов
+│   │   └── ClassType.php                    # Enum типов классов
 │   ├── Ast/
 │   │   └── FileParserInterface.php
-│   ├── Namespace/
+│   ├── Namespace_/
 │   │   └── NamespaceDetectorInterface.php
 │   ├── Violation/
 │   │   ├── Violation.php
@@ -80,9 +87,11 @@ AiMessDetector/
 │   │   └── CyclomaticComplexityVisitor.php
 │   ├── Size/
 │   │   ├── LocCollector.php                 # LOC, LLOC, CLOC
-│   │   └── ClassCountCollector.php          # Подсчёт классов
-│   └── Halstead/
-│       └── HalsteadCollector.php
+│   │   ├── LocVisitor.php
+│   │   ├── ClassCountCollector.php          # Подсчёт классов
+│   │   └── ClassCountVisitor.php
+│   └── Halstead/                            # [PLANNED]
+│       └── HalsteadCollector.php            # [PLANNED]
 │
 ├── Rules/                                   # Домен: реализации правил
 │   ├── AbstractRule.php                     # Базовый класс
@@ -90,19 +99,18 @@ AiMessDetector/
 │   │   └── CyclomaticComplexityRule.php
 │   ├── Size/
 │   │   └── NamespaceSizeRule.php
-│   └── Module/
-│       └── ModuleComplexityRule.php
+│   └── Module/                              # [PLANNED]
+│       └── ModuleComplexityRule.php         # [PLANNED]
 │
 ├── Analysis/                                # Домен: оркестрация анализа
 │   ├── Analyzer.php                         # Главный оркестратор (4 фазы)
 │   ├── AnalysisResult.php
-│   ├── AnalysisContext.php
 │   │
 │   ├── Discovery/
 │   │   ├── FileDiscoveryInterface.php
 │   │   └── FinderFileDiscovery.php
 │   │
-│   ├── Namespace/
+│   ├── Namespace_/
 │   │   ├── Psr4NamespaceDetector.php
 │   │   ├── TokenizerNamespaceDetector.php
 │   │   └── ChainNamespaceDetector.php

@@ -17,10 +17,17 @@ Core/
 │   └── AggregatedMetrics.php
 ├── Rule/
 │   ├── RuleInterface.php
-│   └── RuleCategory.php
+│   ├── RuleCategory.php
+│   └── AnalysisContext.php
+├── Symbol/
+│   ├── SymbolType.php
+│   ├── SymbolInfo.php
+│   ├── MethodInfo.php
+│   ├── ClassInfo.php
+│   └── ClassType.php
 ├── Ast/
 │   └── FileParserInterface.php
-├── Namespace/
+├── Namespace_/
 │   └── NamespaceDetectorInterface.php
 ├── Violation/
 │   ├── Violation.php
@@ -159,6 +166,7 @@ Value Object — агрегированные метрики для namespace/mo
 
 **Static:**
 - `getOptionsClass(): class-string<RuleOptionsInterface>` — класс опций правила
+- `getCliAliases(): array<string, string>` — CLI short aliases для опций
 
 **Теги DI:** `aimd.rule`
 
@@ -277,6 +285,9 @@ Value Object — агрегированные метрики для namespace/mo
 - `file: string`
 - `line: int`
 
+**Методы:**
+- `getSymbolPath(): SymbolPath` — создаёт SymbolPath для метода
+
 ### ClassInfo
 
 **Поля:**
@@ -286,6 +297,9 @@ Value Object — агрегированные метрики для namespace/mo
 - `file: string`
 - `line: int`
 - `type: ClassType` — class/interface/trait/enum
+
+**Методы:**
+- `getSymbolPath(): SymbolPath` — создаёт SymbolPath для класса
 
 ---
 

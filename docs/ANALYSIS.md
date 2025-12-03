@@ -14,13 +14,12 @@ Analysis — оркестратор статического анализа. Р�
 Analysis/
 ├── Analyzer.php                         # Главный оркестратор
 ├── AnalysisResult.php                   # Результат анализа
-├── AnalysisContext.php                  # Контекст для правил
 │
 ├── Discovery/                           # Поиск файлов
 │   ├── FileDiscoveryInterface.php
 │   └── FinderFileDiscovery.php
 │
-├── Namespace/                           # Определение namespace
+├── Namespace_/                          # Определение namespace
 │   ├── Psr4NamespaceDetector.php
 │   ├── TokenizerNamespaceDetector.php
 │   └── ChainNamespaceDetector.php
@@ -86,9 +85,11 @@ Analysis/
 
 Контекст для правил — предоставляет доступ к метрикам.
 
+> **Расположение:** `Core/Rule/AnalysisContext.php`
+
 **Поля:**
-- `configuration: AnalysisConfiguration`
-- `metrics: MetricRepositoryInterface`
+- `metrics: MetricRepositoryInterface` — репозиторий метрик
+- `ruleOptions: array<string, RuleOptionsInterface>` — опции правил по имени
 
 Правила используют `metrics` для получения данных и генерации violations.
 
@@ -225,7 +226,9 @@ Chain of Responsibility — пробует детекторы по порядк�
 
 **Ограничения:** Для больших проектов (>100K LOC) может потребоваться много памяти.
 
-### SqliteMetricRepository
+### SqliteMetricRepository [PLANNED]
+
+> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
 
 Альтернативная реализация для больших проектов — хранит метрики в SQLite.
 
@@ -235,7 +238,9 @@ Chain of Responsibility — пробует детекторы по порядк�
 
 **Компромисс:** Дополнительный I/O overhead (~10-20% медленнее на средних проектах).
 
-### MetricRepositoryFactory
+### MetricRepositoryFactory [PLANNED]
+
+> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
 
 Автоматический выбор реализации на основе размера проекта.
 

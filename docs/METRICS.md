@@ -19,9 +19,11 @@ Metrics/
 │   └── CyclomaticComplexityVisitor.php
 ├── Size/
 │   ├── LocCollector.php                 # LOC, LLOC, CLOC
-│   └── ClassCountCollector.php          # Подсчёт классов
-└── Halstead/
-    └── HalsteadCollector.php
+│   ├── LocVisitor.php
+│   ├── ClassCountCollector.php          # Подсчёт классов
+│   └── ClassCountVisitor.php
+└── Halstead/                            # [PLANNED]
+    └── HalsteadCollector.php            # [PLANNED]
 ```
 
 ---
@@ -140,7 +142,9 @@ CC = 1 + количество точек ветвления:
 
 ---
 
-## Коллектор: Halstead
+## Коллектор: Halstead [PLANNED]
+
+> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
 
 ### Характеристики
 
