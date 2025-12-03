@@ -1,0 +1,327 @@
+# Чеклист реализации AI Mess Detector
+
+Координация работы между сессиями Claude Code.
+
+---
+
+## Этап 1: Core (sequential, main)
+
+**Ветка:** `main`
+**Блокирует:** все остальные этапы
+
+### Задачи
+
+- [ ] Severity enum
+- [ ] RuleCategory enum
+- [ ] SymbolType enum
+- [ ] Location VO
+- [ ] SymbolPath VO + тесты `toCanonical()`
+- [ ] Violation VO + тесты `getFingerprint()`
+- [ ] MetricBag VO + тесты `merge()`
+- [ ] AggregatedMetrics VO
+- [ ] MethodInfo, ClassInfo
+- [ ] MetricCollectorInterface
+- [ ] MetricRepositoryInterface
+- [ ] RuleInterface, RuleOptionsInterface
+- [ ] FileParserInterface
+- [ ] NamespaceDetectorInterface
+- [ ] ViolationFilterInterface
+- [ ] ParseException
+
+### DoD
+
+```bash
+composer phpstan  # level 8, 0 errors
+composer test     # Core tests pass
+```
+
+### Коммит
+
+```bash
+git add -A && git commit -m "feat(core): implement core contracts and value objects"
+```
+
+---
+
+## Этап 2: Параллельная реализация (5 веток)
+
+**Старт:** после merge этапа 1 в `main`
+**Блокирует:** этап 3
+
+### 2.1 Infrastructure/Ast
+
+**Ветка:** `feature/ast`
+
+```bash
+git checkout main && git pull && git checkout -b feature/ast
+```
+
+#### Задачи
+
+- [ ] PhpFileParser
+- [ ] Unit-тесты PhpFileParser
+
+#### DoD
+
+```bash
+composer phpstan && composer test -- --filter=Ast
+```
+
+#### Коммит
+
+```bash
+git add -A && git commit -m "feat(ast): implement PhpFileParser"
+```
+
+---
+
+### 2.2 Metrics
+
+**Ветка:** `feature/metrics`
+
+```bash
+git checkout main && git pull && git checkout -b feature/metrics
+```
+
+#### Задачи
+
+- [ ] AbstractCollector
+- [ ] CyclomaticComplexityVisitor
+- [ ] CyclomaticComplexityCollector + тесты
+- [ ] ClassCountCollector + тесты
+- [ ] LocCollector + тесты
+
+#### DoD
+
+```bash
+composer phpstan && composer test -- --filter=Metrics
+```
+
+#### Коммит
+
+```bash
+git add -A && git commit -m "feat(metrics): implement metric collectors"
+```
+
+---
+
+### 2.3 Rules
+
+**Ветка:** `feature/rules`
+
+```bash
+git checkout main && git pull && git checkout -b feature/rules
+```
+
+#### Задачи
+
+- [ ] AbstractRule
+- [ ] CyclomaticComplexityOptions
+- [ ] CyclomaticComplexityRule + тесты
+- [ ] NamespaceSizeOptions
+- [ ] NamespaceSizeRule + тесты
+
+#### DoD
+
+```bash
+composer phpstan && composer test -- --filter=Rules
+```
+
+#### Коммит
+
+```bash
+git add -A && git commit -m "feat(rules): implement analysis rules"
+```
+
+---
+
+### 2.4 Reporting
+
+**Ветка:** `feature/reporting`
+
+```bash
+git checkout main && git pull && git checkout -b feature/reporting
+```
+
+#### Задачи
+
+- [ ] FormatterInterface
+- [ ] FormatterRegistryInterface
+- [ ] FormatterRegistry
+- [ ] TextFormatter + тесты
+- [ ] Report, ReportBuilder
+
+#### DoD
+
+```bash
+composer phpstan && composer test -- --filter=Reporting
+```
+
+#### Коммит
+
+```bash
+git add -A && git commit -m "feat(reporting): implement formatters"
+```
+
+---
+
+### 2.5 Configuration
+
+**Ветка:** `feature/configuration`
+
+```bash
+git checkout main && git pull && git checkout -b feature/configuration
+```
+
+#### Задачи
+
+- [ ] AnalysisConfiguration
+- [ ] ConfigLoaderInterface
+- [ ] YamlConfigLoader + тесты
+- [ ] RuleOptionsFactory
+
+#### DoD
+
+```bash
+composer phpstan && composer test -- --filter=Configuration
+```
+
+#### Коммит
+
+```bash
+git add -A && git commit -m "feat(configuration): implement config loading"
+```
+
+---
+
+## Этап 3: Merge параллельных веток
+
+**Порядок merge** (любой, конфликтов в src/ не будет):
+
+```bash
+git checkout main
+git merge feature/ast --no-ff -m "merge: ast"
+git merge feature/metrics --no-ff -m "merge: metrics"
+git merge feature/rules --no-ff -m "merge: rules"
+git merge feature/reporting --no-ff -m "merge: reporting"
+git merge feature/configuration --no-ff -m "merge: configuration"
+```
+
+### DoD после merge
+
+```bash
+composer check  # tests + phpstan + deptrac
+```
+
+---
+
+## Этап 4: Analysis (sequential, main)
+
+**Ветка:** `main`
+**Старт:** после этапа 3
+
+### Задачи
+
+- [ ] FileDiscoveryInterface
+- [ ] FinderFileDiscovery + тесты
+- [ ] Psr4NamespaceDetector + тесты
+- [ ] TokenizerNamespaceDetector + тесты
+- [ ] ChainNamespaceDetector
+- [ ] CompositeCollector + тесты
+- [ ] InMemoryMetricRepository + тесты
+- [ ] MetricAggregator + тесты
+- [ ] AnalysisContext
+- [ ] AnalysisResult
+- [ ] Analyzer + integration тесты
+
+### DoD
+
+```bash
+composer check
+```
+
+### Коммит
+
+```bash
+git add -A && git commit -m "feat(analysis): implement analysis orchestration"
+```
+
+---
+
+## Этап 5: Infrastructure/Console (sequential, main)
+
+**Ветка:** `main`
+**Старт:** после этапа 4
+
+### Задачи
+
+- [ ] CacheInterface, FileCache, CacheKeyGenerator
+- [ ] CachedFileParser
+- [ ] FileParserFactory
+- [ ] ContainerFactory
+- [ ] CollectorCompilerPass
+- [ ] RuleCompilerPass
+- [ ] FormatterCompilerPass
+- [ ] Application
+- [ ] CliOptionsParser
+- [ ] AnalyzeCommand
+- [ ] bin/aimd
+- [ ] E2E тесты
+
+### DoD
+
+```bash
+composer check
+./bin/aimd analyze src/  # работает
+```
+
+### Финальный коммит
+
+```bash
+git add -A && git commit -m "feat(console): implement CLI application"
+```
+
+---
+
+## Быстрый старт сессии
+
+### Новая сессия для параллельной ветки
+
+```
+Реализуй [домен] согласно /docs/[DOCUMENT].md
+
+Ветка: feature/[name]
+Чеклист: IMPLEMENTATION_CHECKLIST.md, этап 2.[N]
+
+После завершения:
+1. composer phpstan && composer test -- --filter=[Domain]
+2. Коммит
+3. Отметь выполненные задачи в чеклисте
+```
+
+### Продолжение работы в main
+
+```
+Продолжи реализацию согласно IMPLEMENTATION_CHECKLIST.md
+
+Текущий этап: [N]
+Последний коммит: [описание]
+```
+
+---
+
+## Статус
+
+| Этап | Статус | Ветка | Исполнитель |
+|------|--------|-------|-------------|
+| 1. Core | ⏳ pending | main | — |
+| 2.1 Ast | ⏳ pending | feature/ast | — |
+| 2.2 Metrics | ⏳ pending | feature/metrics | — |
+| 2.3 Rules | ⏳ pending | feature/rules | — |
+| 2.4 Reporting | ⏳ pending | feature/reporting | — |
+| 2.5 Configuration | ⏳ pending | feature/configuration | — |
+| 3. Merge | ⏳ pending | main | — |
+| 4. Analysis | ⏳ pending | main | — |
+| 5. Console | ⏳ pending | main | — |
+
+**Легенда:** ⏳ pending | 🔄 in progress | ✅ done | ❌ blocked
