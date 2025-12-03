@@ -115,11 +115,11 @@ git checkout main && git pull && git checkout -b feature/rules
 
 #### Задачи
 
-- [ ] AbstractRule
-- [ ] CyclomaticComplexityOptions
-- [ ] CyclomaticComplexityRule + тесты
-- [ ] NamespaceSizeOptions
-- [ ] NamespaceSizeRule + тесты
+- [x] AbstractRule
+- [x] CyclomaticComplexityOptions
+- [x] CyclomaticComplexityRule + тесты
+- [x] NamespaceSizeOptions
+- [x] NamespaceSizeRule + тесты
 
 #### DoD
 
@@ -317,7 +317,7 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 1. Core | ✅ done | main | Claude |
 | 2.1 Ast | ⏳ pending | feature/ast | — |
 | 2.2 Metrics | ⏳ pending | feature/metrics | — |
-| 2.3 Rules | ⏳ pending | feature/rules | — |
+| 2.3 Rules | ✅ done | feature/rules | Claude |
 | 2.4 Reporting | ⏳ pending | feature/reporting | — |
 | 2.5 Configuration | ⏳ pending | feature/configuration | — |
 | 3. Merge | ⏳ pending | main | — |
