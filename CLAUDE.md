@@ -46,7 +46,7 @@ src/
 │
 ├── Rules/                  # Правила анализа (RULES.md)
 │   ├── Complexity/         # ComplexityRule (hierarchical)
-│   ├── Size/               # NamespaceSizeRule
+│   ├── Size/               # SizeRule (hierarchical)
 │   └── Module/             # [PLANNED]
 │
 ├── Analysis/               # Оркестрация (ANALYSIS.md)

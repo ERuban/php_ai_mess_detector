@@ -25,7 +25,10 @@ Rules/
 │   ├── MethodComplexityOptions.php
 │   └── ClassComplexityOptions.php
 ├── Size/
-│   └── NamespaceSizeRule.php
+│   ├── SizeRule.php                    # Hierarchical: class + namespace
+│   ├── SizeOptions.php
+│   ├── ClassSizeOptions.php
+│   └── NamespaceLevelOptions.php
 └── Module/                              # [PLANNED]
     └── ModuleComplexityRule.php         # [PLANNED]
 ```
@@ -177,39 +180,97 @@ rules:
 
 ---
 
-## Правило: Namespace Size
+## Правило: Size (Hierarchical)
 
 ### Характеристики
 
 | Атрибут | Значение |
 |---------|----------|
-| Name | `namespace-size` |
+| Name | `size` |
 | Category | `Size` |
-| Requires | `classCount` (агрегированная) |
+| Requires | `classCount`, `methodCount` |
+| Levels | Class, Namespace |
 
-### Алгоритм analyze()
+### Class-level
 
-1. Итерация по всем namespaces через `context.metrics.allNamespaces()`
-2. Получение `AggregatedMetrics` для каждого namespace
-3. Проверка `classCount` против порогов
-4. Генерация `Violation` при превышении
+Проверяет количество методов в классе.
 
-### Options
+**Алгоритм:**
+1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
+2. Получение метрики `methodCount` для каждого класса
+3. Сравнение с порогами `warning` / `error`
+4. Генерация `Violation` с `level: RuleLevel::Class_`
+
+**Options (ClassSizeOptions):**
 
 | Опция | Тип | Default | Описание |
 |-------|-----|---------|----------|
-| `enabled` | bool | true | Включено ли правило |
-| `warningThreshold` | int | 10 | Порог для warning |
-| `errorThreshold` | int | 15 | Порог для error |
-| `countInterfaces` | bool | true | Учитывать интерфейсы |
-| `countTraits` | bool | true | Учитывать трейты |
-| `countEnums` | bool | true | Учитывать enum |
+| `enabled` | bool | true | Включён ли уровень |
+| `warning` | int | 15 | Порог для warning |
+| `error` | int | 25 | Порог для error |
 
-### Violation
+**Violation:**
+- **Location:** файл + строка класса
+- **SymbolPath:** `forClass(namespace, class)`
+- **Message:** `"Class has {value} methods"`
+- **Level:** `RuleLevel::Class_`
 
-- **Location:** первый файл namespace, line = null
+### Namespace-level
+
+Проверяет количество классов в namespace.
+
+**Алгоритм:**
+1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
+2. Получение агрегированной метрики `classCount.sum`
+3. Сравнение с порогами `warning` / `error`
+4. Генерация `Violation` с `level: RuleLevel::Namespace_`
+
+**Options (NamespaceLevelOptions):**
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включён ли уровень |
+| `warning` | int | 10 | Порог для warning |
+| `error` | int | 15 | Порог для error |
+
+**Violation:**
+- **Location:** первый файл namespace
 - **SymbolPath:** `forNamespace(namespace)`
 - **Message:** `"Namespace has {count} classes"`
+- **Level:** `RuleLevel::Namespace_`
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `size-class-warning` | `class.warning` |
+| `size-class-error` | `class.error` |
+| `ns-warning` | `namespace.warning` |
+| `ns-error` | `namespace.error` |
+
+### Конфигурация
+
+```yaml
+rules:
+  size:
+    class:
+      warning: 15
+      error: 25
+    namespace:
+      warning: 10
+      error: 15
+```
+
+### Legacy конфигурация
+
+Для обратной совместимости поддерживается плоский формат:
+
+```yaml
+rules:
+  size:
+    warningThreshold: 10    # → namespace.warning
+    errorThreshold: 15      # → namespace.error
+```
 
 ---
 

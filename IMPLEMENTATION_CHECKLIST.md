@@ -351,4 +351,4 @@ git add -A && git commit -m "feat(console): implement CLI application"
 
 - [x] E2E тест: `bin/aimd analyze src/ --disable-rule=complexity.class`
 - [x] Fix: dot notation expansion в `RuleOptionsFactory` для CLI опций
-- [ ] Миграция `NamespaceSizeRule` → `SizeRule` (отдельный план)
+- [x] Миграция `NamespaceSizeRule` → `SizeRule` (hierarchical, class + namespace levels)
