@@ -8,47 +8,31 @@ use AiMessDetector\Analysis\Aggregator\MetricAggregator;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
-use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Core\Violation\SymbolPath;
-use AiMessDetector\Core\Violation\Violation;
-use Traversable;
 
-final class Analyzer
+final class Analyzer implements AnalyzerInterface
 {
-    /** @var list<RuleInterface> */
-    private readonly array $rules;
-
     private readonly MetricAggregator $aggregator;
 
-    /**
-     * @param iterable<RuleInterface> $rules
-     * @param array<string, mixed> $ruleOptions
-     */
     public function __construct(
         private readonly FileDiscoveryInterface $fileDiscovery,
         private readonly FileParserInterface $fileParser,
         /** @phpstan-ignore-next-line */
         private readonly NamespaceDetectorInterface $namespaceDetector,
         private readonly CompositeCollector $compositeCollector,
-        iterable $rules,
-        private readonly array $ruleOptions = [],
+        private readonly RuleExecutorInterface $ruleExecutor,
+        private readonly ConfigurationProviderInterface $configurationProvider,
     ) {
-        $this->rules = $rules instanceof Traversable
-            ? iterator_to_array($rules, false)
-            : array_values($rules);
-
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
     }
 
-    /**
-     * @param string|list<string> $paths
-     */
     public function analyze(string|array $paths): AnalysisResult
     {
         $startTime = microtime(true);
@@ -85,8 +69,8 @@ final class Analyzer
         $this->aggregator->aggregate($repository);
 
         // Phase 3: Analysis
-        $context = new AnalysisContext($repository, $this->ruleOptions);
-        $violations = $this->runRules($context);
+        $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
+        $violations = $this->ruleExecutor->execute($context);
 
         // Phase 4: Return result
         $duration = microtime(true) - $startTime;
@@ -98,21 +82,6 @@ final class Analyzer
             duration: $duration,
             metrics: $repository,
         );
-    }
-
-    /**
-     * @return list<Violation>
-     */
-    private function runRules(AnalysisContext $context): array
-    {
-        $violations = [];
-
-        foreach ($this->rules as $rule) {
-            $ruleViolations = $rule->analyze($context);
-            $violations = [...$violations, ...$ruleViolations];
-        }
-
-        return $violations;
     }
 
     /**

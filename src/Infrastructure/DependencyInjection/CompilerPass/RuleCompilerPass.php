@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\DependencyInjection\CompilerPass;
 
-use AiMessDetector\Analysis\Analyzer;
+use AiMessDetector\Analysis\RuleExecutor;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * Collects all services tagged with 'aimd.rule' and injects them into Analyzer.
+ * Collects all services tagged with 'aimd.rule' and injects them into RuleExecutor.
  */
 final class RuleCompilerPass implements CompilerPassInterface
 {
@@ -18,11 +18,11 @@ final class RuleCompilerPass implements CompilerPassInterface
 
     public function process(ContainerBuilder $container): void
     {
-        if (!$container->hasDefinition(Analyzer::class)) {
+        if (!$container->hasDefinition(RuleExecutor::class)) {
             return;
         }
 
-        $definition = $container->getDefinition(Analyzer::class);
+        $definition = $container->getDefinition(RuleExecutor::class);
         $rules = [];
 
         foreach ($container->findTaggedServiceIds(self::TAG) as $id => $tags) {

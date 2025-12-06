@@ -9,6 +9,9 @@ use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
+use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProvider;
 use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
@@ -94,6 +97,7 @@ PHP
         $this->createFile('Test.php', '<?php class Test {}');
 
         $mockRule = $this->createMock(RuleInterface::class);
+        $mockRule->method('getName')->willReturn('test-rule');
         $mockRule->method('analyze')->willReturn([
             new Violation(
                 location: new Location($this->fixturesDir . '/Test.php', 1),
@@ -120,6 +124,7 @@ PHP
         $this->createFile('Test.php', '<?php class Test {}');
 
         $mockRule = $this->createMock(RuleInterface::class);
+        $mockRule->method('getName')->willReturn('test-rule');
         $mockRule->method('analyze')->willReturn([
             new Violation(
                 location: new Location($this->fixturesDir . '/Test.php', 1),
@@ -144,6 +149,7 @@ PHP
         $this->createFile('Clean.php', '<?php class Clean {}');
 
         $mockRule = $this->createMock(RuleInterface::class);
+        $mockRule->method('getName')->willReturn('test-rule');
         $mockRule->method('analyze')->willReturn([]);
 
         $analyzer = $this->createAnalyzer([$mockRule]);
@@ -190,6 +196,12 @@ PHP
      */
     private function createAnalyzer(array $rules): Analyzer
     {
+        $configurationProvider = new ConfigurationProvider();
+        $configurationProvider->setConfiguration(new AnalysisConfiguration());
+        $configurationProvider->setRuleOptions([]);
+
+        $ruleExecutor = new RuleExecutor($rules, $configurationProvider);
+
         return new Analyzer(
             fileDiscovery: new FinderFileDiscovery(),
             fileParser: new PhpFileParser(),
@@ -199,7 +211,8 @@ PHP
                 new ClassCountCollector(),
                 new LocCollector(),
             ]),
-            rules: $rules,
+            ruleExecutor: $ruleExecutor,
+            configurationProvider: $configurationProvider,
         );
     }
 

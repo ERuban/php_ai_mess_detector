@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\DependencyInjection;
 
 use AiMessDetector\Analysis\Analyzer;
+use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
@@ -12,7 +13,11 @@ use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\Psr4NamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
+use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Analysis\RuleExecutorInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
@@ -60,10 +65,8 @@ final class ContainerFactory
     ): ContainerBuilder {
         $container = new ContainerBuilder();
 
-        // Register configuration
-        $container->register(AnalysisConfiguration::class)
-            ->setSynthetic(true);
-        $container->set(AnalysisConfiguration::class, $config);
+        // Register configuration provider (runtime-configurable)
+        $this->registerConfigurationProvider($container, $config, $ruleOptions);
 
         // Register rule options factory with CLI options
         $ruleOptionsFactory = new RuleOptionsFactory();
@@ -104,6 +107,32 @@ final class ContainerFactory
         $container->compile();
 
         return $container;
+    }
+
+    /**
+     * @param array<string, mixed> $ruleOptions
+     */
+    private function registerConfigurationProvider(
+        ContainerBuilder $container,
+        AnalysisConfiguration $config,
+        array $ruleOptions,
+    ): void {
+        // Register AnalysisConfiguration (needed by FileParserFactory)
+        $container->register(AnalysisConfiguration::class)
+            ->setSynthetic(true);
+        $container->set(AnalysisConfiguration::class, $config);
+
+        // Create and configure the provider
+        $configProvider = new ConfigurationProvider();
+        $configProvider->setConfiguration($config);
+        $configProvider->setRuleOptions($ruleOptions);
+
+        // Register interface directly with pre-configured instance
+        // (Using interface as service ID for cleaner DI)
+        $container->register(ConfigurationProviderInterface::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(ConfigurationProviderInterface::class, $configProvider);
     }
 
     private function registerCache(ContainerBuilder $container, AnalysisConfiguration $config): void
@@ -183,17 +212,27 @@ final class ContainerFactory
         $container->register(InMemoryMetricRepository::class);
         $container->setAlias(MetricRepositoryInterface::class, InMemoryMetricRepository::class);
 
-        // Analyzer will have rules injected by compiler pass
-        // Note: MetricAggregator is created internally by Analyzer
+        // RuleExecutor will have rules injected by compiler pass
+        $container->register(RuleExecutor::class)
+            ->setArguments([
+                '$rules' => [], // Will be set by RuleCompilerPass
+                '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
+            ]);
+        $container->setAlias(RuleExecutorInterface::class, RuleExecutor::class);
+
+        // Analyzer uses RuleExecutor and ConfigurationProvider
         $container->register(Analyzer::class)
             ->setArguments([
                 '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),
                 '$fileParser' => new Reference(FileParserInterface::class),
                 '$namespaceDetector' => new Reference(NamespaceDetectorInterface::class),
                 '$compositeCollector' => new Reference(CompositeCollector::class),
-                '$rules' => [], // Will be set by RuleCompilerPass
+                '$ruleExecutor' => new Reference(RuleExecutorInterface::class),
+                '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
             ])
             ->setPublic(true);
+
+        $container->setAlias(AnalyzerInterface::class, Analyzer::class);
     }
 
     /**
