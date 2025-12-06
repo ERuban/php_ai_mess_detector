@@ -7,7 +7,7 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\Rule;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeRule;
+use AiMessDetector\Rules\Size\SizeRule;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -18,13 +18,13 @@ final class RuleRegistryTest extends TestCase
     {
         $registry = new RuleRegistry([
             ComplexityRule::class,
-            NamespaceSizeRule::class,
+            SizeRule::class,
         ]);
 
         $rules = iterator_to_array($registry->getAll());
         self::assertCount(2, $rules);
         self::assertInstanceOf(ComplexityRule::class, $rules[0]);
-        self::assertInstanceOf(NamespaceSizeRule::class, $rules[1]);
+        self::assertInstanceOf(SizeRule::class, $rules[1]);
     }
 
     #[Test]
@@ -32,13 +32,13 @@ final class RuleRegistryTest extends TestCase
     {
         $registry = new RuleRegistry([
             ComplexityRule::class,
-            NamespaceSizeRule::class,
+            SizeRule::class,
         ]);
 
         $classes = $registry->getClasses();
         self::assertCount(2, $classes);
         self::assertSame(ComplexityRule::class, $classes[0]);
-        self::assertSame(NamespaceSizeRule::class, $classes[1]);
+        self::assertSame(SizeRule::class, $classes[1]);
     }
 
     #[Test]
@@ -46,7 +46,7 @@ final class RuleRegistryTest extends TestCase
     {
         $registry = new RuleRegistry([
             ComplexityRule::class,
-            NamespaceSizeRule::class,
+            SizeRule::class,
         ]);
 
         $aliases = $registry->getAllCliAliases();
@@ -57,10 +57,11 @@ final class RuleRegistryTest extends TestCase
         self::assertSame('complexity', $aliases['cc-warning']['rule']);
         self::assertSame('method.warning', $aliases['cc-warning']['option']);
 
-        // NamespaceSizeRule defines: ns-warning, ns-error
+        // SizeRule defines: ns-warning, ns-error (for namespace level)
         self::assertArrayHasKey('ns-warning', $aliases);
         self::assertArrayHasKey('ns-error', $aliases);
-        self::assertSame('namespace-size', $aliases['ns-warning']['rule']);
+        self::assertSame('size', $aliases['ns-warning']['rule']);
+        self::assertSame('namespace.warning', $aliases['ns-warning']['option']);
     }
 
     #[Test]

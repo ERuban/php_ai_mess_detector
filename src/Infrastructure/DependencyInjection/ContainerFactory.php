@@ -46,8 +46,8 @@ use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeOptions;
-use AiMessDetector\Rules\Size\NamespaceSizeRule;
+use AiMessDetector\Rules\Size\SizeOptions;
+use AiMessDetector\Rules\Size\SizeRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -244,14 +244,14 @@ final class ContainerFactory
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
 
-        // NamespaceSizeRule
-        $container->register('aimd.rule.namespace_size.options', NamespaceSizeOptions::class)
+        // SizeRule (hierarchical: class + namespace levels)
+        $container->register('aimd.rule.size.options', SizeOptions::class)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([NamespaceSizeRule::NAME, NamespaceSizeOptions::class])
+            ->setArguments([SizeRule::NAME, SizeOptions::class])
             ->setLazy(true);
 
-        $container->register(NamespaceSizeRule::class)
-            ->setArguments([new Reference('aimd.rule.namespace_size.options')])
+        $container->register(SizeRule::class)
+            ->setArguments([new Reference('aimd.rule.size.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
     }

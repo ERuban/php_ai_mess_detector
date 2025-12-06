@@ -31,11 +31,11 @@ rules:
 
   size:
     class:
-      methods_warning: 10   # Methods per class
-      methods_error: 20
+      warning: 15   # Methods per class
+      error: 25
     namespace:
-      classes_warning: 10   # Classes per namespace
-      classes_error: 15
+      warning: 10   # Classes per namespace
+      error: 15
 
 # Disable specific rules or levels
 # disabled_rules:
