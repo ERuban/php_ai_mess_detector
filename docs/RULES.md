@@ -7,13 +7,23 @@ Rules — реализации правил статического анали�
 - Не хранят состояние между вызовами
 - Один метод `analyze()` — единственная точка входа
 
+### Типы правил
+
+| Тип | Интерфейс | Описание |
+|-----|-----------|----------|
+| Простое | `RuleInterface` | Один уровень анализа |
+| Иерархическое | `HierarchicalRuleInterface` | Несколько уровней (method, class, namespace) |
+
 ## Структура
 
 ```
 Rules/
 ├── AbstractRule.php                     # Базовый класс
 ├── Complexity/
-│   └── CyclomaticComplexityRule.php
+│   ├── ComplexityRule.php               # Hierarchical: method + class
+│   ├── ComplexityOptions.php
+│   ├── MethodComplexityOptions.php
+│   └── ClassComplexityOptions.php
 ├── Size/
 │   └── NamespaceSizeRule.php
 └── Module/                              # [PLANNED]
@@ -34,36 +44,136 @@ Rules/
 
 ---
 
-## Правило: Cyclomatic Complexity
+## Иерархические правила (HierarchicalRuleInterface)
+
+Правила, работающие на нескольких уровнях иерархии кода.
+
+### Уровни (RuleLevel)
+
+| Уровень | Enum | Символы | Метрики |
+|---------|------|---------|---------|
+| Method | `RuleLevel::Method` | Методы, функции | `ccn`, `loc` |
+| Class | `RuleLevel::Class_` | Классы, traits, interfaces | `ccn.max`, `methodCount` |
+| Namespace | `RuleLevel::Namespace_` | Namespaces | `classCount`, `totalLoc` |
+
+### Интерфейс
+
+```php
+interface HierarchicalRuleInterface extends RuleInterface {
+    /** @return list<RuleLevel> */
+    public function getSupportedLevels(): array;
+
+    /** @return list<Violation> */
+    public function analyzeLevel(RuleLevel $level, AnalysisContext $context): array;
+}
+```
+
+### Конфигурация
+
+```yaml
+rules:
+  complexity:
+    method:
+      warning: 10
+      error: 20
+    class:
+      max_warning: 30
+      max_error: 50
+```
+
+### CLI с точечной нотацией
+
+```bash
+# Отключить конкретный уровень
+--disable-rule=complexity.class
+
+# Включить только method-level
+--only-rule=complexity.method
+
+# Отключить всё правило
+--disable-rule=complexity
+```
+
+---
+
+## Правило: Complexity (Hierarchical)
 
 ### Характеристики
 
 | Атрибут | Значение |
 |---------|----------|
-| Name | `cyclomatic-complexity` |
+| Name | `complexity` |
 | Category | `Complexity` |
 | Requires | `ccn` |
+| Levels | Method, Class |
 
-### Алгоритм analyze()
+### Method-level
 
-1. Итерация по всем методам через `context.metrics.allMethods()`
+Проверяет cyclomatic complexity отдельных методов.
+
+**Алгоритм:**
+1. Итерация по всем методам через `context.metrics.all(SymbolType::Method)`
 2. Получение метрики `ccn` для каждого метода
-3. Сравнение с порогами из `options`
-4. Генерация `Violation` при превышении
+3. Сравнение с порогами `warning` / `error`
+4. Генерация `Violation` с `level: RuleLevel::Method`
 
-### Options
+**Options (MethodComplexityOptions):**
 
 | Опция | Тип | Default | Описание |
 |-------|-----|---------|----------|
-| `enabled` | bool | true | Включено ли правило |
-| `warningThreshold` | int | 10 | Порог для warning |
-| `errorThreshold` | int | 20 | Порог для error |
+| `enabled` | bool | true | Включён ли уровень |
+| `warning` | int | 10 | Порог для warning |
+| `error` | int | 20 | Порог для error |
 
-### Violation
-
+**Violation:**
 - **Location:** файл + строка метода
 - **SymbolPath:** `forMethod(namespace, class, method)`
 - **Message:** `"Cyclomatic complexity is {value}"`
+- **Level:** `RuleLevel::Method`
+
+### Class-level
+
+Проверяет максимальную сложность методов класса.
+
+**Алгоритм:**
+1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
+2. Получение агрегированной метрики `ccn.max`
+3. Сравнение с порогами `maxWarning` / `maxError`
+4. Генерация `Violation` с `level: RuleLevel::Class_`
+
+**Options (ClassComplexityOptions):**
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включён ли уровень |
+| `maxWarning` | int | 30 | Порог max CCN для warning |
+| `maxError` | int | 50 | Порог max CCN для error |
+
+**Violation:**
+- **Location:** файл + строка класса
+- **SymbolPath:** `forClass(namespace, class)`
+- **Message:** `"Class has maximum method complexity of {value}"`
+- **Level:** `RuleLevel::Class_`
+
+### Legacy конфигурация
+
+Для обратной совместимости поддерживается плоский формат:
+
+```yaml
+rules:
+  complexity:
+    warningThreshold: 10    # → method.warning
+    errorThreshold: 20      # → method.error
+```
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `cc-warning` | `method.warning` |
+| `cc-error` | `method.error` |
+| `cc-class-warning` | `class.max_warning` |
+| `cc-class-error` | `class.max_error` |
 
 ---
 
@@ -134,17 +244,26 @@ Rules/
 
 ## Создание нового правила
 
-### Чеклист
+### Простое правило
 
-1. [ ] Создать класс `{Name}Rule` в соответствующей категории
-2. [ ] Наследовать от `AbstractRule`
-3. [ ] Реализовать `requires(): array` — какие метрики нужны
-4. [ ] Реализовать `analyze(AnalysisContext): array`
-5. [ ] Создать класс `{Name}Options` с порогами
-6. [ ] Добавить тег `aimd.rule` в DI
-7. [ ] Написать unit-тесты
+1. Создать класс `{Name}Rule` наследующий `AbstractRule`
+2. Реализовать `requires(): array` — какие метрики нужны
+3. Реализовать `analyze(AnalysisContext): array`
+4. Создать класс `{Name}Options implements RuleOptionsInterface`
+5. Зарегистрировать в `ContainerFactory::registerRules()`
+6. Написать unit-тесты
 
-### Контракт правила (напоминание)
+### Иерархическое правило
+
+1. Создать класс `{Name}Rule` наследующий `AbstractRule` и реализующий `HierarchicalRuleInterface`
+2. Реализовать `getSupportedLevels(): array`
+3. Реализовать `analyzeLevel(RuleLevel, AnalysisContext): array`
+4. Создать `{Level}{Name}Options implements LevelOptionsInterface` для каждого уровня
+5. Создать `{Name}Options implements HierarchicalRuleOptionsInterface`
+6. Зарегистрировать в `ContainerFactory::registerRules()`
+7. Написать unit-тесты для каждого уровня
+
+### Контракт правила
 
 **Методы:**
 - `getName(): string`
@@ -153,29 +272,13 @@ Rules/
 - `requires(): array<string>`
 - `analyze(AnalysisContext $context): array<Violation>`
 
+**Дополнительно для HierarchicalRuleInterface:**
+- `getSupportedLevels(): array<RuleLevel>`
+- `analyzeLevel(RuleLevel $level, AnalysisContext $context): array<Violation>`
+
 **Static:**
 - `getOptionsClass(): class-string<RuleOptionsInterface>`
 - `getCliAliases(): array<string, string>` — CLI short aliases для опций
-
----
-
-## Этапы реализации
-
-### Этап 1: Cyclomatic Complexity
-
-1. [ ] CyclomaticComplexityOptions
-2. [ ] CyclomaticComplexityRule
-3. [ ] Unit-тесты
-
-**DoD:** Правило читает метрику `ccn`, генерирует violations с корректными Location и SymbolPath
-
-### Этап 2: Namespace Size
-
-1. [ ] NamespaceSizeOptions
-2. [ ] NamespaceSizeRule
-3. [ ] Unit-тесты
-
-**DoD:** Правило читает агрегированные метрики, генерирует violations для namespace
 
 ---
 
@@ -186,3 +289,6 @@ Rules/
 - Глобальные функции → `SymbolPath::forGlobalFunction(namespace, name)`
 - Анонимные классы → не учитывать
 - Методы в trait → `SymbolPath::forMethod(namespace, trait, method)`
+- Уровень не указан в конфиге → уровень отключён
+- `--disable-rule=complexity` → отключает все уровни
+- `--disable-rule=complexity.class` → отключает только class-level

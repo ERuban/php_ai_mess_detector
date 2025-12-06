@@ -98,13 +98,13 @@ final class AnalyzeCommand extends Command
                 'disable-rule',
                 null,
                 InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Disable a rule',
+                'Disable a rule or level (e.g., complexity, complexity.class)',
             )
             ->addOption(
                 'only-rule',
                 null,
                 InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
-                'Run only specified rules',
+                'Run only specified rules or levels (e.g., complexity, complexity.method)',
             )
             ->addOption(
                 'rule-opt',

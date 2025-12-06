@@ -50,6 +50,7 @@ final class MetricAggregatorTest extends TestCase
         self::assertSame(8, (int) $classMetrics->get('ccn.sum')); // 5 + 3
         self::assertEquals(4.0, $classMetrics->get('ccn.avg')); // (5 + 3) / 2 - use assertEquals for int/float comparison
         self::assertSame(5, (int) $classMetrics->get('ccn.max'));
+        self::assertSame(2, $classMetrics->get('methodCount')); // 2 methods in class
 
         // Check namespace-level aggregation
         $nsMetrics = $repository->get(SymbolPath::forNamespace('App\\Service'));
@@ -58,6 +59,54 @@ final class MetricAggregatorTest extends TestCase
         self::assertSame(8, (int) $nsMetrics->get('ccn.sum')); // Sum of class ccn.sum
         self::assertEquals(8.0, $nsMetrics->get('ccn.avg')); // Avg of class ccn.sum (only one class with sum 8)
         self::assertSame(8, (int) $nsMetrics->get('ccn.max'));
+    }
+
+    #[Test]
+    public function itAggregatesMethodCountAtClassLevel(): void
+    {
+        $repository = new InMemoryMetricRepository();
+
+        // Class with 3 methods
+        $method1 = new MetricBag();
+        $method1->set('ccn', 2);
+        $repository->add(
+            SymbolPath::forMethod('App\\Service', 'OrderService', 'create'),
+            $method1,
+            'src/Service/OrderService.php',
+            10,
+        );
+
+        $method2 = new MetricBag();
+        $method2->set('ccn', 5);
+        $repository->add(
+            SymbolPath::forMethod('App\\Service', 'OrderService', 'update'),
+            $method2,
+            'src/Service/OrderService.php',
+            30,
+        );
+
+        $method3 = new MetricBag();
+        $method3->set('ccn', 8);
+        $repository->add(
+            SymbolPath::forMethod('App\\Service', 'OrderService', 'delete'),
+            $method3,
+            'src/Service/OrderService.php',
+            50,
+        );
+
+        $aggregator = $this->createAggregator();
+        $aggregator->aggregate($repository);
+
+        // Check class-level metrics
+        $classMetrics = $repository->get(SymbolPath::forClass('App\\Service', 'OrderService'));
+
+        // Method count
+        self::assertSame(3, $classMetrics->get('methodCount'));
+
+        // CCN aggregations
+        self::assertSame(15, (int) $classMetrics->get('ccn.sum')); // 2 + 5 + 8
+        self::assertEquals(5.0, $classMetrics->get('ccn.avg')); // (2 + 5 + 8) / 3
+        self::assertSame(8, (int) $classMetrics->get('ccn.max')); // max is 8
     }
 
     #[Test]

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Configuration;
 
+use AiMessDetector\Core\Rule\RuleLevel;
+
 /**
  * Value object containing general analysis configuration (not rule-specific).
  */
@@ -86,6 +88,60 @@ final readonly class AnalysisConfiguration
         }
 
         if ($this->onlyRules !== [] && !\in_array($ruleName, $this->onlyRules, true)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Checks if a rule at a specific level should be executed.
+     *
+     * Supports dot notation in disabled_rules:
+     * - 'complexity' disables all levels of complexity rule
+     * - 'complexity.class' disables only class level
+     *
+     * For only_rules:
+     * - 'complexity' enables all levels
+     * - 'complexity.method' enables only method level
+     */
+    public function isRuleLevelEnabled(string $ruleName, RuleLevel $level): bool
+    {
+        $levelKey = $ruleName . '.' . $level->value;
+
+        // Check disabled_rules: both 'rule' and 'rule.level' can disable
+        if (\in_array($ruleName, $this->disabledRules, true)) {
+            return false;
+        }
+        if (\in_array($levelKey, $this->disabledRules, true)) {
+            return false;
+        }
+
+        // Check only_rules: if specified, 'rule' or 'rule.level' must be present
+        if ($this->onlyRules !== []) {
+            $ruleMatches = \in_array($ruleName, $this->onlyRules, true);
+            $levelMatches = \in_array($levelKey, $this->onlyRules, true);
+
+            // Check if any level of this rule is in only_rules (e.g., complexity.method)
+            $anyLevelMatches = false;
+            foreach ($this->onlyRules as $only) {
+                if (str_starts_with($only, $ruleName . '.')) {
+                    $anyLevelMatches = true;
+                    break;
+                }
+            }
+
+            // If rule itself is in only_rules, all levels are enabled
+            if ($ruleMatches && !$anyLevelMatches) {
+                return true;
+            }
+
+            // If specific levels are specified, only those are enabled
+            if ($anyLevelMatches) {
+                return $levelMatches;
+            }
+
+            // Neither rule nor any level matches
             return false;
         }
 

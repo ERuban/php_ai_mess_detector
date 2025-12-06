@@ -176,4 +176,34 @@ final class RuleOptionsParserTest extends TestCase
 
         self::assertNull($result);
     }
+
+    public function testParseDisabledRulesWithDotNotation(): void
+    {
+        $result = $this->parser->parseDisabledRules([
+            'complexity',
+            'complexity.class',
+            'complexity.method',
+            'size.namespace',
+        ]);
+
+        self::assertSame([
+            'complexity',
+            'complexity.class',
+            'complexity.method',
+            'size.namespace',
+        ], $result);
+    }
+
+    public function testParseOnlyRulesWithDotNotation(): void
+    {
+        $result = $this->parser->parseOnlyRules([
+            'complexity.method',
+            'size.namespace',
+        ]);
+
+        self::assertSame([
+            'complexity.method',
+            'size.namespace',
+        ], $result);
+    }
 }

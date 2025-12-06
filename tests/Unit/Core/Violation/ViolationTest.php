@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Core\Violation;
 
+use AiMessDetector\Core\Rule\RuleLevel;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -129,5 +130,33 @@ final class ViolationTest extends TestCase
         );
 
         self::assertNull($violation->metricValue);
+    }
+
+    public function testViolationWithLevel(): void
+    {
+        $violation = new Violation(
+            location: new Location('src/Service/UserService.php', 42),
+            symbolPath: SymbolPath::forMethod('App\Service', 'UserService', 'calculate'),
+            ruleName: 'complexity',
+            message: 'Method has complexity of 15',
+            severity: Severity::Warning,
+            metricValue: 15,
+            level: RuleLevel::Method,
+        );
+
+        self::assertSame(RuleLevel::Method, $violation->level);
+    }
+
+    public function testViolationWithNullLevel(): void
+    {
+        $violation = new Violation(
+            location: new Location('src/test.php'),
+            symbolPath: SymbolPath::forFile('src/test.php'),
+            ruleName: 'test-rule',
+            message: 'Test message',
+            severity: Severity::Warning,
+        );
+
+        self::assertNull($violation->level);
     }
 }

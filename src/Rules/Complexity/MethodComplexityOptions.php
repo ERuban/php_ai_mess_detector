@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Complexity;
 
-use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Rule\LevelOptionsInterface;
 use AiMessDetector\Core\Violation\Severity;
 
 /**
- * Options for CyclomaticComplexityRule.
+ * Options for method-level complexity checks.
  */
-final readonly class CyclomaticComplexityOptions implements RuleOptionsInterface
+final readonly class MethodComplexityOptions implements LevelOptionsInterface
 {
     public function __construct(
         public bool $enabled = true,
-        public int $warningThreshold = 10,
-        public int $errorThreshold = 20,
+        public int $warning = 10,
+        public int $error = 20,
     ) {}
 
     /**
@@ -23,10 +23,15 @@ final readonly class CyclomaticComplexityOptions implements RuleOptionsInterface
      */
     public static function fromArray(array $config): self
     {
+        // If config is empty, level is disabled
+        if ($config === []) {
+            return new self(enabled: false);
+        }
+
         return new self(
             enabled: (bool) ($config['enabled'] ?? true),
-            warningThreshold: (int) ($config['warningThreshold'] ?? 10),
-            errorThreshold: (int) ($config['errorThreshold'] ?? 20),
+            warning: (int) ($config['warning'] ?? 10),
+            error: (int) ($config['error'] ?? 20),
         );
     }
 
@@ -37,11 +42,11 @@ final readonly class CyclomaticComplexityOptions implements RuleOptionsInterface
 
     public function getSeverity(int|float $value): ?Severity
     {
-        if ($value >= $this->errorThreshold) {
+        if ($value >= $this->error) {
             return Severity::Error;
         }
 
-        if ($value >= $this->warningThreshold) {
+        if ($value >= $this->warning) {
             return Severity::Warning;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Configuration;
 
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Core\Rule\RuleLevel;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -160,5 +161,136 @@ final class AnalysisConfigurationTest extends TestCase
         self::assertSame('.aimd-cache', $config->cacheDir);
         self::assertTrue($config->cacheEnabled);
         self::assertSame([], $config->aggregationPrefixes);
+    }
+
+    // --- isRuleLevelEnabled tests ---
+
+    public function testIsRuleLevelEnabledWithNoRestrictions(): void
+    {
+        $config = new AnalysisConfiguration();
+
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+    }
+
+    public function testIsRuleLevelEnabledDisableEntireRule(): void
+    {
+        $config = new AnalysisConfiguration(
+            disabledRules: ['complexity'],
+        );
+
+        // All levels disabled when rule name is in disabledRules
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+
+        // Other rules are not affected
+        self::assertTrue($config->isRuleLevelEnabled('size', RuleLevel::Class_));
+    }
+
+    public function testIsRuleLevelEnabledDisableSpecificLevel(): void
+    {
+        $config = new AnalysisConfiguration(
+            disabledRules: ['complexity.class'],
+        );
+
+        // Only class level disabled
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+    }
+
+    public function testIsRuleLevelEnabledDisableMixed(): void
+    {
+        $config = new AnalysisConfiguration(
+            disabledRules: ['complexity.class', 'size'],
+        );
+
+        // complexity: only class disabled
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+
+        // size: all disabled
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Class_));
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Namespace_));
+    }
+
+    public function testIsRuleLevelEnabledOnlyRuleEnablesAllLevels(): void
+    {
+        $config = new AnalysisConfiguration(
+            onlyRules: ['complexity'],
+        );
+
+        // All levels enabled for complexity
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+
+        // Other rules are disabled
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Method));
+    }
+
+    public function testIsRuleLevelEnabledOnlySpecificLevel(): void
+    {
+        $config = new AnalysisConfiguration(
+            onlyRules: ['complexity.method'],
+        );
+
+        // Only method level enabled
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+
+        // Other rules still disabled
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Method));
+    }
+
+    public function testIsRuleLevelEnabledOnlyMultipleLevels(): void
+    {
+        $config = new AnalysisConfiguration(
+            onlyRules: ['complexity.method', 'complexity.class', 'size.namespace'],
+        );
+
+        // complexity: method and class enabled, namespace disabled
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+
+        // size: only namespace enabled
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('size', RuleLevel::Namespace_));
+    }
+
+    public function testIsRuleLevelEnabledOnlyAndDisableCombined(): void
+    {
+        $config = new AnalysisConfiguration(
+            disabledRules: ['complexity.class'],
+            onlyRules: ['complexity'],
+        );
+
+        // complexity enabled, but class level disabled
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+    }
+
+    public function testIsRuleLevelEnabledOnlyRuleAndOnlyLevelMixed(): void
+    {
+        $config = new AnalysisConfiguration(
+            onlyRules: ['complexity', 'size.namespace'],
+        );
+
+        // complexity: all levels enabled (no specific level specified)
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Method));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('complexity', RuleLevel::Namespace_));
+
+        // size: only namespace specified, so only namespace enabled
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Method));
+        self::assertFalse($config->isRuleLevelEnabled('size', RuleLevel::Class_));
+        self::assertTrue($config->isRuleLevelEnabled('size', RuleLevel::Namespace_));
     }
 }

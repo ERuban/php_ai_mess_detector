@@ -44,8 +44,8 @@ use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
+use AiMessDetector\Rules\Complexity\ComplexityOptions;
+use AiMessDetector\Rules\Complexity\ComplexityRule;
 use AiMessDetector\Rules\Size\NamespaceSizeOptions;
 use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -233,14 +233,14 @@ final class ContainerFactory
      */
     private function registerRules(ContainerBuilder $container): void
     {
-        // CyclomaticComplexityRule
-        $container->register('aimd.rule.cyclomatic_complexity.options', CyclomaticComplexityOptions::class)
+        // ComplexityRule (hierarchical: method + class levels)
+        $container->register('aimd.rule.complexity.options', ComplexityOptions::class)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([CyclomaticComplexityRule::NAME, CyclomaticComplexityOptions::class])
+            ->setArguments([ComplexityRule::NAME, ComplexityOptions::class])
             ->setLazy(true);
 
-        $container->register(CyclomaticComplexityRule::class)
-            ->setArguments([new Reference('aimd.rule.cyclomatic_complexity.options')])
+        $container->register(ComplexityRule::class)
+            ->setArguments([new Reference('aimd.rule.complexity.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
 

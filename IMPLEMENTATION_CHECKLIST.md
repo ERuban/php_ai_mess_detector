@@ -116,8 +116,8 @@ git checkout main && git pull && git checkout -b feature/rules
 #### Задачи
 
 - [x] AbstractRule
-- [x] CyclomaticComplexityOptions
-- [x] CyclomaticComplexityRule + тесты
+- [x] ComplexityRule (hierarchical: method + class levels)
+- [x] ComplexityOptions, MethodComplexityOptions, ClassComplexityOptions
 - [x] NamespaceSizeOptions
 - [x] NamespaceSizeRule + тесты
 
@@ -325,3 +325,29 @@ git add -A && git commit -m "feat(console): implement CLI application"
 | 5. Console | ✅ done | main | Claude |
 
 **Легенда:** ⏳ pending | 🔄 in progress | ✅ done | ❌ blocked
+
+---
+
+## Этап 6: Hierarchical Rules Architecture ✅
+
+**Дата:** 2025-12-06
+**План:** `docs/plans/HIERARCHICAL_RULES_PLAN.md`
+
+### Выполнено
+
+- [x] `RuleLevel` enum (Method, Class_, Namespace_)
+- [x] `HierarchicalRuleInterface`, `HierarchicalRuleOptionsInterface`
+- [x] `LevelOptionsInterface` для опций уровня
+- [x] `Violation` с `?RuleLevel $level`
+- [x] `AnalysisConfiguration::isRuleLevelEnabled()` с точечной нотацией
+- [x] `MetricAggregator` — агрегация `methodCount` для class-level
+- [x] `RuleExecutor` — поддержка hierarchical rules
+- [x] `ComplexityRule` (method + class levels)
+- [x] CLI точечная нотация (`--disable-rule=complexity.class`)
+- [x] `aimd.yaml.dist` — дефолтный конфиг
+- [x] Документация обновлена
+
+### Осталось (опционально)
+
+- [ ] E2E тест: `bin/aimd analyze src/ --disable-rule=complexity.class`
+- [ ] Миграция `NamespaceSizeRule` → `SizeRule` (отдельный план)

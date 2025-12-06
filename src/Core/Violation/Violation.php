@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Core\Violation;
 
+use AiMessDetector\Core\Rule\RuleLevel;
+
 final readonly class Violation
 {
     public function __construct(
@@ -13,6 +15,7 @@ final readonly class Violation
         public string $message,
         public Severity $severity,
         public ?int $metricValue = null,
+        public ?RuleLevel $level = null,
     ) {}
 
     /**

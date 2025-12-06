@@ -8,7 +8,9 @@ use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProvider;
 use AiMessDetector\Core\Rule\AnalysisContext;
+use AiMessDetector\Core\Rule\HierarchicalRuleInterface;
 use AiMessDetector\Core\Rule\RuleInterface;
+use AiMessDetector\Core\Rule\RuleLevel;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -178,7 +180,195 @@ final class RuleExecutorTest extends TestCase
         return $rule;
     }
 
-    private function createViolation(string $ruleName): Violation
+    private function createMinimalContext(): AnalysisContext
+    {
+        $repository = $this->createMock(\AiMessDetector\Core\Metric\MetricRepositoryInterface::class);
+        $repository->method('all')->willReturn([]);
+
+        return new AnalysisContext($repository, []);
+    }
+
+    // --- Hierarchical rules tests ---
+
+    public function testExecuteHierarchicalRuleWithAllLevelsEnabled(): void
+    {
+        $methodViolation = $this->createViolation('complexity', RuleLevel::Method);
+        $classViolation = $this->createViolation('complexity', RuleLevel::Class_);
+
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [
+                RuleLevel::Method->value => [$methodViolation],
+                RuleLevel::Class_->value => [$classViolation],
+            ],
+        );
+
+        $provider = $this->createConfiguredProvider();
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $context = $this->createMinimalContext();
+        $violations = $executor->execute($context);
+
+        self::assertCount(2, $violations);
+        self::assertContains($methodViolation, $violations);
+        self::assertContains($classViolation, $violations);
+    }
+
+    public function testExecuteHierarchicalRuleWithSomeLevelsDisabled(): void
+    {
+        $methodViolation = $this->createViolation('complexity', RuleLevel::Method);
+        $classViolation = $this->createViolation('complexity', RuleLevel::Class_);
+
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [
+                RuleLevel::Method->value => [$methodViolation],
+                RuleLevel::Class_->value => [$classViolation],
+            ],
+        );
+
+        // Disable class level
+        $config = new AnalysisConfiguration(disabledRules: ['complexity.class']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $context = $this->createMinimalContext();
+        $violations = $executor->execute($context);
+
+        // Only method level should be executed
+        self::assertCount(1, $violations);
+        self::assertSame($methodViolation, $violations[0]);
+    }
+
+    public function testExecuteHierarchicalRuleWithAllLevelsDisabled(): void
+    {
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [
+                RuleLevel::Method->value => [$this->createViolation('complexity')],
+                RuleLevel::Class_->value => [$this->createViolation('complexity')],
+            ],
+        );
+
+        // Disable entire rule
+        $config = new AnalysisConfiguration(disabledRules: ['complexity']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $context = $this->createMinimalContext();
+        $violations = $executor->execute($context);
+
+        self::assertSame([], $violations);
+    }
+
+    public function testGetActiveRulesIncludesHierarchicalRuleIfAnyLevelEnabled(): void
+    {
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [],
+        );
+
+        // Disable only class level, method level still enabled
+        $config = new AnalysisConfiguration(disabledRules: ['complexity.class']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $activeRules = $executor->getActiveRules();
+
+        self::assertCount(1, $activeRules);
+        self::assertSame('complexity', $activeRules[0]->getName());
+    }
+
+    public function testGetActiveRulesExcludesHierarchicalRuleIfAllLevelsDisabled(): void
+    {
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [],
+        );
+
+        // Disable all levels
+        $config = new AnalysisConfiguration(disabledRules: ['complexity.method', 'complexity.class']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $activeRules = $executor->getActiveRules();
+
+        self::assertSame([], $activeRules);
+    }
+
+    public function testGetActiveLevelsForHierarchicalRule(): void
+    {
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_, RuleLevel::Namespace_],
+            [],
+        );
+
+        // Disable class level only
+        $config = new AnalysisConfiguration(disabledRules: ['complexity.class']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $activeLevels = $executor->getActiveLevels($rule);
+
+        self::assertCount(2, $activeLevels);
+        self::assertContains(RuleLevel::Method, $activeLevels);
+        self::assertContains(RuleLevel::Namespace_, $activeLevels);
+        self::assertNotContains(RuleLevel::Class_, $activeLevels);
+    }
+
+    public function testHierarchicalRuleWithOnlyRulesFilter(): void
+    {
+        $methodViolation = $this->createViolation('complexity', RuleLevel::Method);
+        $classViolation = $this->createViolation('complexity', RuleLevel::Class_);
+
+        $rule = $this->createHierarchicalRule(
+            'complexity',
+            [RuleLevel::Method, RuleLevel::Class_],
+            [
+                RuleLevel::Method->value => [$methodViolation],
+                RuleLevel::Class_->value => [$classViolation],
+            ],
+        );
+
+        // Only enable method level
+        $config = new AnalysisConfiguration(onlyRules: ['complexity.method']);
+        $provider = $this->createConfiguredProvider($config);
+        $executor = new RuleExecutor([$rule], $provider);
+
+        $context = $this->createMinimalContext();
+        $violations = $executor->execute($context);
+
+        self::assertCount(1, $violations);
+        self::assertSame($methodViolation, $violations[0]);
+    }
+
+    /**
+     * @param list<RuleLevel> $supportedLevels
+     * @param array<string, list<Violation>> $violationsByLevel
+     */
+    private function createHierarchicalRule(
+        string $name,
+        array $supportedLevels,
+        array $violationsByLevel,
+    ): HierarchicalRuleInterface {
+        $rule = $this->createMock(HierarchicalRuleInterface::class);
+        $rule->method('getName')->willReturn($name);
+        $rule->method('getSupportedLevels')->willReturn($supportedLevels);
+
+        $rule->method('analyzeLevel')->willReturnCallback(
+            static fn(RuleLevel $level): array => $violationsByLevel[$level->value] ?? [],
+        );
+
+        return $rule;
+    }
+
+    private function createViolation(string $ruleName, ?RuleLevel $level = null): Violation
     {
         return new Violation(
             location: new Location(
@@ -189,14 +379,7 @@ final class RuleExecutorTest extends TestCase
             ruleName: $ruleName,
             message: "Violation from $ruleName",
             severity: Severity::Warning,
+            level: $level,
         );
-    }
-
-    private function createMinimalContext(): AnalysisContext
-    {
-        $repository = $this->createMock(\AiMessDetector\Core\Metric\MetricRepositoryInterface::class);
-        $repository->method('all')->willReturn([]);
-
-        return new AnalysisContext($repository, []);
     }
 }

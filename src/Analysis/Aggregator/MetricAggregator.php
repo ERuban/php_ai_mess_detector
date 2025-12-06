@@ -115,10 +115,11 @@ final class MetricAggregator
             // Apply aggregation strategies and create MetricBag for class
             $classBag = $this->applyAggregations($metricValues, $methodDefinitions, SymbolLevel::Class_);
 
+            // Add method count for class-level rules
+            $classBag->set('methodCount', \count($methodInfos));
+
             // Store aggregated metrics for class
-            if ($classBag->all() !== []) {
-                $repository->add($classPath, $classBag, $firstInfo->file, 0);
-            }
+            $repository->add($classPath, $classBag, $firstInfo->file, 0);
         }
     }
 

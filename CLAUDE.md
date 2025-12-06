@@ -45,7 +45,7 @@ src/
 │   └── Halstead/           # [PLANNED]
 │
 ├── Rules/                  # Правила анализа (RULES.md)
-│   ├── Complexity/         # CyclomaticComplexityRule
+│   ├── Complexity/         # ComplexityRule (hierarchical)
 │   ├── Size/               # NamespaceSizeRule
 │   └── Module/             # [PLANNED]
 │
@@ -186,7 +186,7 @@ if ($node instanceof Class_ && $node->name !== null) {
 > **[PLANNED]:** SqliteMetricRepository, MetricRepositoryFactory — для больших проектов
 
 ### Этап 5: Rules
-1. CyclomaticComplexityRule
+1. ComplexityRule (hierarchical: method + class)
 2. NamespaceSizeRule
 
 **DoD:** Правила генерируют корректные Violation

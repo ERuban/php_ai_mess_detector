@@ -58,7 +58,11 @@ AiMessDetector/
 │   │   └── AggregatedMetrics.php            # Агрегированные метрики
 │   ├── Rule/
 │   │   ├── RuleInterface.php                # Контракт правила (stateless)
+│   │   ├── HierarchicalRuleInterface.php    # Многоуровневые правила
 │   │   ├── RuleCategory.php
+│   │   ├── RuleLevel.php                    # Enum: Method, Class_, Namespace_
+│   │   ├── LevelOptionsInterface.php        # Опции уровня
+│   │   ├── HierarchicalRuleOptionsInterface.php
 │   │   └── AnalysisContext.php              # Контекст для правил
 │   ├── Symbol/
 │   │   ├── SymbolType.php                   # Enum типов символов
@@ -96,7 +100,10 @@ AiMessDetector/
 ├── Rules/                                   # Домен: реализации правил
 │   ├── AbstractRule.php                     # Базовый класс
 │   ├── Complexity/
-│   │   └── CyclomaticComplexityRule.php
+│   │   ├── ComplexityRule.php               # Hierarchical: method + class
+│   │   ├── ComplexityOptions.php
+│   │   ├── MethodComplexityOptions.php
+│   │   └── ClassComplexityOptions.php
 │   ├── Size/
 │   │   └── NamespaceSizeRule.php
 │   └── Module/                              # [PLANNED]
@@ -387,7 +394,9 @@ CompilerPass остаётся для сложной логики (настрой
 
 ## Пороговые значения по умолчанию
 
-### Cyclomatic Complexity (на метод/функцию)
+### Complexity Rule
+
+**Method-level (cyclomatic complexity):**
 
 | Уровень | Значение | Описание |
 |---------|----------|----------|
@@ -395,7 +404,15 @@ CompilerPass остаётся для сложной логики (настрой
 | Warning | 10–20 | Требует внимания |
 | Error | > 20 | Слишком сложный |
 
-### Классы в Namespace
+**Class-level (max method CCN):**
+
+| Уровень | Значение | Описание |
+|---------|----------|----------|
+| OK | < 30 | Нормальный класс |
+| Warning | 30–50 | Есть сложные методы |
+| Error | > 50 | Требуется рефакторинг |
+
+### Namespace Size
 
 | Уровень | Значение | Описание |
 |---------|----------|----------|
