@@ -54,11 +54,12 @@ final class RuleOptionsFactory
 
         // 2. Merge with config file options
         $fileOptions = $this->configFileOptions[$ruleName] ?? [];
-        $merged = array_merge($defaults, $this->normalizeKeys($fileOptions));
+        $merged = $this->deepMerge($defaults, $this->normalizeKeys($fileOptions));
 
         // 3. Merge with CLI options (highest priority)
-        $cliRuleOptions = $this->cliOptions[$ruleName] ?? [];
-        $merged = array_merge($merged, $cliRuleOptions);
+        // Expand dot notation (e.g., 'method.warning' => ['method' => ['warning' => ...]])
+        $cliRuleOptions = $this->expandDotNotation($this->cliOptions[$ruleName] ?? []);
+        $merged = $this->deepMerge($merged, $cliRuleOptions);
 
         // 4. Create instance using fromArray
         return $optionsClass::fromArray($merged);
@@ -191,6 +192,69 @@ final class RuleOptionsFactory
         foreach ($options as $key => $value) {
             $normalizedKey = lcfirst(str_replace(['_', '-'], '', ucwords((string) $key, '_-')));
             $result[$normalizedKey] = $value;
+        }
+
+        return $result;
+    }
+
+
+    /**
+     * Expands dot notation keys into nested arrays.
+     *
+     * E.g., ['method.warning' => 5] becomes ['method' => ['warning' => 5]]
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private function expandDotNotation(array $options): array
+    {
+        $result = [];
+
+        foreach ($options as $key => $value) {
+            $keys = explode('.', (string) $key);
+
+            if (\count($keys) === 1) {
+                // No dot notation
+                $result[$key] = $value;
+                continue;
+            }
+
+            // Build nested array
+            $current = &$result;
+            foreach ($keys as $i => $part) {
+                if ($i === \count($keys) - 1) {
+                    $current[$part] = $value;
+                } else {
+                    if (!isset($current[$part]) || !\is_array($current[$part])) {
+                        $current[$part] = [];
+                    }
+                    $current = &$current[$part];
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Deep merges arrays recursively.
+     *
+     * @param array<string, mixed> $base
+     * @param array<string, mixed> $override
+     *
+     * @return array<string, mixed>
+     */
+    private function deepMerge(array $base, array $override): array
+    {
+        $result = $base;
+
+        foreach ($override as $key => $value) {
+            if (\is_array($value) && isset($result[$key]) && \is_array($result[$key])) {
+                $result[$key] = $this->deepMerge($result[$key], $value);
+            } else {
+                $result[$key] = $value;
+            }
         }
 
         return $result;
