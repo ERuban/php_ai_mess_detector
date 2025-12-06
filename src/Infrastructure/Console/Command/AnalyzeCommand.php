@@ -109,9 +109,9 @@ final class AnalyzeCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // Create RuleOptionsParser with aliases from registry
+        // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
-        $ruleOptionsParser = $ruleOptionsParserFactory->create($this->ruleRegistry->getAll());
+        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
         $cliParser = new CliOptionsParser($ruleOptionsParser);
 
         // Load base configuration from file if specified
@@ -127,7 +127,7 @@ final class AnalyzeCommand extends Command
         $ruleOptions = $cliParser->parseRuleOptions($input);
 
         // Build container with runtime configuration
-        $containerFactory = new ContainerFactory($this->ruleRegistry);
+        $containerFactory = new ContainerFactory();
         $container = $containerFactory->create($config, $ruleOptions);
 
         // Clear cache if requested

@@ -1,7 +1,7 @@
 # План рефакторинга DI контейнера
 
 **Дата создания:** 2025-12-06
-**Статус:** Готов к реализации
+**Статус:** Этапы 1-3 выполнены ✅
 **Приоритет:** Высокий
 
 ---
@@ -210,22 +210,26 @@ interface AnalyzerInterface
 - ✅ E2E: `bin/aimd analyze src/` работает
 - ✅ E2E: `--disable-rule` работает
 
-### Этап 3: Объединение контейнеров
+### Этап 3: Объединение контейнеров ✅
 
 **Задачи:**
-- [ ] Создать новый `ContainerFactory` с:
-  - Автоконфигурацией для Collectors, Formatters, Rules
-  - Lazy для Rules
-  - TaggedIteratorArgument вместо CompilerPass (опционально)
-- [ ] Зарегистрировать ConfigurationProvider как сервис
-- [ ] Убрать `BootstrapContainerFactory`
-- [ ] Обновить тесты
+- [x] Создать единый `ContainerFactory` с:
+  - Статической регистрацией всех Rules
+  - RuleRegistryCompilerPass для сбора классов правил
+  - Автоконфигурацией для Rules (тег aimd.rule)
+- [x] Добавить константу NAME в правила (для рефлексии без инстанцирования)
+- [x] Изменить RuleRegistry для работы с классами вместо экземпляров
+- [x] Зарегистрировать ConfigurationProvider как сервис
+- [x] Убрать `BootstrapContainerFactory`
+- [x] Обновить тесты (394 теста проходят)
 
 **DoD:**
-- Один контейнер
-- Все сервисы зарегистрированы статически
-- Rules — Lazy
-- `composer check` проходит
+- ✅ Один контейнер (ContainerFactory)
+- ✅ Все сервисы зарегистрированы статически
+- ✅ RuleRegistry использует рефлексию для получения NAME
+- ✅ `composer check` проходит (394 теста, PHPStan level 8, Deptrac)
+- ✅ E2E: `bin/aimd analyze src/` работает
+- ✅ E2E: `--disable-rule`, `--only-rule`, CLI алиасы работают
 
 ### Этап 4: Рефакторинг AnalyzeCommand
 
@@ -243,7 +247,7 @@ interface AnalyzerInterface
 ### Этап 5: Очистка
 
 **Задачи:**
-- [ ] Удалить `BootstrapContainerFactory`
+- [x] Удалить `BootstrapContainerFactory` (выполнено в Этапе 3)
 - [ ] Удалить неиспользуемые CompilerPass'ы (если заменены на TaggedIteratorArgument)
 - [ ] Сделать все сервисы private, кроме entry points
 - [ ] Обновить документацию (INFRASTRUCTURE.md)
@@ -334,6 +338,21 @@ interface AnalyzerInterface
 - [x] `bin/aimd analyze src/` — работает
 - [x] `bin/aimd analyze src/ --disable-rule=cyclomatic-complexity` — работает
 - [ ] Документация INFRASTRUCTURE.md обновлена (после Этапа 5)
+- [x] Коммит с описанием изменений
+
+---
+
+## Чеклист после Этапа 3
+
+- [x] `composer test` — все тесты проходят (394 теста, +3 новых)
+- [x] `composer phpstan` — нет ошибок
+- [x] `composer deptrac` — архитектурные слои не нарушены
+- [x] `bin/aimd analyze src/` — работает
+- [x] `bin/aimd analyze src/ --disable-rule=cyclomatic-complexity` — работает
+- [x] `bin/aimd analyze src/ --only-rule=namespace-size` — работает
+- [x] CLI алиасы работают (`--cc-warning=20`)
+- [x] BootstrapContainerFactory удалён
+- [x] Единый ContainerFactory создан
 - [x] Коммит с описанием изменений
 
 ---

@@ -7,13 +7,10 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\DependencyInjection;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
+use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
-use AiMessDetector\Infrastructure\Rule\RuleRegistry;
+use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeOptions;
-use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -25,14 +22,7 @@ final class ContainerFactoryTest extends TestCase
 
     protected function setUp(): void
     {
-        // Create RuleRegistry with default rules
-        $rules = [
-            new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([])),
-            new NamespaceSizeRule(NamespaceSizeOptions::fromArray([])),
-        ];
-        $ruleRegistry = new RuleRegistry($rules);
-
-        $this->factory = new ContainerFactory($ruleRegistry);
+        $this->factory = new ContainerFactory();
         $this->tempDir = sys_get_temp_dir() . '/aimd_test_' . uniqid();
         mkdir($this->tempDir, 0777, true);
     }
@@ -94,6 +84,37 @@ final class ContainerFactoryTest extends TestCase
 
         self::assertTrue($container->has(CacheInterface::class));
         self::assertInstanceOf(CacheInterface::class, $container->get(CacheInterface::class));
+    }
+
+    public function testContainerHasRuleRegistry(): void
+    {
+        $config = new AnalysisConfiguration(
+            cacheDir: $this->tempDir . '/cache',
+            cacheEnabled: false,
+        );
+
+        $container = $this->factory->create($config);
+
+        self::assertTrue($container->has(RuleRegistryInterface::class));
+        $registry = $container->get(RuleRegistryInterface::class);
+        self::assertInstanceOf(RuleRegistryInterface::class, $registry);
+
+        // Registry should contain rule classes
+        $classes = $registry->getClasses();
+        self::assertNotEmpty($classes);
+    }
+
+    public function testContainerHasAnalyzeCommand(): void
+    {
+        $config = new AnalysisConfiguration(
+            cacheDir: $this->tempDir . '/cache',
+            cacheEnabled: false,
+        );
+
+        $container = $this->factory->create($config);
+
+        self::assertTrue($container->has(AnalyzeCommand::class));
+        self::assertInstanceOf(AnalyzeCommand::class, $container->get(AnalyzeCommand::class));
     }
 
     public function testCollectorCompilerPassRegistersAllCollectors(): void
@@ -171,6 +192,15 @@ final class ContainerFactoryTest extends TestCase
 
         // Container should be created without errors
         self::assertTrue($container->isCompiled());
+    }
+
+    public function testCreateWithDefaultConfiguration(): void
+    {
+        // ContainerFactory can be created without arguments
+        $container = $this->factory->create();
+
+        self::assertTrue($container->isCompiled());
+        self::assertTrue($container->has(Analyzer::class));
     }
 
     private function removeDirectory(string $dir): void

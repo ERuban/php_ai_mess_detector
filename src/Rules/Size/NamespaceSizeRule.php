@@ -20,6 +20,7 @@ use AiMessDetector\Rules\AbstractRule;
  */
 final class NamespaceSizeRule extends AbstractRule
 {
+    public const string NAME = 'namespace-size';
     private const string METRIC_NAME = 'classCount';
 
     public function __construct(
@@ -31,7 +32,7 @@ final class NamespaceSizeRule extends AbstractRule
 
     public function getName(): string
     {
-        return 'namespace-size';
+        return self::NAME;
     }
 
     public function getDescription(): string

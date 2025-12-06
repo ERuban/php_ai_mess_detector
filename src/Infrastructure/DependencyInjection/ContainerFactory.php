@@ -18,6 +18,8 @@ use AiMessDetector\Analysis\RuleExecutorInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProvider;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
+use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
+use AiMessDetector\Configuration\Loader\YamlConfigLoader;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
@@ -29,9 +31,12 @@ use AiMessDetector\Infrastructure\Ast\PhpFileParser;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Cache\FileCache;
+use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
+use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
+use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
@@ -39,43 +44,41 @@ use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
+use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
+use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
+use AiMessDetector\Rules\Size\NamespaceSizeOptions;
+use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * Factory for creating the analysis DI container.
+ * Unified factory for creating the DI container.
  *
- * This container is created at runtime with configuration from CLI options.
- * Rules are registered dynamically based on RuleRegistry.
+ * This single container provides all services needed for both CLI and analysis:
+ * - RuleRegistry with rule classes (for CLI option discovery)
+ * - ConfigLoader for reading configuration files
+ * - AnalyzeCommand with injected dependencies
+ * - All analysis services (Analyzer, Collectors, Rules, etc.)
  */
 final class ContainerFactory
 {
-    public function __construct(
-        private readonly RuleRegistryInterface $ruleRegistry,
-    ) {}
-
     /**
      * Create a fully configured container.
      *
-     * @param array<string, mixed> $ruleOptions
+     * @param array<string, mixed> $ruleOptions CLI rule options to merge
      */
     public function create(
-        AnalysisConfiguration $config,
+        AnalysisConfiguration $config = new AnalysisConfiguration(),
         array $ruleOptions = [],
     ): ContainerBuilder {
         $container = new ContainerBuilder();
 
+        // Autoconfigure: all RuleInterface implementations get tagged
+        $container->registerForAutoconfiguration(RuleInterface::class)
+            ->addTag(RuleCompilerPass::TAG);
+
         // Register configuration provider (runtime-configurable)
         $this->registerConfigurationProvider($container, $config, $ruleOptions);
-
-        // Register rule options factory with CLI options
-        $ruleOptionsFactory = new RuleOptionsFactory();
-        foreach ($ruleOptions as $ruleName => $options) {
-            $ruleOptionsFactory->setCliOptions($ruleName, $options);
-        }
-        $container->register(RuleOptionsFactory::class)
-            ->setSynthetic(true);
-        $container->set(RuleOptionsFactory::class, $ruleOptionsFactory);
 
         // Register cache infrastructure
         $this->registerCache($container, $config);
@@ -89,17 +92,24 @@ final class ContainerFactory
         // Register collectors
         $this->registerCollectors($container);
 
+        // Register rules statically
+        $this->registerRules($container);
+
+        // Register rule registry (collects rule classes via compiler pass)
+        $this->registerRuleRegistry($container);
+
         // Register analysis components
         $this->registerAnalysis($container);
-
-        // Register rules dynamically from registry
-        $this->registerRules($container);
 
         // Register formatters
         $this->registerFormatters($container);
 
+        // Register CLI infrastructure
+        $this->registerCli($container);
+
         // Add compiler passes
         $container->addCompilerPass(new CollectorCompilerPass());
+        $container->addCompilerPass(new RuleRegistryCompilerPass());
         $container->addCompilerPass(new RuleCompilerPass());
         $container->addCompilerPass(new FormatterCompilerPass());
 
@@ -122,13 +132,21 @@ final class ContainerFactory
             ->setSynthetic(true);
         $container->set(AnalysisConfiguration::class, $config);
 
+        // Create RuleOptionsFactory with CLI options
+        $ruleOptionsFactory = new RuleOptionsFactory();
+        foreach ($ruleOptions as $ruleName => $options) {
+            $ruleOptionsFactory->setCliOptions($ruleName, $options);
+        }
+        $container->register(RuleOptionsFactory::class)
+            ->setSynthetic(true);
+        $container->set(RuleOptionsFactory::class, $ruleOptionsFactory);
+
         // Create and configure the provider
         $configProvider = new ConfigurationProvider();
         $configProvider->setConfiguration($config);
         $configProvider->setRuleOptions($ruleOptions);
 
         // Register interface directly with pre-configured instance
-        // (Using interface as service ID for cleaner DI)
         $container->register(ConfigurationProviderInterface::class)
             ->setSynthetic(true)
             ->setPublic(true);
@@ -204,6 +222,41 @@ final class ContainerFactory
             ->setArguments([[]]);
     }
 
+    /**
+     * Registers all rules statically with their options factories.
+     */
+    private function registerRules(ContainerBuilder $container): void
+    {
+        // CyclomaticComplexityRule
+        $container->register('aimd.rule.cyclomatic_complexity.options', CyclomaticComplexityOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([CyclomaticComplexityRule::NAME, CyclomaticComplexityOptions::class]);
+
+        $container->register(CyclomaticComplexityRule::class)
+            ->setArguments([new Reference('aimd.rule.cyclomatic_complexity.options')])
+            ->addTag(RuleCompilerPass::TAG);
+
+        // NamespaceSizeRule
+        $container->register('aimd.rule.namespace_size.options', NamespaceSizeOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([NamespaceSizeRule::NAME, NamespaceSizeOptions::class]);
+
+        $container->register(NamespaceSizeRule::class)
+            ->setArguments([new Reference('aimd.rule.namespace_size.options')])
+            ->addTag(RuleCompilerPass::TAG);
+    }
+
+    private function registerRuleRegistry(ContainerBuilder $container): void
+    {
+        // RuleRegistry will have rule classes injected by RuleRegistryCompilerPass
+        $container->register(RuleRegistry::class)
+            ->setArguments(['$ruleClasses' => []])
+            ->setPublic(true);
+
+        $container->setAlias(RuleRegistryInterface::class, RuleRegistry::class)
+            ->setPublic(true);
+    }
+
     private function registerAnalysis(ContainerBuilder $container): void
     {
         $container->register(FinderFileDiscovery::class);
@@ -235,37 +288,6 @@ final class ContainerFactory
         $container->setAlias(AnalyzerInterface::class, Analyzer::class);
     }
 
-    /**
-     * Registers rules dynamically from the registry.
-     */
-    private function registerRules(ContainerBuilder $container): void
-    {
-        foreach ($this->ruleRegistry->getAll() as $rule) {
-            $this->registerRule($container, $rule);
-        }
-    }
-
-    private function registerRule(ContainerBuilder $container, RuleInterface $rule): void
-    {
-        $ruleClass = $rule::class;
-        $ruleName = $rule->getName();
-        $optionsClass = $rule::getOptionsClass();
-
-        // Normalize rule name for service ID (replace dashes with underscores)
-        $serviceIdSuffix = str_replace('-', '_', $ruleName);
-        $optionsServiceId = 'aimd.rule.' . $serviceIdSuffix . '.options';
-
-        // Register options with factory
-        $container->register($optionsServiceId, $optionsClass)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([$ruleName, $optionsClass]);
-
-        // Register rule with options
-        $container->register($ruleClass)
-            ->setArguments([new Reference($optionsServiceId)])
-            ->addTag(RuleCompilerPass::TAG);
-    }
-
     private function registerFormatters(ContainerBuilder $container): void
     {
         $container->register(TextFormatter::class)
@@ -276,6 +298,21 @@ final class ContainerFactory
             ->setArguments([[]]);
 
         $container->setAlias(FormatterRegistryInterface::class, FormatterRegistry::class)
+            ->setPublic(true);
+    }
+
+    private function registerCli(ContainerBuilder $container): void
+    {
+        // ConfigLoader
+        $container->register(YamlConfigLoader::class);
+        $container->setAlias(ConfigLoaderInterface::class, YamlConfigLoader::class);
+
+        // AnalyzeCommand with dependencies
+        $container->register(AnalyzeCommand::class)
+            ->setArguments([
+                new Reference(RuleRegistryInterface::class),
+                new Reference(ConfigLoaderInterface::class),
+            ])
             ->setPublic(true);
     }
 }

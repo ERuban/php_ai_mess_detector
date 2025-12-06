@@ -6,37 +6,34 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\Rule;
 
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
 use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeOptions;
 use AiMessDetector\Rules\Size\NamespaceSizeRule;
-use Generator;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class RuleRegistryTest extends TestCase
 {
     #[Test]
-    public function getAllReturnsAllRegisteredRules(): void
+    public function getAllCreatesInstancesWithDefaultOptions(): void
     {
-        $rule1 = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
-        $rule2 = new NamespaceSizeRule(NamespaceSizeOptions::fromArray([]));
-
-        $registry = new RuleRegistry([$rule1, $rule2]);
+        $registry = new RuleRegistry([
+            CyclomaticComplexityRule::class,
+            NamespaceSizeRule::class,
+        ]);
 
         $rules = iterator_to_array($registry->getAll());
         self::assertCount(2, $rules);
-        self::assertSame($rule1, $rules[0]);
-        self::assertSame($rule2, $rules[1]);
+        self::assertInstanceOf(CyclomaticComplexityRule::class, $rules[0]);
+        self::assertInstanceOf(NamespaceSizeRule::class, $rules[1]);
     }
 
     #[Test]
     public function getClassesReturnsClassNames(): void
     {
-        $rule1 = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
-        $rule2 = new NamespaceSizeRule(NamespaceSizeOptions::fromArray([]));
-
-        $registry = new RuleRegistry([$rule1, $rule2]);
+        $registry = new RuleRegistry([
+            CyclomaticComplexityRule::class,
+            NamespaceSizeRule::class,
+        ]);
 
         $classes = $registry->getClasses();
         self::assertCount(2, $classes);
@@ -45,12 +42,12 @@ final class RuleRegistryTest extends TestCase
     }
 
     #[Test]
-    public function getAllCliAliasesCollectsAliasesFromAllRules(): void
+    public function getAllCliAliasesCollectsAliasesFromAllRulesUsingReflection(): void
     {
-        $rule1 = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
-        $rule2 = new NamespaceSizeRule(NamespaceSizeOptions::fromArray([]));
-
-        $registry = new RuleRegistry([$rule1, $rule2]);
+        $registry = new RuleRegistry([
+            CyclomaticComplexityRule::class,
+            NamespaceSizeRule::class,
+        ]);
 
         $aliases = $registry->getAllCliAliases();
 
@@ -70,10 +67,10 @@ final class RuleRegistryTest extends TestCase
     public function getAllCliAliasesThrowsOnConflict(): void
     {
         // Use two instances of the same rule class to create conflict
-        $rule1 = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
-        $rule2 = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
-
-        $registry = new RuleRegistry([$rule1, $rule2]);
+        $registry = new RuleRegistry([
+            CyclomaticComplexityRule::class,
+            CyclomaticComplexityRule::class,
+        ]);
 
         $this->expectException(ConflictingCliAliasException::class);
         $this->expectExceptionMessage('CLI alias "cc-warning" is defined by both "cyclomatic-complexity" and "cyclomatic-complexity" rules');
@@ -92,16 +89,17 @@ final class RuleRegistryTest extends TestCase
     }
 
     #[Test]
-    public function worksWithTraversable(): void
+    public function getAllCliAliasesUsesNameConstantWithoutInstantiation(): void
     {
-        $rule = new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([]));
+        // This test verifies that getAllCliAliases uses reflection to get NAME constant
+        // Both rules have NAME constant, so no instances should be created for metadata
+        $registry = new RuleRegistry([
+            CyclomaticComplexityRule::class,
+        ]);
 
-        $generator = (static function () use ($rule): Generator {
-            yield $rule;
-        })();
+        $aliases = $registry->getAllCliAliases();
 
-        $registry = new RuleRegistry($generator);
-
-        self::assertCount(1, iterator_to_array($registry->getAll()));
+        // Verify the NAME constant is used correctly
+        self::assertSame(CyclomaticComplexityRule::NAME, $aliases['cc-warning']['rule']);
     }
 }

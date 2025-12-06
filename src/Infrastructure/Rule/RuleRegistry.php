@@ -6,52 +6,68 @@ namespace AiMessDetector\Infrastructure\Rule;
 
 use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
-use Traversable;
+use ReflectionClass;
 
 /**
- * TaggedIterator-based rule registry.
+ * Registry of rule classes.
  *
- * Collects all services tagged with 'aimd.rule' via Symfony DI.
+ * Works with class names instead of instances, enabling metadata extraction
+ * via reflection without instantiation. This is essential for lazy rule loading.
  */
 final readonly class RuleRegistry implements RuleRegistryInterface
 {
-    /** @var list<RuleInterface> */
-    private array $rulesArray;
+    /** @var list<class-string<RuleInterface>> */
+    private array $ruleClasses;
 
     /**
-     * @param iterable<RuleInterface> $rules
+     * @param list<class-string<RuleInterface>> $ruleClasses
      */
-    public function __construct(
-        #[AutowireIterator('aimd.rule')]
-        iterable $rules,
-    ) {
-        $this->rulesArray = $rules instanceof Traversable
-            ? iterator_to_array($rules, false)
-            : array_values($rules);
+    public function __construct(array $ruleClasses)
+    {
+        $this->ruleClasses = array_values($ruleClasses);
     }
 
+    /**
+     * Creates instances of all rules with default options.
+     *
+     * Note: This method instantiates rules. For metadata-only access,
+     * use getClasses() and getAllCliAliases() instead.
+     *
+     * @return iterable<RuleInterface>
+     */
     public function getAll(): iterable
     {
-        return $this->rulesArray;
+        foreach ($this->ruleClasses as $ruleClass) {
+            $optionsClass = $ruleClass::getOptionsClass();
+            $options = $optionsClass::fromArray([]);
+
+            yield new $ruleClass($options);
+        }
     }
 
     public function getClasses(): array
     {
-        return array_map(
-            static fn(RuleInterface $rule): string => $rule::class,
-            $this->rulesArray,
-        );
+        return $this->ruleClasses;
     }
 
+    /**
+     * Collects all CLI aliases using reflection (no instantiation needed).
+     *
+     * @throws ConflictingCliAliasException when two rules define the same alias
+     *
+     * @return array<string, array{rule: string, option: string}>
+     */
     public function getAllCliAliases(): array
     {
         $aliases = [];
 
-        foreach ($this->rulesArray as $rule) {
-            $ruleName = $rule->getName();
+        foreach ($this->ruleClasses as $ruleClass) {
+            $ruleName = $this->getRuleName($ruleClass);
 
-            foreach ($rule::getCliAliases() as $alias => $optionName) {
+            /** @var array<string, string> $ruleAliases */
+            $ruleAliases = $ruleClass::getCliAliases();
+
+            foreach ($ruleAliases as $alias => $optionName) {
                 if (isset($aliases[$alias])) {
                     throw new ConflictingCliAliasException(
                         $alias,
@@ -68,5 +84,30 @@ final readonly class RuleRegistry implements RuleRegistryInterface
         }
 
         return $aliases;
+    }
+
+    /**
+     * Gets rule name from class constant NAME or by instantiation (fallback).
+     *
+     * @param class-string<RuleInterface> $ruleClass
+     */
+    private function getRuleName(string $ruleClass): string
+    {
+        $reflection = new ReflectionClass($ruleClass);
+
+        // Try to get NAME constant (preferred - no instantiation)
+        if ($reflection->hasConstant('NAME')) {
+            $name = $reflection->getConstant('NAME');
+            if (\is_string($name)) {
+                return $name;
+            }
+        }
+
+        // Fallback: create instance with default options
+        $optionsClass = $ruleClass::getOptionsClass();
+        $options = $optionsClass::fromArray([]);
+        $rule = new $ruleClass($options);
+
+        return $rule->getName();
     }
 }

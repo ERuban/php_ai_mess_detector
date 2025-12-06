@@ -20,6 +20,7 @@ use AiMessDetector\Rules\AbstractRule;
  */
 final class CyclomaticComplexityRule extends AbstractRule
 {
+    public const string NAME = 'cyclomatic-complexity';
     private const string METRIC_NAME = 'ccn';
 
     public function __construct(
@@ -31,7 +32,7 @@ final class CyclomaticComplexityRule extends AbstractRule
 
     public function getName(): string
     {
-        return 'cyclomatic-complexity';
+        return self::NAME;
     }
 
     public function getDescription(): string
