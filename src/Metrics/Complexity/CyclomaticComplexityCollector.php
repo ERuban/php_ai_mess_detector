@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Metrics\Complexity;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MethodWithMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricDefinition;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\AbstractCollector;
+use Override;
 use PhpParser\Node;
 use SplFileInfo;
 
@@ -68,5 +72,36 @@ final class CyclomaticComplexityCollector extends AbstractCollector implements M
         }
 
         return $this->visitor->getMethodsWithMetrics();
+    }
+
+    /**
+     * @return list<MetricDefinition>
+     */
+    #[Override]
+    public function getMetricDefinitions(): array
+    {
+        return [
+            new MetricDefinition(
+                name: self::METRIC_CCN,
+                collectedAt: SymbolLevel::Method,
+                aggregations: [
+                    SymbolLevel::Class_->value => [
+                        AggregationStrategy::Sum,
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Max,
+                    ],
+                    SymbolLevel::Namespace_->value => [
+                        AggregationStrategy::Sum,
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Max,
+                    ],
+                    SymbolLevel::Project->value => [
+                        AggregationStrategy::Sum,
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Max,
+                    ],
+                ],
+            ),
+        ];
     }
 }

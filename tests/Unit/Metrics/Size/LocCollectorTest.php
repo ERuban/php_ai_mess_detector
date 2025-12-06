@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Metrics\Size;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Metrics\Size\LocVisitor;
 use PhpParser\NodeTraverser;
@@ -335,6 +337,37 @@ PHP;
         // 1 empty line
         // LLOC = 3 - 1 = 2
         self::assertSame(2, $metrics->get('lloc:' . $this->getLastFilePath()));
+    }
+
+    public function testGetMetricDefinitions(): void
+    {
+        $definitions = $this->collector->getMetricDefinitions();
+
+        self::assertCount(3, $definitions);
+
+        $metricNames = array_map(fn($d) => $d->name, $definitions);
+        self::assertContains('loc', $metricNames);
+        self::assertContains('lloc', $metricNames);
+        self::assertContains('cloc', $metricNames);
+
+        foreach ($definitions as $definition) {
+            self::assertSame(SymbolLevel::File, $definition->collectedAt);
+
+            // Check Namespace_ level aggregations
+            $namespaceStrategies = $definition->getStrategiesForLevel(SymbolLevel::Namespace_);
+            self::assertCount(2, $namespaceStrategies);
+            self::assertContains(AggregationStrategy::Sum, $namespaceStrategies);
+            self::assertContains(AggregationStrategy::Average, $namespaceStrategies);
+
+            // Check Project level aggregations
+            $projectStrategies = $definition->getStrategiesForLevel(SymbolLevel::Project);
+            self::assertCount(2, $projectStrategies);
+            self::assertContains(AggregationStrategy::Sum, $projectStrategies);
+            self::assertContains(AggregationStrategy::Average, $projectStrategies);
+
+            // Should not have Class_ level aggregations
+            self::assertEmpty($definition->getStrategiesForLevel(SymbolLevel::Class_));
+        }
     }
 
     private string $lastFilePath = '';

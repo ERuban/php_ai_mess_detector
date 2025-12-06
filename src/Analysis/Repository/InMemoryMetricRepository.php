@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis\Repository;
 
-use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Symbol\SymbolInfo;
@@ -16,26 +15,19 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
     /** @var array<string, MetricBag> canonical -> MetricBag */
     private array $metrics = [];
 
-    /** @var array<string, AggregatedMetrics> canonical -> AggregatedMetrics */
-    private array $aggregated = [];
-
     /** @var array<string, SymbolInfo> canonical -> SymbolInfo */
     private array $symbolInfos = [];
 
-    public function get(SymbolPath $symbol): MetricBag|AggregatedMetrics
+    public function get(SymbolPath $symbol): MetricBag
     {
         $canonical = $symbol->toCanonical();
-
-        if (isset($this->aggregated[$canonical])) {
-            return $this->aggregated[$canonical];
-        }
 
         return $this->metrics[$canonical] ?? new MetricBag();
     }
 
     public function all(SymbolType $type): iterable
     {
-        foreach ($this->symbolInfos as $canonical => $info) {
+        foreach ($this->symbolInfos as $info) {
             if ($this->matchesType($info->symbolPath, $type)) {
                 yield $info;
             }
@@ -46,27 +38,25 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
     {
         $canonical = $symbol->toCanonical();
 
-        return isset($this->metrics[$canonical]) || isset($this->aggregated[$canonical]);
+        return isset($this->metrics[$canonical]);
     }
 
     /**
-     * Adds metrics for a symbol.
+     * Adds or merges metrics for a symbol.
+     *
+     * If the symbol already has metrics, new metrics are merged (new values override).
      */
     public function add(SymbolPath $symbol, MetricBag $metrics, string $file, int $line): void
     {
         $canonical = $symbol->toCanonical();
-        $this->metrics[$canonical] = $metrics;
-        $this->symbolInfos[$canonical] = new SymbolInfo($symbol, $file, $line);
-    }
 
-    /**
-     * Sets aggregated metrics for a symbol (typically namespace or project).
-     */
-    public function setAggregated(SymbolPath $symbol, AggregatedMetrics $metrics): void
-    {
-        $canonical = $symbol->toCanonical();
-        $this->aggregated[$canonical] = $metrics;
-        $this->symbolInfos[$canonical] = new SymbolInfo($symbol, $metrics->firstFile, 0);
+        if (isset($this->metrics[$canonical])) {
+            // Merge with existing metrics
+            $this->metrics[$canonical] = $this->metrics[$canonical]->merge($metrics);
+        } else {
+            $this->metrics[$canonical] = $metrics;
+            $this->symbolInfos[$canonical] = new SymbolInfo($symbol, $file, $line);
+        }
     }
 
     /**

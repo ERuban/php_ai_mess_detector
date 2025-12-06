@@ -6,6 +6,7 @@ namespace AiMessDetector\Metrics;
 
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricCollectorInterface;
+use AiMessDetector\Core\Metric\MetricDefinition;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use SplFileInfo;
@@ -44,4 +45,17 @@ abstract class AbstractCollector implements MetricCollectorInterface
      * @return list<string>
      */
     abstract public function provides(): array;
+
+    /**
+     * Returns metric definitions with aggregation strategies.
+     *
+     * Default implementation returns empty array for backward compatibility.
+     * Override in concrete collectors to enable self-aggregating metrics.
+     *
+     * @return list<MetricDefinition>
+     */
+    public function getMetricDefinitions(): array
+    {
+        return [];
+    }
 }

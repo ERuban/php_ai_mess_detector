@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Metrics\Size;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
 use AiMessDetector\Metrics\Size\ClassCountVisitor;
 use PhpParser\NodeTraverser;
@@ -427,6 +429,36 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         self::assertSame(1, $metrics->get('enumCount:' . $this->testFilePath));
+    }
+
+    public function testGetMetricDefinitions(): void
+    {
+        $definitions = $this->collector->getMetricDefinitions();
+
+        self::assertCount(4, $definitions);
+
+        $metricNames = array_map(fn($d) => $d->name, $definitions);
+        self::assertContains('classCount', $metricNames);
+        self::assertContains('interfaceCount', $metricNames);
+        self::assertContains('traitCount', $metricNames);
+        self::assertContains('enumCount', $metricNames);
+
+        foreach ($definitions as $definition) {
+            self::assertSame(SymbolLevel::File, $definition->collectedAt);
+
+            // Check Namespace_ level aggregations - only Sum
+            $namespaceStrategies = $definition->getStrategiesForLevel(SymbolLevel::Namespace_);
+            self::assertCount(1, $namespaceStrategies);
+            self::assertContains(AggregationStrategy::Sum, $namespaceStrategies);
+
+            // Check Project level aggregations - only Sum
+            $projectStrategies = $definition->getStrategiesForLevel(SymbolLevel::Project);
+            self::assertCount(1, $projectStrategies);
+            self::assertContains(AggregationStrategy::Sum, $projectStrategies);
+
+            // Should not have Class_ level aggregations
+            self::assertEmpty($definition->getStrategiesForLevel(SymbolLevel::Class_));
+        }
     }
 
     private function collectMetrics(string $code): \AiMessDetector\Core\Metric\MetricBag

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Metrics\Size;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricDefinition;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\AbstractCollector;
+use Override;
 use PhpParser\Node;
 use SplFileInfo;
 
@@ -69,5 +73,44 @@ final class ClassCountCollector extends AbstractCollector
         $bag->set(self::METRIC_ENUM_COUNT . ':' . $path, $this->visitor->getEnumCount());
 
         return $bag;
+    }
+
+    /**
+     * @return list<MetricDefinition>
+     */
+    #[Override]
+    public function getMetricDefinitions(): array
+    {
+        $aggregations = [
+            SymbolLevel::Namespace_->value => [
+                AggregationStrategy::Sum,
+            ],
+            SymbolLevel::Project->value => [
+                AggregationStrategy::Sum,
+            ],
+        ];
+
+        return [
+            new MetricDefinition(
+                name: self::METRIC_CLASS_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_INTERFACE_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_TRAIT_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_ENUM_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+        ];
     }
 }

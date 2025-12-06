@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\DependencyInjection;
 
-use AiMessDetector\Analysis\Aggregator\MetricAggregator;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
@@ -179,16 +178,14 @@ final class ContainerFactory
         $container->register(InMemoryMetricRepository::class);
         $container->setAlias(MetricRepositoryInterface::class, InMemoryMetricRepository::class);
 
-        $container->register(MetricAggregator::class);
-
         // Analyzer will have rules injected by compiler pass
+        // Note: MetricAggregator is created internally by Analyzer
         $container->register(Analyzer::class)
             ->setArguments([
                 '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),
                 '$fileParser' => new Reference(FileParserInterface::class),
                 '$namespaceDetector' => new Reference(NamespaceDetectorInterface::class),
                 '$compositeCollector' => new Reference(CompositeCollector::class),
-                '$aggregator' => new Reference(MetricAggregator::class),
                 '$rules' => [], // Will be set by RuleCompilerPass
             ])
             ->setPublic(true);

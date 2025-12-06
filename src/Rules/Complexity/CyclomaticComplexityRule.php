@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Complexity;
 
-use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
@@ -68,11 +67,6 @@ final class CyclomaticComplexityRule extends AbstractRule
 
         foreach ($context->metrics->all(SymbolType::Method) as $methodInfo) {
             $metrics = $context->metrics->get($methodInfo->symbolPath);
-
-            if (!$metrics instanceof MetricBag) {
-                continue;
-            }
-
             $ccn = $metrics->get(self::METRIC_NAME);
 
             if ($ccn === null) {

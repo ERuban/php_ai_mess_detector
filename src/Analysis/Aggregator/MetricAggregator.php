@@ -5,129 +5,487 @@ declare(strict_types=1);
 namespace AiMessDetector\Analysis\Aggregator;
 
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
-use AiMessDetector\Core\Metric\AggregatedMetrics;
+use AiMessDetector\Core\Metric\AggregationStrategy;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricCollectorInterface;
+use AiMessDetector\Core\Metric\MetricDefinition;
+use AiMessDetector\Core\Metric\SymbolLevel;
+use AiMessDetector\Core\Symbol\SymbolInfo;
 use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
+use Traversable;
 
+/**
+ * Aggregates metrics from lower levels (Method, File) to higher levels (Class, Namespace, Project).
+ *
+ * Uses MetricDefinitions from collectors to determine which aggregation strategies to apply.
+ * No hardcoded metric names — fully generic.
+ */
 final class MetricAggregator
 {
+    /** @var list<MetricCollectorInterface> */
+    private readonly array $collectors;
+
     /**
-     * Aggregates metrics by namespace and stores results in the repository.
+     * @param iterable<MetricCollectorInterface> $collectors
+     */
+    public function __construct(iterable $collectors)
+    {
+        $this->collectors = $collectors instanceof Traversable
+            ? iterator_to_array($collectors, false)
+            : array_values($collectors);
+    }
+
+    /**
+     * Aggregates metrics and stores results in the repository.
      */
     public function aggregate(InMemoryMetricRepository $repository): void
     {
-        $namespaces = $repository->getNamespaces();
+        $definitions = $this->collectDefinitions();
 
-        foreach ($namespaces as $namespace) {
-            $aggregated = $this->aggregateNamespace($namespace, $repository);
-            $repository->setAggregated(SymbolPath::forNamespace($namespace), $aggregated);
+        if ($definitions === []) {
+            return;
         }
 
-        // Aggregate project-level metrics
-        $projectMetrics = $this->aggregateProject($repository);
-        $repository->setAggregated(SymbolPath::forNamespace(''), $projectMetrics);
+        // Phase 1: Aggregate Method → Class
+        $this->aggregateMethodsToClasses($repository, $definitions);
+
+        // Phase 2: Aggregate File/Class → Namespace
+        $this->aggregateToNamespaces($repository, $definitions);
+
+        // Phase 3: Aggregate Namespace → Project
+        $this->aggregateToProject($repository, $definitions);
     }
 
-    private function aggregateNamespace(string $namespace, InMemoryMetricRepository $repository): AggregatedMetrics
+    /**
+     * Collects all metric definitions from all collectors.
+     *
+     * @return list<MetricDefinition>
+     */
+    private function collectDefinitions(): array
     {
-        $classCount = 0;
-        $methodCount = 0;
-        $totalLoc = 0;
-        $ccnSum = 0.0;
-        $maxCcn = 0;
-        $firstFile = '';
+        $definitions = [];
 
-        foreach ($repository->forNamespace($namespace) as $symbolInfo) {
-            $path = $symbolInfo->symbolPath;
+        foreach ($this->collectors as $collector) {
+            foreach ($collector->getMetricDefinitions() as $definition) {
+                $definitions[] = $definition;
+            }
+        }
 
-            if ($firstFile === '') {
-                $firstFile = $symbolInfo->file;
+        return $definitions;
+    }
+
+    /**
+     * Aggregates method-level metrics to class level.
+     *
+     * @param list<MetricDefinition> $definitions
+     */
+    private function aggregateMethodsToClasses(InMemoryMetricRepository $repository, array $definitions): void
+    {
+        // Filter definitions that aggregate at Method level to Class level
+        $methodDefinitions = array_filter(
+            $definitions,
+            static fn(MetricDefinition $d): bool => $d->collectedAt === SymbolLevel::Method
+                && $d->hasAggregationsForLevel(SymbolLevel::Class_),
+        );
+
+        if ($methodDefinitions === []) {
+            return;
+        }
+
+        $methodDefinitions = array_values($methodDefinitions);
+
+        // Group methods by class
+        $methodsByClass = $this->groupMethodsByClass($repository);
+
+        foreach ($methodsByClass as $methodInfos) {
+            if ($methodInfos === []) {
+                continue;
             }
 
-            // Count classes
-            if ($path->type !== null && $path->member === null) {
-                $classCount++;
-                $metrics = $repository->get($path);
-                if ($metrics instanceof MetricBag) {
-                    $loc = $metrics->get('loc');
-                    if ($loc !== null) {
-                        $totalLoc += (int) $loc;
-                    }
+            $firstInfo = $methodInfos[0];
+            $classPath = SymbolPath::forClass(
+                $firstInfo->symbolPath->namespace ?? '',
+                $firstInfo->symbolPath->type ?? '',
+            );
+
+            // Collect metric values from all methods in this class
+            $metricValues = $this->collectMetricValues($repository, $methodInfos, $methodDefinitions);
+
+            // Apply aggregation strategies and create MetricBag for class
+            $classBag = $this->applyAggregations($metricValues, $methodDefinitions, SymbolLevel::Class_);
+
+            // Store aggregated metrics for class
+            if ($classBag->all() !== []) {
+                $repository->add($classPath, $classBag, $firstInfo->file, 0);
+            }
+        }
+    }
+
+    /**
+     * Aggregates file/class-level metrics to namespace level.
+     *
+     * @param list<MetricDefinition> $definitions
+     */
+    private function aggregateToNamespaces(InMemoryMetricRepository $repository, array $definitions): void
+    {
+        // Filter definitions that aggregate to Namespace level
+        $namespaceDefinitions = array_filter(
+            $definitions,
+            static fn(MetricDefinition $d): bool => $d->hasAggregationsForLevel(SymbolLevel::Namespace_),
+        );
+
+        if ($namespaceDefinitions === []) {
+            return;
+        }
+
+        $namespaceDefinitions = array_values($namespaceDefinitions);
+
+        // Build a map of file → namespace based on class/method symbols
+        $fileToNamespace = $this->buildFileToNamespaceMap($repository);
+
+        foreach ($repository->getNamespaces() as $namespace) {
+            $symbolInfos = array_values(iterator_to_array($repository->forNamespace($namespace)));
+
+            if ($symbolInfos === []) {
+                continue;
+            }
+
+            // Find File symbols that belong to this namespace
+            $fileSymbols = $this->getFileSymbolsForNamespace($repository, $fileToNamespace, $namespace);
+
+            // Collect values from appropriate source levels
+            $metricValues = $this->collectNamespaceMetricValues(
+                $repository,
+                $symbolInfos,
+                $fileSymbols,
+                $namespaceDefinitions,
+            );
+
+            // Apply aggregation strategies
+            $namespaceBag = $this->applyAggregations($metricValues, $namespaceDefinitions, SymbolLevel::Namespace_);
+
+            // Add method/class counts
+            $this->addSymbolCounts($namespaceBag, $symbolInfos);
+
+            // Store aggregated metrics for namespace
+            $firstFile = $symbolInfos[0]->file;
+            $namespacePath = SymbolPath::forNamespace($namespace);
+            $repository->add($namespacePath, $namespaceBag, $firstFile, 0);
+        }
+    }
+
+    /**
+     * Aggregates namespace-level metrics to project level.
+     *
+     * @param list<MetricDefinition> $definitions
+     */
+    private function aggregateToProject(InMemoryMetricRepository $repository, array $definitions): void
+    {
+        // Filter definitions that aggregate to Project level
+        $projectDefinitions = array_filter(
+            $definitions,
+            static fn(MetricDefinition $d): bool => $d->hasAggregationsForLevel(SymbolLevel::Project),
+        );
+
+        if ($projectDefinitions === []) {
+            return;
+        }
+
+        $projectDefinitions = array_values($projectDefinitions);
+
+        // Collect values from all source-level symbols across all namespaces
+        $allSymbolInfos = [];
+
+        foreach ($repository->getNamespaces() as $namespace) {
+            foreach ($repository->forNamespace($namespace) as $info) {
+                $allSymbolInfos[] = $info;
+            }
+        }
+
+        if ($allSymbolInfos === []) {
+            return;
+        }
+
+        // Get all file symbols for project-level aggregation
+        $allFileSymbols = array_values(iterator_to_array($repository->all(SymbolType::File)));
+
+        $metricValues = $this->collectNamespaceMetricValues(
+            $repository,
+            $allSymbolInfos,
+            $allFileSymbols,
+            $projectDefinitions,
+        );
+
+        // Apply aggregation strategies
+        $projectBag = $this->applyAggregations($metricValues, $projectDefinitions, SymbolLevel::Project);
+
+        // Add counts
+        $this->addSymbolCounts($projectBag, $allSymbolInfos);
+
+        // Store aggregated metrics for project (empty namespace = project level)
+        $firstFile = $allSymbolInfos[0]->file;
+        $projectPath = SymbolPath::forNamespace('');
+        $repository->add($projectPath, $projectBag, $firstFile, 0);
+    }
+
+    /**
+     * Groups method symbols by their parent class.
+     *
+     * @return array<string, list<SymbolInfo>>
+     */
+    private function groupMethodsByClass(InMemoryMetricRepository $repository): array
+    {
+        $methodsByClass = [];
+
+        foreach ($repository->all(SymbolType::Method) as $methodInfo) {
+            $path = $methodInfo->symbolPath;
+
+            // Skip functions (no class)
+            if ($path->type === null) {
+                continue;
+            }
+
+            $classCanonical = SymbolPath::forClass(
+                $path->namespace ?? '',
+                $path->type,
+            )->toCanonical();
+
+            $methodsByClass[$classCanonical][] = $methodInfo;
+        }
+
+        return $methodsByClass;
+    }
+
+    /**
+     * Collects raw metric values from symbols.
+     *
+     * @param list<SymbolInfo> $symbolInfos
+     * @param list<MetricDefinition> $definitions
+     *
+     * @return array<string, list<int|float>> metric name => values
+     */
+    private function collectMetricValues(
+        InMemoryMetricRepository $repository,
+        array $symbolInfos,
+        array $definitions,
+    ): array {
+        $values = [];
+
+        foreach ($definitions as $definition) {
+            $values[$definition->name] = [];
+        }
+
+        foreach ($symbolInfos as $info) {
+            $bag = $repository->get($info->symbolPath);
+
+            foreach ($definitions as $definition) {
+                $value = $bag->get($definition->name);
+
+                if ($value !== null) {
+                    $values[$definition->name][] = $value;
                 }
             }
+        }
 
-            // Count methods and their CCN
+        return $values;
+    }
+
+    /**
+     * Builds a map of file path → namespace based on class/method symbols.
+     *
+     * @return array<string, string> file path => namespace
+     */
+    private function buildFileToNamespaceMap(InMemoryMetricRepository $repository): array
+    {
+        $map = [];
+
+        foreach ($repository->all(SymbolType::Class_) as $classInfo) {
+            $namespace = $classInfo->symbolPath->namespace;
+
+            if ($namespace !== null) {
+                $map[$classInfo->file] = $namespace;
+            }
+        }
+
+        // Also check methods (for files where class wasn't explicitly registered)
+        foreach ($repository->all(SymbolType::Method) as $methodInfo) {
+            $namespace = $methodInfo->symbolPath->namespace;
+
+            if ($namespace !== null && !isset($map[$methodInfo->file])) {
+                $map[$methodInfo->file] = $namespace;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Gets File symbols that belong to a specific namespace.
+     *
+     * @param array<string, string> $fileToNamespace
+     *
+     * @return list<SymbolInfo>
+     */
+    private function getFileSymbolsForNamespace(
+        InMemoryMetricRepository $repository,
+        array $fileToNamespace,
+        string $namespace,
+    ): array {
+        $fileSymbols = [];
+
+        foreach ($repository->all(SymbolType::File) as $fileInfo) {
+            $filePath = $fileInfo->file;
+
+            if (isset($fileToNamespace[$filePath]) && $fileToNamespace[$filePath] === $namespace) {
+                $fileSymbols[] = $fileInfo;
+            }
+        }
+
+        return $fileSymbols;
+    }
+
+    /**
+     * Collects metric values for namespace/project aggregation.
+     *
+     * For Method-collected metrics, reads from Class level (ccn.sum, ccn.avg, etc.)
+     * For File-collected metrics, reads directly from File level.
+     *
+     * @param list<SymbolInfo> $symbolInfos Class/Method symbols
+     * @param list<SymbolInfo> $fileSymbols File symbols for this namespace
+     * @param list<MetricDefinition> $definitions
+     *
+     * @return array<string, list<int|float>> metric name => values
+     */
+    private function collectNamespaceMetricValues(
+        InMemoryMetricRepository $repository,
+        array $symbolInfos,
+        array $fileSymbols,
+        array $definitions,
+    ): array {
+        $values = [];
+
+        foreach ($definitions as $definition) {
+            $values[$definition->name] = [];
+        }
+
+        // Collect from class/method symbols
+        foreach ($symbolInfos as $info) {
+            $path = $info->symbolPath;
+            $bag = $repository->get($path);
+
+            foreach ($definitions as $definition) {
+                // Only read from Class symbols for Method-collected metrics
+                if ($definition->collectedAt !== SymbolLevel::Method) {
+                    continue;
+                }
+
+                // Must be a class symbol (not method)
+                if ($path->type === null || $path->member !== null) {
+                    continue;
+                }
+
+                // Read aggregated value from class
+                $sumValue = $bag->get($definition->aggregatedName(AggregationStrategy::Sum));
+
+                if ($sumValue !== null) {
+                    $values[$definition->name][] = $sumValue;
+                }
+            }
+        }
+
+        // Collect from file symbols
+        foreach ($fileSymbols as $fileInfo) {
+            $bag = $repository->get($fileInfo->symbolPath);
+
+            foreach ($definitions as $definition) {
+                // Only read from File symbols for File-collected metrics
+                if ($definition->collectedAt !== SymbolLevel::File) {
+                    continue;
+                }
+
+                $value = $bag->get($definition->name);
+
+                if ($value !== null) {
+                    $values[$definition->name][] = $value;
+                }
+            }
+        }
+
+        return $values;
+    }
+
+    /**
+     * Applies aggregation strategies to collected values.
+     *
+     * @param array<string, list<int|float>> $metricValues
+     * @param list<MetricDefinition> $definitions
+     */
+    private function applyAggregations(
+        array $metricValues,
+        array $definitions,
+        SymbolLevel $targetLevel,
+    ): MetricBag {
+        $bag = new MetricBag();
+
+        foreach ($definitions as $definition) {
+            $values = $metricValues[$definition->name] ?? [];
+
+            if ($values === []) {
+                continue;
+            }
+
+            foreach ($definition->getStrategiesForLevel($targetLevel) as $strategy) {
+                $aggregatedValue = $this->applyStrategy($strategy, $values);
+                $aggregatedName = $definition->aggregatedName($strategy);
+                $bag->set($aggregatedName, $aggregatedValue);
+            }
+        }
+
+        return $bag;
+    }
+
+    /**
+     * Applies a single aggregation strategy to a list of values.
+     *
+     * @param list<int|float> $values
+     */
+    private function applyStrategy(AggregationStrategy $strategy, array $values): int|float
+    {
+        if ($values === []) {
+            return 0;
+        }
+
+        return match ($strategy) {
+            AggregationStrategy::Sum => array_sum($values),
+            AggregationStrategy::Average => array_sum($values) / \count($values),
+            AggregationStrategy::Max => max($values),
+            AggregationStrategy::Min => min($values),
+            AggregationStrategy::Count => \count($values),
+        };
+    }
+
+    /**
+     * Adds method and class counts to the metric bag.
+     *
+     * @param list<SymbolInfo> $symbolInfos
+     */
+    private function addSymbolCounts(MetricBag $bag, array $symbolInfos): void
+    {
+        $methodCount = 0;
+        $classCount = 0;
+
+        foreach ($symbolInfos as $info) {
+            $path = $info->symbolPath;
+
             if ($path->type !== null && $path->member !== null) {
                 $methodCount++;
-                $metrics = $repository->get($path);
-                if ($metrics instanceof MetricBag) {
-                    $ccn = $metrics->get('ccn');
-                    if ($ccn !== null) {
-                        $ccnSum += $ccn;
-                        $maxCcn = max($maxCcn, (int) $ccn);
-                    }
-                }
+            } elseif ($path->type !== null && $path->member === null) {
+                $classCount++;
             }
         }
 
-        return new AggregatedMetrics(
-            namespace: $namespace,
-            classCount: $classCount,
-            methodCount: $methodCount,
-            totalLoc: $totalLoc,
-            avgCyclomaticComplexity: $methodCount > 0 ? $ccnSum / $methodCount : 0.0,
-            maxCyclomaticComplexity: $maxCcn,
-            avgLoc: $classCount > 0 ? $totalLoc / $classCount : 0.0,
-            firstFile: $firstFile,
-        );
-    }
-
-    private function aggregateProject(InMemoryMetricRepository $repository): AggregatedMetrics
-    {
-        $classCount = 0;
-        $methodCount = 0;
-        $totalLoc = 0;
-        $ccnSum = 0.0;
-        $maxCcn = 0;
-        $firstFile = '';
-
-        foreach ($repository->all(SymbolType::Class_) as $symbolInfo) {
-            if ($firstFile === '') {
-                $firstFile = $symbolInfo->file;
-            }
-
-            $classCount++;
-            $metrics = $repository->get($symbolInfo->symbolPath);
-            if ($metrics instanceof MetricBag) {
-                $loc = $metrics->get('loc');
-                if ($loc !== null) {
-                    $totalLoc += (int) $loc;
-                }
-            }
-        }
-
-        foreach ($repository->all(SymbolType::Method) as $symbolInfo) {
-            $methodCount++;
-            $metrics = $repository->get($symbolInfo->symbolPath);
-            if ($metrics instanceof MetricBag) {
-                $ccn = $metrics->get('ccn');
-                if ($ccn !== null) {
-                    $ccnSum += $ccn;
-                    $maxCcn = max($maxCcn, (int) $ccn);
-                }
-            }
-        }
-
-        return new AggregatedMetrics(
-            namespace: 'project',
-            classCount: $classCount,
-            methodCount: $methodCount,
-            totalLoc: $totalLoc,
-            avgCyclomaticComplexity: $methodCount > 0 ? $ccnSum / $methodCount : 0.0,
-            maxCyclomaticComplexity: $maxCcn,
-            avgLoc: $classCount > 0 ? $totalLoc / $classCount : 0.0,
-            firstFile: $firstFile,
-        );
+        $bag->set('methodCount', $methodCount);
+        $bag->set('classCount.counted', $classCount);
     }
 }

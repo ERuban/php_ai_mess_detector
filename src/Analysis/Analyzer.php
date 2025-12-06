@@ -23,6 +23,8 @@ final class Analyzer
     /** @var list<RuleInterface> */
     private readonly array $rules;
 
+    private readonly MetricAggregator $aggregator;
+
     /**
      * @param iterable<RuleInterface> $rules
      * @param array<string, mixed> $ruleOptions
@@ -33,13 +35,15 @@ final class Analyzer
         /** @phpstan-ignore-next-line */
         private readonly NamespaceDetectorInterface $namespaceDetector,
         private readonly CompositeCollector $compositeCollector,
-        private readonly MetricAggregator $aggregator,
         iterable $rules,
         private readonly array $ruleOptions = [],
     ) {
         $this->rules = $rules instanceof Traversable
             ? iterator_to_array($rules, false)
             : array_values($rules);
+
+        // Create aggregator with collectors from CompositeCollector
+        $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
     }
 
     /**

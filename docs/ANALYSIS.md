@@ -192,23 +192,46 @@ Chain of Responsibility — пробует детекторы по порядк�
 
 ### MetricAggregator
 
-Агрегирует метрики по namespace/module/project.
+Агрегирует метрики по уровням иерархии на основе `MetricDefinition` от коллекторов.
+**Не содержит хардкода имён метрик** — полностью generic.
+
+**Зависимости:**
+- `iterable<MetricCollectorInterface>` — для получения MetricDefinitions
 
 **Методы:**
-- `aggregate(MetricRepositoryInterface $repository): void`
+- `aggregate(InMemoryMetricRepository $repository): void`
 
-**Алгоритм:**
-1. Группировка классов/методов по namespace
-2. Расчёт для каждого namespace:
-   - `classCount`, `methodCount`
-   - `totalLoc`, `avgLoc`
-   - `avgCyclomaticComplexity`, `maxCyclomaticComplexity`
-3. Построение иерархии модулей (по настроенным префиксам)
-4. Агрегация на уровне проекта
+**Алгоритм (Self-Aggregating Metrics):**
 
-**Конфигурация:**
-- `prefixes: array<string>` — явные префиксы модулей
-- `autoDepth: int` — автоматическая глубина иерархии
+1. Сбор всех `MetricDefinition` от коллекторов
+2. **Phase 1: Method → Class**
+   - Группировка методов по классам
+   - Для каждого класса: применение стратегий из `aggregations[Class_]`
+   - Результат: `ccn.sum`, `ccn.avg`, `ccn.max` в MetricBag класса
+3. **Phase 2: File/Class → Namespace**
+   - Для метрик с `collectedAt=File`: читаем из File-символов
+   - Для метрик с `collectedAt=Method`: читаем агрегированные значения из Class-символов
+   - Применение стратегий из `aggregations[Namespace_]`
+   - Результат: `loc.sum`, `classCount.sum`, `ccn.avg` в MetricBag namespace
+4. **Phase 3: Namespace → Project**
+   - Аналогично Phase 2, но по всем namespace
+   - Результат: project-level MetricBag
+
+**Naming convention:**
+```
+{metric}.{strategy}
+
+Примеры:
+- ccn.sum — сумма CCN всех методов
+- ccn.avg — среднее CCN
+- loc.sum — суммарный LOC
+- classCount.sum — количество классов
+```
+
+**Граничные случаи:**
+- Пустой namespace (0 классов) — пропускается
+- Класс без методов — ccn.* не записывается
+- Деление на ноль в Average — возвращает 0
 
 ---
 
@@ -219,10 +242,16 @@ Chain of Responsibility — пробует детекторы по порядк�
 Реализация `MetricRepositoryInterface` — хранит метрики в памяти.
 
 **Методы записи:**
-- `add(SymbolPath $symbol, MetricBag $metrics): void`
-- `setAggregated(SymbolPath $symbol, AggregatedMetrics $metrics): void`
+- `add(SymbolPath $symbol, MetricBag $metrics, string $file, int $line): void`
+  - При повторном добавлении для того же символа выполняется merge MetricBag
 
 **Методы чтения:** см. `MetricRepositoryInterface` в CORE.md
+
+**Дополнительные методы:**
+- `getNamespaces(): array<string>` — список всех namespace
+- `forNamespace(string $namespace): iterable<SymbolInfo>` — символы в namespace
+
+**Примечание:** Все уровни (Method, Class, File, Namespace, Project) хранят `MetricBag`.
 
 **Ограничения:** Для больших проектов (>100K LOC) может потребоваться много памяти.
 

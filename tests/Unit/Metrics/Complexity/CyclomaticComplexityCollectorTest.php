@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Metrics\Complexity;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityVisitor;
 use PhpParser\NodeTraverser;
@@ -560,6 +562,38 @@ PHP;
 
         // CC = 1 (base)
         self::assertSame(1, $metrics->get('ccn:App\Enums\Status::isActive'));
+    }
+
+    public function testGetMetricDefinitions(): void
+    {
+        $definitions = $this->collector->getMetricDefinitions();
+
+        self::assertCount(1, $definitions);
+
+        $ccnDefinition = $definitions[0];
+        self::assertSame('ccn', $ccnDefinition->name);
+        self::assertSame(SymbolLevel::Method, $ccnDefinition->collectedAt);
+
+        // Check Class_ level aggregations
+        $classStrategies = $ccnDefinition->getStrategiesForLevel(SymbolLevel::Class_);
+        self::assertCount(3, $classStrategies);
+        self::assertContains(AggregationStrategy::Sum, $classStrategies);
+        self::assertContains(AggregationStrategy::Average, $classStrategies);
+        self::assertContains(AggregationStrategy::Max, $classStrategies);
+
+        // Check Namespace_ level aggregations
+        $namespaceStrategies = $ccnDefinition->getStrategiesForLevel(SymbolLevel::Namespace_);
+        self::assertCount(3, $namespaceStrategies);
+        self::assertContains(AggregationStrategy::Sum, $namespaceStrategies);
+        self::assertContains(AggregationStrategy::Average, $namespaceStrategies);
+        self::assertContains(AggregationStrategy::Max, $namespaceStrategies);
+
+        // Check Project level aggregations
+        $projectStrategies = $ccnDefinition->getStrategiesForLevel(SymbolLevel::Project);
+        self::assertCount(3, $projectStrategies);
+        self::assertContains(AggregationStrategy::Sum, $projectStrategies);
+        self::assertContains(AggregationStrategy::Average, $projectStrategies);
+        self::assertContains(AggregationStrategy::Max, $projectStrategies);
     }
 
     private function collectMetrics(string $code): \AiMessDetector\Core\Metric\MetricBag

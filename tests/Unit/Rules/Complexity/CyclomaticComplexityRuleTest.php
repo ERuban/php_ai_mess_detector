@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Rules\Complexity;
 
-use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
@@ -217,37 +216,6 @@ final class CyclomaticComplexityRuleTest extends TestCase
         $repository->method('get')
             ->with($symbolPath)
             ->willReturn($metricBag);
-
-        $context = new AnalysisContext($repository);
-
-        self::assertSame([], $rule->analyze($context));
-    }
-
-    public function testAnalyzeSkipsNonMetricBagResults(): void
-    {
-        $rule = new CyclomaticComplexityRule(new CyclomaticComplexityOptions());
-
-        $symbolPath = SymbolPath::forMethod('App\Service', 'UserService', 'calculate');
-        $methodInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
-
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 1,
-            methodCount: 1,
-            totalLoc: 100,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 5,
-            avgLoc: 100.0,
-            firstFile: 'src/Service/UserService.php',
-        );
-
-        $repository = $this->createMock(MetricRepositoryInterface::class);
-        $repository->method('all')
-            ->with(SymbolType::Method)
-            ->willReturn([$methodInfo]);
-        $repository->method('get')
-            ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
 
         $context = new AnalysisContext($repository);
 

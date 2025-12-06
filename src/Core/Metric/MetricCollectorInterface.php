@@ -23,6 +23,16 @@ interface MetricCollectorInterface
     public function provides(): array;
 
     /**
+     * Returns metric definitions with aggregation strategies.
+     *
+     * Each definition describes how the metric should be aggregated
+     * at higher symbol levels (class → namespace → project).
+     *
+     * @return list<MetricDefinition>
+     */
+    public function getMetricDefinitions(): array;
+
+    /**
      * Returns the visitor for AST traversal.
      */
     public function getVisitor(): NodeVisitorAbstract;

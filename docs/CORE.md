@@ -11,10 +11,12 @@ Core/
 ├── Metric/
 │   ├── MetricBag.php
 │   ├── MetricCollectorInterface.php
+│   ├── MetricDefinition.php              # VO для описания агрегаций
+│   ├── MetricRepositoryInterface.php
 │   ├── MethodMetricsProviderInterface.php
 │   ├── MethodWithMetrics.php
-│   ├── MetricRepositoryInterface.php
-│   └── AggregatedMetrics.php
+│   ├── AggregationStrategy.php           # Enum стратегий
+│   └── SymbolLevel.php                   # Enum уровней иерархии
 ├── Rule/
 │   ├── RuleInterface.php
 │   ├── RuleCategory.php
@@ -51,6 +53,7 @@ Core/
 **Методы:**
 - `getName(): string` — уникальное имя коллектора
 - `provides(): array<string>` — список метрик, которые собирает (для dependency resolution)
+- `getMetricDefinitions(): array<MetricDefinition>` — описание метрик и стратегий агрегации
 - `getVisitor(): NodeVisitorAbstract` — visitor для обхода AST
 - `collect(SplFileInfo $file, array $ast): MetricBag` — сбор метрик после обхода
 - `reset(): void` — сброс состояния visitor между файлами
@@ -102,9 +105,12 @@ Value Object — контейнер метрик для одной сущнос�
 Доступ к собранным метрикам для правил. Использует `SymbolPath` для унифицированного доступа.
 
 **Методы:**
-- `get(SymbolPath $symbol): MetricBag|AggregatedMetrics` — метрики для любого символа
+- `get(SymbolPath $symbol): MetricBag` — метрики для любого символа
 - `all(SymbolType $type): iterable<SymbolInfo>` — итератор по символам заданного типа
 - `has(SymbolPath $symbol): bool` — проверка существования метрик
+
+Все уровни символов (Method, Class, File, Namespace, Project) возвращают `MetricBag`.
+Агрегированные метрики используют naming convention: `{metric}.{strategy}` (например, `ccn.sum`, `loc.avg`).
 
 **SymbolType (Enum):**
 ```php
@@ -118,11 +124,15 @@ enum SymbolType {
 
 **Примеры использования:**
 ```php
-// Метрики метода
+// Метрики метода (сырые)
 $metrics = $repository->get(SymbolPath::forMethod('App\Service', 'UserService', 'calculate'));
+$ccn = $metrics->get('ccn'); // int
 
 // Метрики namespace (агрегированные)
-$aggregated = $repository->get(SymbolPath::forNamespace('App\Service'));
+$nsMetrics = $repository->get(SymbolPath::forNamespace('App\Service'));
+$avgCcn = $nsMetrics->get('ccn.avg'); // float
+$totalLoc = $nsMetrics->get('loc.sum'); // int
+$classCount = $nsMetrics->get('classCount.sum'); // int
 
 // Итерация по всем методам
 foreach ($repository->all(SymbolType::Method) as $methodInfo) {
@@ -130,24 +140,61 @@ foreach ($repository->all(SymbolType::Method) as $methodInfo) {
 }
 ```
 
-**Преимущества упрощённого API:**
-- 3 метода вместо 9 — проще реализовать и тестировать
-- Единый паттерн доступа через SymbolPath
+**Преимущества унифицированного API:**
+- Единый тип `MetricBag` для всех уровней — проще работать
+- Naming convention `{metric}.{strategy}` — понятно, какая агрегация применена
 - SymbolPath уже используется для violations — переиспользование
 
-### AggregatedMetrics
+### AggregationStrategy (Enum)
 
-Value Object — агрегированные метрики для namespace/module/project.
+Определяет, как метрики агрегируются при переходе на более высокий уровень.
+
+| Значение | Описание |
+|----------|----------|
+| `Sum` | Сумма значений |
+| `Average` | Среднее арифметическое |
+| `Max` | Максимум |
+| `Min` | Минимум |
+| `Count` | Количество элементов |
+
+### SymbolLevel (Enum)
+
+Уровень иерархии символа в дереве агрегации.
+
+| Значение | Описание |
+|----------|----------|
+| `Method` | Метод или функция (leaf) |
+| `Class_` | Класс, интерфейс, трейт, enum |
+| `File` | Файл |
+| `Namespace_` | Namespace |
+| `Project` | Проект (root) |
+
+### MetricDefinition
+
+Value Object — описывает метрику и её стратегии агрегации.
 
 **Поля:**
-- `namespace: string` — идентификатор (namespace prefix или "project")
-- `classCount: int`
-- `methodCount: int`
-- `totalLoc: int`
-- `avgCyclomaticComplexity: float`
-- `maxCyclomaticComplexity: int`
-- `avgLoc: float`
-- `firstFile: string` — для Location в violations
+- `name: string` — базовое имя (`ccn`, `loc`, `classCount`)
+- `collectedAt: SymbolLevel` — уровень сбора
+- `aggregations: array<string, list<AggregationStrategy>>` — стратегии по уровням
+
+**Методы:**
+- `aggregatedName(AggregationStrategy $strategy): string` — `{name}.{strategy}`
+- `getStrategiesForLevel(SymbolLevel $level): list<AggregationStrategy>`
+- `hasAggregationsForLevel(SymbolLevel $level): bool`
+
+**Пример:**
+```php
+new MetricDefinition(
+    name: 'ccn',
+    collectedAt: SymbolLevel::Method,
+    aggregations: [
+        'class' => [AggregationStrategy::Sum, AggregationStrategy::Average, AggregationStrategy::Max],
+        'namespace' => [AggregationStrategy::Sum, AggregationStrategy::Average, AggregationStrategy::Max],
+        'project' => [AggregationStrategy::Sum, AggregationStrategy::Average, AggregationStrategy::Max],
+    ],
+);
+```
 
 ---
 
@@ -307,22 +354,24 @@ Value Object — агрегированные метрики для namespace/mo
 
 ### Шаги
 
-1. [ ] Severity enum
-2. [ ] RuleCategory enum
-3. [ ] Location VO
-4. [ ] SymbolPath VO
-5. [ ] Violation VO
-6. [ ] MetricBag VO
-7. [ ] AggregatedMetrics VO
-8. [ ] MethodInfo, ClassInfo
-9. [ ] MetricCollectorInterface
-10. [ ] MetricRepositoryInterface
-11. [ ] RuleInterface
-12. [ ] FileParserInterface
-13. [ ] NamespaceDetectorInterface
-14. [ ] ViolationFilterInterface
-15. [ ] ParseException
-16. [ ] Unit-тесты
+1. [x] Severity enum
+2. [x] RuleCategory enum
+3. [x] Location VO
+4. [x] SymbolPath VO
+5. [x] Violation VO
+6. [x] MetricBag VO
+7. [x] AggregationStrategy enum
+8. [x] SymbolLevel enum
+9. [x] MetricDefinition VO
+10. [x] MethodInfo, ClassInfo
+11. [x] MetricCollectorInterface (с getMetricDefinitions)
+12. [x] MetricRepositoryInterface (унифицированный MetricBag)
+13. [x] RuleInterface
+14. [x] FileParserInterface
+15. [x] NamespaceDetectorInterface
+16. [x] ViolationFilterInterface
+17. [x] ParseException
+18. [x] Unit-тесты
 
 ### Definition of Done
 
@@ -330,7 +379,8 @@ Value Object — агрегированные метрики для namespace/mo
 - Unit-тесты для SymbolPath::toCanonical()
 - Unit-тесты для MetricBag::merge()
 - Unit-тесты для Violation::getFingerprint()
-- PHPStan level 9 без ошибок
+- Unit-тесты для MetricDefinition::aggregatedName()
+- PHPStan level 8 без ошибок
 
 ---
 

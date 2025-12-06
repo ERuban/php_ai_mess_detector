@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Analysis\Repository;
 
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
-use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -45,29 +44,31 @@ final class InMemoryMetricRepositoryTest extends TestCase
     }
 
     #[Test]
-    public function itStoresAndRetrievesAggregatedMetrics(): void
+    public function itMergesMetricsForSameSymbol(): void
     {
         $repository = new InMemoryMetricRepository();
 
         $symbol = SymbolPath::forNamespace('App\\Service');
-        $aggregated = new AggregatedMetrics(
-            namespace: 'App\\Service',
-            classCount: 10,
-            methodCount: 50,
-            totalLoc: 1000,
-            avgCyclomaticComplexity: 3.5,
-            maxCyclomaticComplexity: 15,
-            avgLoc: 20.0,
-            firstFile: 'src/Service/UserService.php',
-        );
 
-        $repository->setAggregated($symbol, $aggregated);
+        // First add
+        $metrics1 = new MetricBag();
+        $metrics1->set('classCount.sum', 10);
+        $metrics1->set('methodCount', 50);
+        $repository->add($symbol, $metrics1, 'src/Service/UserService.php', 0);
+
+        // Second add should merge
+        $metrics2 = new MetricBag();
+        $metrics2->set('ccn.sum', 100);
+        $metrics2->set('ccn.avg', 3.5);
+        $repository->add($symbol, $metrics2, 'src/Service/UserService.php', 0);
 
         $retrieved = $repository->get($symbol);
 
-        self::assertInstanceOf(AggregatedMetrics::class, $retrieved);
-        self::assertSame(10, $retrieved->classCount);
-        self::assertSame(50, $retrieved->methodCount);
+        self::assertInstanceOf(MetricBag::class, $retrieved);
+        self::assertSame(10, $retrieved->get('classCount.sum'));
+        self::assertSame(50, $retrieved->get('methodCount'));
+        self::assertSame(100, $retrieved->get('ccn.sum'));
+        self::assertSame(3.5, $retrieved->get('ccn.avg'));
     }
 
     #[Test]
@@ -127,26 +128,14 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $ns2 = SymbolPath::forNamespace('App\\Repository');
         $class = SymbolPath::forClass('App\\Service', 'Test');
 
-        $repository->setAggregated($ns1, new AggregatedMetrics(
-            'App\\Service',
-            5,
-            20,
-            500,
-            2.5,
-            10,
-            25.0,
-            'test.php',
-        ));
-        $repository->setAggregated($ns2, new AggregatedMetrics(
-            'App\\Repository',
-            3,
-            15,
-            300,
-            2.0,
-            8,
-            20.0,
-            'test2.php',
-        ));
+        $ns1Metrics = new MetricBag();
+        $ns1Metrics->set('classCount.sum', 5);
+        $repository->add($ns1, $ns1Metrics, 'test.php', 0);
+
+        $ns2Metrics = new MetricBag();
+        $ns2Metrics->set('classCount.sum', 3);
+        $repository->add($ns2, $ns2Metrics, 'test2.php', 0);
+
         $repository->add($class, new MetricBag(), 'test.php', 1);
 
         $namespaces = iterator_to_array($repository->all(SymbolType::Namespace_), false);

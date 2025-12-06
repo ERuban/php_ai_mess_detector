@@ -13,10 +13,10 @@ interface MetricRepositoryInterface
     /**
      * Returns metrics for any symbol.
      *
-     * For Method/Class/File symbols returns MetricBag.
-     * For Namespace symbols returns AggregatedMetrics.
+     * All symbol levels (Method, Class, File, Namespace, Project) return MetricBag.
+     * Aggregated metrics use naming convention: {metric}.{strategy} (e.g., ccn.sum, loc.avg).
      */
-    public function get(SymbolPath $symbol): MetricBag|AggregatedMetrics;
+    public function get(SymbolPath $symbol): MetricBag;
 
     /**
      * Returns iterator over symbols of given type.

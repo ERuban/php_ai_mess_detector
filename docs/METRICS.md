@@ -33,11 +33,75 @@ Metrics/
 **Методы:**
 - `getName(): string` — уникальное имя
 - `provides(): array<string>` — какие метрики собирает
+- `getMetricDefinitions(): array<MetricDefinition>` — описание метрик и стратегий агрегации
 - `getVisitor(): NodeVisitorAbstract` — visitor для AST
 - `collect(SplFileInfo $file, array $ast): MetricBag` — сбор после обхода
 - `reset(): void` — сброс состояния между файлами
 
 **Теги DI:** `aimd.collector`
+
+---
+
+## Self-Aggregating Metrics
+
+Система использует паттерн Self-Aggregating Metrics — каждый коллектор декларирует, как его метрики должны агрегироваться. Агрегатор становится generic и не содержит хардкода имён метрик.
+
+### AggregationStrategy (Enum)
+
+Определяет, как значения метрик объединяются при переходе на более высокий уровень иерархии.
+
+| Значение | Описание | Пример |
+|----------|----------|--------|
+| `Sum` | Сумма значений | `loc.sum`, `ccn.sum` |
+| `Average` | Среднее арифметическое | `ccn.avg`, `loc.avg` |
+| `Max` | Максимум | `ccn.max` |
+| `Min` | Минимум | `ccn.min` |
+| `Count` | Количество элементов | `methodCount` |
+
+### SymbolLevel (Enum)
+
+Иерархия символов для агрегации:
+
+```
+Project
+  └── Namespace
+      └── Class/Interface/Trait/Enum
+          └── Method/Function
+
+(File — отдельный уровень для file-scoped метрик)
+```
+
+| Уровень | Описание |
+|---------|----------|
+| `Method` | Метод или функция (leaf-level для CCN) |
+| `Class_` | Класс, интерфейс, трейт, enum |
+| `File` | Файл (для LOC, classCount) |
+| `Namespace_` | Namespace (агрегация) |
+| `Project` | Проект (корень агрегации) |
+
+### MetricDefinition (VO)
+
+Описывает метрику и её стратегии агрегации.
+
+**Поля:**
+- `name: string` — базовое имя (`ccn`, `loc`, `classCount`)
+- `collectedAt: SymbolLevel` — уровень сбора (Method, File, ...)
+- `aggregations: array<SymbolLevel, list<AggregationStrategy>>` — стратегии по уровням
+
+**Методы:**
+- `aggregatedName(AggregationStrategy $strategy): string` — возвращает `{name}.{strategy}`
+- `getStrategiesForLevel(SymbolLevel $level): list<AggregationStrategy>`
+- `hasAggregationsForLevel(SymbolLevel $level): bool`
+
+### Naming Convention
+
+Агрегированные метрики именуются: `{metric}.{strategy}`
+
+| Исходная метрика | Агрегированные имена |
+|------------------|---------------------|
+| `ccn` (Method) | `ccn.sum`, `ccn.avg`, `ccn.max` |
+| `loc` (File) | `loc.sum`, `loc.avg` |
+| `classCount` (File) | `classCount.sum` |
 
 ---
 
@@ -78,7 +142,21 @@ CC = 1 + количество точек ветвления:
 ### MetricBag
 
 Для каждого метода:
-- `ccn:{fqn}` — значение CC (например, `ccn:App\Service\User::calculate`)
+- `ccn` — значение CC (хранится в MetricBag метода)
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'ccn',
+    collectedAt: SymbolLevel::Method,
+    aggregations: [
+        SymbolLevel::Class_->value => [Sum, Average, Max],
+        SymbolLevel::Namespace_->value => [Sum, Average, Max],
+        SymbolLevel::Project->value => [Sum, Average, Max],
+    ],
+)
+```
 
 ---
 
@@ -108,10 +186,21 @@ CC = 1 + количество точек ветвления:
 ### MetricBag
 
 Для файла:
-- `loc:{path}`, `lloc:{path}`, `cloc:{path}`
+- `loc`, `lloc`, `cloc` — хранятся в MetricBag файла
 
-Для класса/метода (по startLine/endLine):
-- `loc:{fqn}`, `lloc:{fqn}`, `cloc:{fqn}`
+### MetricDefinition
+
+```php
+// Для каждой метрики (loc, lloc, cloc):
+new MetricDefinition(
+    name: 'loc', // аналогично для 'lloc', 'cloc'
+    collectedAt: SymbolLevel::File,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Sum, Average],
+        SymbolLevel::Project->value => [Sum, Average],
+    ],
+)
+```
 
 ---
 
@@ -135,10 +224,21 @@ CC = 1 + количество точек ветвления:
 ### MetricBag
 
 Для файла:
-- `classCount:{path}` — количество классов в файле
+- `classCount`, `interfaceCount`, `traitCount`, `enumCount` — хранятся в MetricBag файла
 
-Для агрегации (добавляется в Phase 2):
-- `classCount:{namespace}` — количество классов в namespace
+### MetricDefinition
+
+```php
+// Для каждой метрики (classCount, interfaceCount, traitCount, enumCount):
+new MetricDefinition(
+    name: 'classCount', // аналогично для остальных
+    collectedAt: SymbolLevel::File,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Sum],
+        SymbolLevel::Project->value => [Sum],
+    ],
+)
+```
 
 ---
 
@@ -193,17 +293,22 @@ CC = 1 + количество точек ветвления:
 1. [ ] Создать класс `{Name}Collector` в соответствующей категории
 2. [ ] Создать `{Name}Visitor` для обхода AST
 3. [ ] Реализовать `provides(): array` — список метрик
-4. [ ] Реализовать `collect()` — сбор метрик из visitor
-5. [ ] Добавить тег `aimd.collector` в DI
-6. [ ] Написать unit-тесты
+4. [ ] Реализовать `getMetricDefinitions(): array` — описание агрегаций
+5. [ ] Реализовать `collect()` — сбор метрик из visitor
+6. [ ] Добавить тег `aimd.collector` в DI
+7. [ ] Написать unit-тесты (включая тест на getMetricDefinitions)
 
 ### Соглашения по именам метрик
 
-| Scope | Формат ключа | Пример |
-|-------|--------------|--------|
-| Метод | `metric:{fqn}` | `ccn:App\Service\User::calculate` |
-| Класс | `metric:{fqn}` | `loc:App\Service\User` |
-| Файл | `metric:{path}` | `loc:/src/Service/User.php` |
+Метрики хранятся в отдельных `MetricBag` для каждого символа, поэтому ключи не содержат FQN.
+
+| Уровень | Примеры ключей |
+|---------|----------------|
+| Method | `ccn` |
+| Class | `ccn.sum`, `ccn.avg`, `ccn.max` |
+| File | `loc`, `lloc`, `cloc`, `classCount` |
+| Namespace | `loc.sum`, `loc.avg`, `ccn.sum`, `classCount.sum` |
+| Project | аналогично Namespace |
 
 ---
 

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Metrics\Size;
 
+use AiMessDetector\Core\Metric\AggregationStrategy;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricDefinition;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Metrics\AbstractCollector;
+use Override;
 use PhpParser\Node;
 use SplFileInfo;
 
@@ -152,6 +156,42 @@ final class LocCollector extends AbstractCollector
             'loc' => $loc,
             'lloc' => max(0, $lloc),
             'cloc' => $cloc,
+        ];
+    }
+
+    /**
+     * @return list<MetricDefinition>
+     */
+    #[Override]
+    public function getMetricDefinitions(): array
+    {
+        $aggregations = [
+            SymbolLevel::Namespace_->value => [
+                AggregationStrategy::Sum,
+                AggregationStrategy::Average,
+            ],
+            SymbolLevel::Project->value => [
+                AggregationStrategy::Sum,
+                AggregationStrategy::Average,
+            ],
+        ];
+
+        return [
+            new MetricDefinition(
+                name: self::METRIC_LOC,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_LLOC,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_CLOC,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
         ];
     }
 }

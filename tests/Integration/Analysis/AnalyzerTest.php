@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Integration\Analysis;
 
-use AiMessDetector\Analysis\Aggregator\MetricAggregator;
 use AiMessDetector\Analysis\AnalysisResult;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
@@ -200,7 +199,6 @@ PHP
                 new ClassCountCollector(),
                 new LocCollector(),
             ]),
-            aggregator: new MetricAggregator(),
             rules: $rules,
         );
     }

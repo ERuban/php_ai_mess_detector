@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Size;
 
-use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
@@ -69,19 +68,19 @@ final class NamespaceSizeRule extends AbstractRule
         foreach ($context->metrics->all(SymbolType::Namespace_) as $namespaceInfo) {
             $metrics = $context->metrics->get($namespaceInfo->symbolPath);
 
-            if (!$metrics instanceof AggregatedMetrics) {
-                continue;
-            }
-
-            $classCount = $metrics->classCount;
+            // Get aggregated classCount (sum from all files in namespace)
+            $classCount = (int) ($metrics->get('classCount.sum') ?? 0);
 
             if ($classCount === 0) {
                 continue;
             }
 
+            // Get first file for location (stored during aggregation)
+            $firstFile = $namespaceInfo->file;
+
             if ($classCount >= $this->options->errorThreshold) {
                 $violations[] = new Violation(
-                    location: new Location($metrics->firstFile),
+                    location: new Location($firstFile),
                     symbolPath: $namespaceInfo->symbolPath,
                     ruleName: $this->getName(),
                     message: \sprintf('Namespace has %d classes', $classCount),
@@ -90,7 +89,7 @@ final class NamespaceSizeRule extends AbstractRule
                 );
             } elseif ($classCount >= $this->options->warningThreshold) {
                 $violations[] = new Violation(
-                    location: new Location($metrics->firstFile),
+                    location: new Location($firstFile),
                     symbolPath: $namespaceInfo->symbolPath,
                     ruleName: $this->getName(),
                     message: \sprintf('Namespace has %d classes', $classCount),

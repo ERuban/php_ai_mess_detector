@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Rules\Size;
 
-use AiMessDetector\Core\Metric\AggregatedMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
@@ -95,18 +94,10 @@ final class NamespaceSizeRuleTest extends TestCase
         $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 5,
-            methodCount: 20,
-            totalLoc: 500,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 10,
-            avgLoc: 25.0,
-            firstFile: 'src/Service/UserService.php',
-        );
+        $metricBag = new MetricBag();
+        $metricBag->set('classCount.sum', 5);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -114,7 +105,7 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn([$namespaceInfo]);
         $repository->method('get')
             ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
+            ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
 
@@ -126,18 +117,10 @@ final class NamespaceSizeRuleTest extends TestCase
         $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/functions.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/functions.php', 0);
 
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 0,
-            methodCount: 0,
-            totalLoc: 0,
-            avgCyclomaticComplexity: 0.0,
-            maxCyclomaticComplexity: 0,
-            avgLoc: 0.0,
-            firstFile: 'src/Service/functions.php',
-        );
+        $metricBag = new MetricBag();
+        $metricBag->set('classCount.sum', 0);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -145,7 +128,30 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn([$namespaceInfo]);
         $repository->method('get')
             ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
+            ->willReturn($metricBag);
+
+        $context = new AnalysisContext($repository);
+
+        self::assertSame([], $rule->analyze($context));
+    }
+
+    public function testAnalyzeReturnsEmptyWhenNoClassCountMetric(): void
+    {
+        $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
+
+        $symbolPath = SymbolPath::forNamespace('App\Service');
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
+
+        $metricBag = new MetricBag();
+        // No classCount.sum set
+
+        $repository = $this->createMock(MetricRepositoryInterface::class);
+        $repository->method('all')
+            ->with(SymbolType::Namespace_)
+            ->willReturn([$namespaceInfo]);
+        $repository->method('get')
+            ->with($symbolPath)
+            ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
 
@@ -157,18 +163,10 @@ final class NamespaceSizeRuleTest extends TestCase
         $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 12,
-            methodCount: 60,
-            totalLoc: 1200,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 15,
-            avgLoc: 20.0,
-            firstFile: 'src/Service/UserService.php',
-        );
+        $metricBag = new MetricBag();
+        $metricBag->set('classCount.sum', 12);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -176,7 +174,7 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn([$namespaceInfo]);
         $repository->method('get')
             ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
+            ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
         $violations = $rule->analyze($context);
@@ -195,18 +193,10 @@ final class NamespaceSizeRuleTest extends TestCase
         $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 20,
-            methodCount: 100,
-            totalLoc: 2000,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 15,
-            avgLoc: 20.0,
-            firstFile: 'src/Service/UserService.php',
-        );
+        $metricBag = new MetricBag();
+        $metricBag->set('classCount.sum', 20);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -214,7 +204,7 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn([$namespaceInfo]);
         $repository->method('get')
             ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
+            ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
         $violations = $rule->analyze($context);
@@ -235,43 +225,10 @@ final class NamespaceSizeRuleTest extends TestCase
         );
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 1);
-
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 4,
-            methodCount: 20,
-            totalLoc: 400,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 10,
-            avgLoc: 20.0,
-            firstFile: 'src/Service/UserService.php',
-        );
-
-        $repository = $this->createMock(MetricRepositoryInterface::class);
-        $repository->method('all')
-            ->with(SymbolType::Namespace_)
-            ->willReturn([$namespaceInfo]);
-        $repository->method('get')
-            ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
-
-        $context = new AnalysisContext($repository);
-        $violations = $rule->analyze($context);
-
-        self::assertCount(1, $violations);
-        self::assertSame(Severity::Warning, $violations[0]->severity);
-    }
-
-    public function testAnalyzeSkipsNonAggregatedMetrics(): void
-    {
-        $rule = new NamespaceSizeRule(new NamespaceSizeOptions());
-
-        $symbolPath = SymbolPath::forNamespace('App\Service');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
         $metricBag = new MetricBag();
-        $metricBag->set('classCount', 20);
+        $metricBag->set('classCount.sum', 4);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -282,8 +239,10 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
+        $violations = $rule->analyze($context);
 
-        self::assertSame([], $rule->analyze($context));
+        self::assertCount(1, $violations);
+        self::assertSame(Severity::Warning, $violations[0]->severity);
     }
 
     public function testAnalyzeMultipleNamespaces(): void
@@ -295,43 +254,19 @@ final class NamespaceSizeRuleTest extends TestCase
         $symbolPath3 = SymbolPath::forNamespace('App\Controller');
 
         $namespaceInfos = [
-            new SymbolInfo($symbolPath1, 'src/Service/UserService.php', 1),
-            new SymbolInfo($symbolPath2, 'src/Repository/UserRepository.php', 1),
-            new SymbolInfo($symbolPath3, 'src/Controller/UserController.php', 1),
+            new SymbolInfo($symbolPath1, 'src/Service/UserService.php', 0),
+            new SymbolInfo($symbolPath2, 'src/Repository/UserRepository.php', 0),
+            new SymbolInfo($symbolPath3, 'src/Controller/UserController.php', 0),
         ];
 
-        $aggregated1 = new AggregatedMetrics(
-            namespace: 'App\Service',
-            classCount: 5, // Below threshold
-            methodCount: 25,
-            totalLoc: 500,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 10,
-            avgLoc: 20.0,
-            firstFile: 'src/Service/UserService.php',
-        );
+        $metricBag1 = new MetricBag();
+        $metricBag1->set('classCount.sum', 5); // Below threshold
 
-        $aggregated2 = new AggregatedMetrics(
-            namespace: 'App\Repository',
-            classCount: 12, // Warning
-            methodCount: 60,
-            totalLoc: 1200,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 15,
-            avgLoc: 20.0,
-            firstFile: 'src/Repository/UserRepository.php',
-        );
+        $metricBag2 = new MetricBag();
+        $metricBag2->set('classCount.sum', 12); // Warning
 
-        $aggregated3 = new AggregatedMetrics(
-            namespace: 'App\Controller',
-            classCount: 18, // Error
-            methodCount: 90,
-            totalLoc: 1800,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 20,
-            avgLoc: 20.0,
-            firstFile: 'src/Controller/UserController.php',
-        );
+        $metricBag3 = new MetricBag();
+        $metricBag3->set('classCount.sum', 18); // Error
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -339,9 +274,9 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn($namespaceInfos);
         $repository->method('get')
             ->willReturnCallback(fn(SymbolPath $path) => match ($path) {
-                $symbolPath1 => $aggregated1,
-                $symbolPath2 => $aggregated2,
-                $symbolPath3 => $aggregated3,
+                $symbolPath1 => $metricBag1,
+                $symbolPath2 => $metricBag2,
+                $symbolPath3 => $metricBag3,
                 default => new MetricBag(),
             });
 
@@ -401,18 +336,10 @@ final class NamespaceSizeRuleTest extends TestCase
         );
 
         $symbolPath = SymbolPath::forNamespace('App\Test');
-        $namespaceInfo = new SymbolInfo($symbolPath, 'test.php', 1);
+        $namespaceInfo = new SymbolInfo($symbolPath, 'test.php', 0);
 
-        $aggregatedMetrics = new AggregatedMetrics(
-            namespace: 'App\Test',
-            classCount: $classCount,
-            methodCount: $classCount * 5,
-            totalLoc: $classCount * 100,
-            avgCyclomaticComplexity: 5.0,
-            maxCyclomaticComplexity: 10,
-            avgLoc: 20.0,
-            firstFile: 'test.php',
-        );
+        $metricBag = new MetricBag();
+        $metricBag->set('classCount.sum', $classCount);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -420,7 +347,7 @@ final class NamespaceSizeRuleTest extends TestCase
             ->willReturn([$namespaceInfo]);
         $repository->method('get')
             ->with($symbolPath)
-            ->willReturn($aggregatedMetrics);
+            ->willReturn($metricBag);
 
         $context = new AnalysisContext($repository);
         $violations = $rule->analyze($context);
