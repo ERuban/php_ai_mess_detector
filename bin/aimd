@@ -29,11 +29,13 @@ if (!$autoloaderFound) {
     exit(1);
 }
 
-// Create container with default configuration (for CLI option discovery)
+// Create single container with default configuration
+// Runtime configuration (CLI options, config file) will be applied
+// through ConfigurationProvider and RuleOptionsFactory before analysis
 $containerFactory = new ContainerFactory();
 $container = $containerFactory->create();
 
-// Get command from container
+// Get command from container (all dependencies injected)
 /** @var AnalyzeCommand $command */
 $command = $container->get(AnalyzeCommand::class);
 

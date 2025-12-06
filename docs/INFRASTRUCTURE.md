@@ -4,8 +4,9 @@
 
 Infrastructure содержит внешние адаптеры и точки входа:
 - Console: CLI приложение на Symfony Console
-- DependencyInjection: Symfony DI с AutowireIterator
+- DependencyInjection: Единый Symfony DI контейнер с lazy-сервисами
 - Ast: Реализация парсера PHP с фабрикой
+- Cache: Кеширование AST (см. CACHING.md)
 
 ## Структура
 
@@ -16,13 +17,20 @@ Infrastructure/
 │   ├── CachedFileParser.php         # Decorator с кешированием
 │   └── FileParserFactory.php        # Фабрика с учётом конфига
 ├── Cache/
-│   └── ...                          # См. CACHING.md
+│   ├── CacheInterface.php           # Контракт кеша
+│   ├── FileCache.php                # Файловый кеш
+│   ├── CacheFactory.php             # Lazy-создание кеша
+│   └── CacheKeyGenerator.php        # Генератор ключей
 ├── DependencyInjection/
-│   ├── ContainerFactory.php         # Фабрика контейнера
+│   ├── ContainerFactory.php         # Единая фабрика контейнера
 │   └── CompilerPass/
-│       ├── CollectorCompilerPass.php # Сбор коллекторов
-│       ├── RuleCompilerPass.php      # Сбор правил
-│       └── FormatterCompilerPass.php # Сбор форматтеров
+│       ├── CollectorCompilerPass.php    # Сбор коллекторов
+│       ├── RuleCompilerPass.php         # Сбор правил в RuleExecutor
+│       ├── RuleRegistryCompilerPass.php # Сбор классов правил
+│       └── FormatterCompilerPass.php    # Сбор форматтеров
+├── Rule/
+│   ├── RuleRegistryInterface.php    # Контракт реестра правил
+│   └── RuleRegistry.php             # Реестр классов правил
 └── Console/
     ├── Application.php              # Symfony Console Application
     ├── CliOptionsParser.php         # Парсинг CLI опций
@@ -34,39 +42,62 @@ Infrastructure/
 
 ## Dependency Injection
 
+### Архитектура (после рефакторинга)
+
+```
+ContainerFactory.create()
+        ↓
+   Единый контейнер с:
+   - Lazy Rules (создаются при первом использовании)
+   - Mutable providers (ConfigurationProvider, RuleOptionsFactory)
+   - CacheFactory для lazy-создания кеша
+        ↓
+   AnalyzeCommand получает все зависимости через конструктор
+        ↓
+   В execute():
+   1. Парсинг CLI → config + ruleOptions
+   2. ConfigurationProvider.setConfiguration(config)
+   3. RuleOptionsFactory.setCliOptions(...)
+   4. Analyzer.analyze() → Rules создаются с правильными опциями
+```
+
 ### ContainerFactory
 
-Создаёт Symfony DI ContainerBuilder.
+Создаёт единый Symfony DI ContainerBuilder без параметров.
 
-**Параметры:**
-- `aimd.cache_dir` — директория кеша
-- `aimd.cache_enabled` — включено ли кеширование
-- `aimd.composer_json` — путь к composer.json
+**Метод:**
+- `create(): ContainerBuilder` — возвращает скомпилированный контейнер
+
+**Runtime-конфигурация:**
+Конфигурация устанавливается через mutable-сервисы ПОСЛЕ создания контейнера:
+- `ConfigurationProviderInterface::setConfiguration()` — основная конфигурация
+- `RuleOptionsFactory::setCliOptions()` — опции правил из CLI
 
 **Теги:**
 - `aimd.collector` — коллекторы метрик
-- `aimd.rule` — правила анализа
+- `aimd.rule` — правила анализа (lazy)
 - `aimd.formatter` — форматтеры вывода
 
-### AutowireIterator
+### Lazy Services
 
-Symfony 6.1+ позволяет автоматически собирать сервисы по тегам через атрибут `#[AutowireIterator]`.
-
-**Использование в Analyzer:**
-```
-#[AutowireIterator('aimd.collector')] iterable $collectors
-#[AutowireIterator('aimd.rule')] iterable $rules
-```
+Правила и их Options делаются lazy через `->setLazy(true)`:
+- Правила не создаются при компиляции контейнера
+- Правила создаются при первом использовании в RuleExecutor
+- К этому моменту RuleOptionsFactory уже настроен с CLI опциями
 
 ### CompilerPass
 
 **CollectorCompilerPass:**
 - Собирает сервисы с тегом `aimd.collector`
-- Автоактивация коллекторов на основе `requires()` правил
+- Инжектит в `CompositeCollector`
 
 **RuleCompilerPass:**
 - Собирает сервисы с тегом `aimd.rule`
-- Настраивает опции через `RuleOptionsFactory`
+- Инжектит в `RuleExecutor`
+
+**RuleRegistryCompilerPass:**
+- Собирает классы правил (не экземпляры)
+- Инжектит в `RuleRegistry` для CLI option discovery
 
 **FormatterCompilerPass:**
 - Собирает сервисы с тегом `aimd.formatter`
@@ -90,16 +121,31 @@ Symfony 6.1+ позволяет автоматически собирать се
 
 ### FileParserFactory
 
-Фабрика с учётом конфигурации — заменяет манипуляции с alias в контейнере.
+Фабрика с учётом runtime-конфигурации.
 
 **Зависимости:**
 - `PhpFileParser $parser`
 - `CacheInterface $cache`
 - `CacheKeyGenerator $keyGenerator`
-- `AnalysisConfiguration $config`
+- `ConfigurationProviderInterface $configurationProvider`
 
 **Метод:**
 - `create(): FileParserInterface` — возвращает `CachedFileParser` или `PhpFileParser` в зависимости от `config.cacheEnabled`
+
+---
+
+## Кеш
+
+### CacheFactory
+
+Lazy-создание кеша на основе runtime-конфигурации.
+
+**Метод:**
+- `create(): CacheInterface` — создаёт FileCache с путём из ConfigurationProvider
+
+**Особенности:**
+- Кеш создаётся при первом обращении
+- Использует cacheDir из текущей конфигурации
 
 ---
 
@@ -116,6 +162,15 @@ Symfony 6.1+ позволяет автоматически собирать се
 ### AnalyzeCommand
 
 **Name:** `analyze`
+
+**Зависимости (через конструктор):**
+- `RuleRegistryInterface` — для CLI option discovery
+- `ConfigLoaderInterface` — загрузка конфиг-файлов
+- `AnalyzerInterface` — запуск анализа
+- `FormatterRegistryInterface` — форматирование вывода
+- `CacheFactory` — для --clear-cache
+- `ConfigurationProviderInterface` — установка runtime-конфига
+- `RuleOptionsFactory` — установка CLI опций
 
 **Arguments:**
 - `paths` (required, array) — пути для анализа
@@ -153,9 +208,14 @@ Symfony 6.1+ позволяет автоматически собирать се
 
 **Алгоритм:**
 1. Поиск autoloader
-2. Загрузка default конфига (`aimd.yaml`)
-3. Создание DI контейнера через `ContainerFactory`
+2. Создание единого DI контейнера через `ContainerFactory::create()`
+3. Получение `AnalyzeCommand` из контейнера (все зависимости инжектированы)
 4. Запуск Application
+
+**Runtime-конфигурация:**
+- CLI опции парсятся в `AnalyzeCommand::execute()`
+- ConfigurationProvider и RuleOptionsFactory настраиваются перед анализом
+- Lazy-правила создаются с правильными опциями
 
 ---
 
@@ -195,26 +255,12 @@ Symfony 6.1+ позволяет автоматически собирать се
 
 ---
 
-## Этапы реализации
+## Definition of Done
 
-### Шаги
-
-1. [ ] PhpFileParser
-2. [ ] FileParserFactory
-3. [ ] ContainerFactory
-4. [ ] CollectorCompilerPass
-5. [ ] RuleCompilerPass
-6. [ ] FormatterCompilerPass
-7. [ ] Application
-8. [ ] AnalyzeCommand
-9. [ ] bin/aimd
-10. [ ] E2E тесты
-
-### Definition of Done
-
-- `bin/aimd analyze src/` работает
-- DI контейнер собирает все зависимости
-- AutowireIterator работает для collectors и rules
-- FileParserFactory возвращает нужную реализацию
-- Все CLI опции работают
-- Exit codes корректные
+- ✅ `bin/aimd analyze src/` работает
+- ✅ Единый DI контейнер собирает все зависимости
+- ✅ Lazy Rules создаются с правильными runtime-опциями
+- ✅ FileParserFactory возвращает нужную реализацию
+- ✅ Все CLI опции работают (включая алиасы --cc-warning, --cc-error)
+- ✅ Exit codes корректные
+- ✅ Нет ServiceLocator (все зависимости через конструктор)

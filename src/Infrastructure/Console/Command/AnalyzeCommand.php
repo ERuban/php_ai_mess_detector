@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Console\Command;
 
-use AiMessDetector\Analysis\Analyzer;
+use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
+use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
-use AiMessDetector\Infrastructure\Cache\CacheInterface;
+use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
-use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
@@ -29,7 +31,12 @@ final class AnalyzeCommand extends Command
 {
     public function __construct(
         private readonly RuleRegistryInterface $ruleRegistry,
-        private readonly ?ConfigLoaderInterface $configLoader = null,
+        private readonly ConfigLoaderInterface $configLoader,
+        private readonly AnalyzerInterface $analyzer,
+        private readonly FormatterRegistryInterface $formatterRegistry,
+        private readonly CacheFactory $cacheFactory,
+        private readonly ConfigurationProviderInterface $configurationProvider,
+        private readonly RuleOptionsFactory $ruleOptionsFactory,
     ) {
         parent::__construct();
     }
@@ -123,17 +130,16 @@ final class AnalyzeCommand extends Command
             $config = $config->merge($configOverrides);
         }
 
-        // Parse rule options
+        // Parse rule options from CLI
         $ruleOptions = $cliParser->parseRuleOptions($input);
 
-        // Build container with runtime configuration
-        $containerFactory = new ContainerFactory();
-        $container = $containerFactory->create($config, $ruleOptions);
+        // Configure runtime providers BEFORE rules are instantiated
+        // (Rules are lazy and will be created on first access with these options)
+        $this->configureRuntime($config, $ruleOptions);
 
         // Clear cache if requested
         if ($input->getOption('clear-cache')) {
-            /** @var CacheInterface $cache */
-            $cache = $container->get(CacheInterface::class);
+            $cache = $this->cacheFactory->create();
             $cache->clear();
             $output->writeln('<info>Cache cleared.</info>');
         }
@@ -142,18 +148,13 @@ final class AnalyzeCommand extends Command
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
 
-        // Run analysis
-        /** @var Analyzer $analyzer */
-        $analyzer = $container->get(Analyzer::class);
-        $result = $analyzer->analyze($paths);
+        // Run analysis (rules are instantiated here with configured options)
+        $result = $this->analyzer->analyze($paths);
 
         // Format output
-        /** @var FormatterRegistryInterface $formatterRegistry */
-        $formatterRegistry = $container->get(FormatterRegistryInterface::class);
-
         /** @var string $format */
         $format = $input->getOption('format') ?? AnalysisConfiguration::DEFAULT_FORMAT;
-        $formatter = $formatterRegistry->get($format);
+        $formatter = $this->formatterRegistry->get($format);
 
         // Build and output report
         $report = ReportBuilder::create()
@@ -167,11 +168,32 @@ final class AnalyzeCommand extends Command
         return $result->getExitCode();
     }
 
+    /**
+     * Configure runtime providers with merged configuration.
+     *
+     * This must be called BEFORE rules are accessed (they are lazy-loaded).
+     *
+     * @param array<string, array<string, mixed>> $ruleOptions
+     */
+    private function configureRuntime(AnalysisConfiguration $config, array $ruleOptions): void
+    {
+        // Update ConfigurationProvider with merged config
+        if ($this->configurationProvider instanceof ConfigurationProvider) {
+            $this->configurationProvider->setConfiguration($config);
+            $this->configurationProvider->setRuleOptions($ruleOptions);
+        }
+
+        // Update RuleOptionsFactory with CLI options
+        foreach ($ruleOptions as $ruleName => $options) {
+            $this->ruleOptionsFactory->setCliOptions($ruleName, $options);
+        }
+    }
+
     private function loadConfiguration(InputInterface $input): AnalysisConfiguration
     {
         $configPath = $input->getOption('config');
 
-        if ($configPath !== null && $this->configLoader !== null) {
+        if ($configPath !== null) {
             $configData = $this->configLoader->load($configPath);
 
             return AnalysisConfiguration::fromArray($configData);
@@ -180,13 +202,11 @@ final class AnalyzeCommand extends Command
         // Try default config file locations
         $defaultPaths = ['aimd.yaml', 'aimd.yml', '.aimd.yaml', '.aimd.yml'];
 
-        if ($this->configLoader !== null) {
-            foreach ($defaultPaths as $path) {
-                if (file_exists($path)) {
-                    $configData = $this->configLoader->load($path);
+        foreach ($defaultPaths as $path) {
+            if (file_exists($path)) {
+                $configData = $this->configLoader->load($path);
 
-                    return AnalysisConfiguration::fromArray($configData);
-                }
+                return AnalysisConfiguration::fromArray($configData);
             }
         }
 

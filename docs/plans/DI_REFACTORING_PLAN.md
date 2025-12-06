@@ -1,7 +1,7 @@
 # План рефакторинга DI контейнера
 
 **Дата создания:** 2025-12-06
-**Статус:** Этапы 1-3 выполнены ✅
+**Статус:** ✅ ВЫПОЛНЕНО (все 5 этапов)
 **Приоритет:** Высокий
 
 ---
@@ -231,31 +231,35 @@ interface AnalyzerInterface
 - ✅ E2E: `bin/aimd analyze src/` работает
 - ✅ E2E: `--disable-rule`, `--only-rule`, CLI алиасы работают
 
-### Этап 4: Рефакторинг AnalyzeCommand
+### Этап 4: Рефакторинг AnalyzeCommand ✅
 
 **Задачи:**
-- [ ] Убрать `$container->get()` (ServiceLocator)
-- [ ] Инжектить `AnalyzerInterface`, `FormatterRegistryInterface`, `CacheInterface` через конструктор
-- [ ] Использовать `ConfigurationProvider::setConfiguration()` для runtime-конфигурации
-- [ ] Обновить регистрацию команды в bin/aimd
+- [x] Убрать `$container->get()` (ServiceLocator)
+- [x] Инжектить `AnalyzerInterface`, `FormatterRegistryInterface`, `CacheInterface` через конструктор
+- [x] Использовать `ConfigurationProvider::setConfiguration()` для runtime-конфигурации
+- [x] Обновить регистрацию команды в bin/aimd
+- [x] Сделать Rules и Options lazy для правильного применения runtime-конфигурации
+- [x] Создать CacheFactory для lazy-создания кеша на основе конфигурации
 
 **DoD:**
-- Нет прямых вызовов `$container->get()`
-- Зависимости через конструктор
-- E2E тест проходит: `bin/aimd analyze src/`
+- ✅ Нет прямых вызовов `$container->get()` в AnalyzeCommand
+- ✅ Зависимости через конструктор
+- ✅ E2E тест проходит: `bin/aimd analyze src/`
+- ✅ CLI алиасы работают: `--cc-warning`, `--cc-error`
+- ✅ `composer check` проходит (395 тестов, PHPStan level 8, Deptrac)
 
-### Этап 5: Очистка
+### Этап 5: Очистка ✅
 
 **Задачи:**
 - [x] Удалить `BootstrapContainerFactory` (выполнено в Этапе 3)
-- [ ] Удалить неиспользуемые CompilerPass'ы (если заменены на TaggedIteratorArgument)
-- [ ] Сделать все сервисы private, кроме entry points
-- [ ] Обновить документацию (INFRASTRUCTURE.md)
+- [x] Проверить CompilerPass'ы — все используются, ничего удалять не нужно
+- [x] Публичные сервисы — только необходимые для AnalyzeCommand и тестов
+- [x] Обновить документацию (INFRASTRUCTURE.md)
 
 **DoD:**
-- Нет мёртвого кода
-- `composer check` проходит
-- Документация актуальна
+- ✅ Нет мёртвого кода
+- ✅ `composer check` проходит (395 тестов)
+- ✅ Документация актуальна
 
 ---
 

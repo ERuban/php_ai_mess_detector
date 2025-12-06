@@ -28,9 +28,9 @@ use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Infrastructure\Ast\CachedFileParser;
 use AiMessDetector\Infrastructure\Ast\FileParserFactory;
 use AiMessDetector\Infrastructure\Ast\PhpFileParser;
+use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
-use AiMessDetector\Infrastructure\Cache\FileCache;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
@@ -59,35 +59,43 @@ use Symfony\Component\DependencyInjection\Reference;
  * - ConfigLoader for reading configuration files
  * - AnalyzeCommand with injected dependencies
  * - All analysis services (Analyzer, Collectors, Rules, etc.)
+ *
+ * Runtime configuration is handled through ConfigurationProviderInterface and
+ * RuleOptionsFactory, which can be configured after container creation but
+ * before rules are instantiated (rules are lazy-loaded).
  */
 final class ContainerFactory
 {
     /**
      * Create a fully configured container.
      *
-     * @param array<string, mixed> $ruleOptions CLI rule options to merge
+     * The container is created with default configuration. Runtime configuration
+     * (from CLI or config file) should be set through:
+     * - ConfigurationProviderInterface::setConfiguration()
+     * - RuleOptionsFactory::setCliOptions()
+     *
+     * These must be called BEFORE rules are used (e.g., before Analyzer::analyze()).
      */
-    public function create(
-        AnalysisConfiguration $config = new AnalysisConfiguration(),
-        array $ruleOptions = [],
-    ): ContainerBuilder {
+    public function create(): ContainerBuilder
+    {
         $container = new ContainerBuilder();
 
-        // Autoconfigure: all RuleInterface implementations get tagged
+        // Autoconfigure: all RuleInterface implementations get tagged and made lazy
         $container->registerForAutoconfiguration(RuleInterface::class)
-            ->addTag(RuleCompilerPass::TAG);
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
 
         // Register configuration provider (runtime-configurable)
-        $this->registerConfigurationProvider($container, $config, $ruleOptions);
+        $this->registerConfigurationProvider($container);
 
         // Register cache infrastructure
-        $this->registerCache($container, $config);
+        $this->registerCache($container);
 
         // Register parser infrastructure
         $this->registerParsers($container);
 
         // Register namespace detection
-        $this->registerNamespaceDetection($container, $config);
+        $this->registerNamespaceDetection($container);
 
         // Register collectors
         $this->registerCollectors($container);
@@ -120,47 +128,41 @@ final class ContainerFactory
     }
 
     /**
-     * @param array<string, mixed> $ruleOptions
+     * Registers configuration providers as mutable singletons.
+     *
+     * These are initialized with defaults and can be reconfigured at runtime
+     * through setConfiguration()/setCliOptions() before rules are instantiated.
      */
-    private function registerConfigurationProvider(
-        ContainerBuilder $container,
-        AnalysisConfiguration $config,
-        array $ruleOptions,
-    ): void {
-        // Register AnalysisConfiguration (needed by FileParserFactory)
-        $container->register(AnalysisConfiguration::class)
-            ->setSynthetic(true);
-        $container->set(AnalysisConfiguration::class, $config);
-
-        // Create RuleOptionsFactory with CLI options
-        $ruleOptionsFactory = new RuleOptionsFactory();
-        foreach ($ruleOptions as $ruleName => $options) {
-            $ruleOptionsFactory->setCliOptions($ruleName, $options);
-        }
+    private function registerConfigurationProvider(ContainerBuilder $container): void
+    {
+        // RuleOptionsFactory - mutable, can be configured with CLI options at runtime
         $container->register(RuleOptionsFactory::class)
-            ->setSynthetic(true);
-        $container->set(RuleOptionsFactory::class, $ruleOptionsFactory);
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(RuleOptionsFactory::class, new RuleOptionsFactory());
 
-        // Create and configure the provider
+        // ConfigurationProvider - mutable, configured at runtime with merged config
         $configProvider = new ConfigurationProvider();
-        $configProvider->setConfiguration($config);
-        $configProvider->setRuleOptions($ruleOptions);
+        $configProvider->setConfiguration(new AnalysisConfiguration());
 
-        // Register interface directly with pre-configured instance
         $container->register(ConfigurationProviderInterface::class)
             ->setSynthetic(true)
             ->setPublic(true);
         $container->set(ConfigurationProviderInterface::class, $configProvider);
     }
 
-    private function registerCache(ContainerBuilder $container, AnalysisConfiguration $config): void
+    private function registerCache(ContainerBuilder $container): void
     {
         $container->register(CacheKeyGenerator::class);
 
-        $container->register(FileCache::class)
-            ->setArguments([$config->cacheDir]);
+        // CacheFactory creates FileCache lazily based on runtime configuration
+        $container->register(CacheFactory::class)
+            ->setArguments([new Reference(ConfigurationProviderInterface::class)])
+            ->setPublic(true);
 
-        $container->setAlias(CacheInterface::class, FileCache::class)
+        // CacheInterface is created through factory
+        $container->register(CacheInterface::class)
+            ->setFactory([new Reference(CacheFactory::class), 'create'])
             ->setPublic(true);
     }
 
@@ -180,7 +182,7 @@ final class ContainerFactory
                 new Reference(PhpFileParser::class),
                 new Reference(CacheInterface::class),
                 new Reference(CacheKeyGenerator::class),
-                new Reference(AnalysisConfiguration::class),
+                new Reference(ConfigurationProviderInterface::class),
             ]);
 
         // Register FileParserInterface using factory
@@ -188,13 +190,13 @@ final class ContainerFactory
             ->setFactory([new Reference(FileParserFactory::class), 'create']);
     }
 
-    private function registerNamespaceDetection(ContainerBuilder $container, AnalysisConfiguration $config): void
+    private function registerNamespaceDetection(ContainerBuilder $container): void
     {
         $container->register(TokenizerNamespaceDetector::class);
 
-        $composerPath = $config->composerJsonPath ?? 'composer.json';
+        // Use default composer.json path; runtime config can override PSR-4 mappings
         $container->register(Psr4NamespaceDetector::class)
-            ->setArguments([$composerPath]);
+            ->setArguments(['composer.json']);
 
         // Chain detector with PSR-4 first, then tokenizer as fallback
         $container->register(ChainNamespaceDetector::class)
@@ -224,26 +226,34 @@ final class ContainerFactory
 
     /**
      * Registers all rules statically with their options factories.
+     *
+     * Both rules and their options are marked as lazy to ensure they are only
+     * instantiated when accessed. This allows RuleOptionsFactory to be configured
+     * at runtime BEFORE rules read their options.
      */
     private function registerRules(ContainerBuilder $container): void
     {
         // CyclomaticComplexityRule
         $container->register('aimd.rule.cyclomatic_complexity.options', CyclomaticComplexityOptions::class)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([CyclomaticComplexityRule::NAME, CyclomaticComplexityOptions::class]);
+            ->setArguments([CyclomaticComplexityRule::NAME, CyclomaticComplexityOptions::class])
+            ->setLazy(true);
 
         $container->register(CyclomaticComplexityRule::class)
             ->setArguments([new Reference('aimd.rule.cyclomatic_complexity.options')])
-            ->addTag(RuleCompilerPass::TAG);
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
 
         // NamespaceSizeRule
         $container->register('aimd.rule.namespace_size.options', NamespaceSizeOptions::class)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([NamespaceSizeRule::NAME, NamespaceSizeOptions::class]);
+            ->setArguments([NamespaceSizeRule::NAME, NamespaceSizeOptions::class])
+            ->setLazy(true);
 
         $container->register(NamespaceSizeRule::class)
             ->setArguments([new Reference('aimd.rule.namespace_size.options')])
-            ->addTag(RuleCompilerPass::TAG);
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
     }
 
     private function registerRuleRegistry(ContainerBuilder $container): void
@@ -307,11 +317,16 @@ final class ContainerFactory
         $container->register(YamlConfigLoader::class);
         $container->setAlias(ConfigLoaderInterface::class, YamlConfigLoader::class);
 
-        // AnalyzeCommand with dependencies
+        // AnalyzeCommand with all dependencies injected
         $container->register(AnalyzeCommand::class)
             ->setArguments([
                 new Reference(RuleRegistryInterface::class),
                 new Reference(ConfigLoaderInterface::class),
+                new Reference(AnalyzerInterface::class),
+                new Reference(FormatterRegistryInterface::class),
+                new Reference(CacheFactory::class),
+                new Reference(ConfigurationProviderInterface::class),
+                new Reference(RuleOptionsFactory::class),
             ])
             ->setPublic(true);
     }

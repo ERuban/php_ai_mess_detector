@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Ast;
 
-use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 
 /**
- * Factory for creating file parsers based on configuration.
+ * Factory for creating file parsers based on runtime configuration.
  */
 final class FileParserFactory
 {
@@ -18,7 +18,7 @@ final class FileParserFactory
         private readonly PhpFileParser $parser,
         private readonly CacheInterface $cache,
         private readonly CacheKeyGenerator $keyGenerator,
-        private readonly AnalysisConfiguration $config,
+        private readonly ConfigurationProviderInterface $configurationProvider,
     ) {}
 
     /**
@@ -26,7 +26,9 @@ final class FileParserFactory
      */
     public function create(): FileParserInterface
     {
-        if ($this->config->cacheEnabled) {
+        $config = $this->configurationProvider->getConfiguration();
+
+        if ($config->cacheEnabled) {
             return new CachedFileParser(
                 $this->parser,
                 $this->cache,

@@ -6,6 +6,9 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\DependencyInjection;
 
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
+use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
@@ -34,24 +37,14 @@ final class ContainerFactoryTest extends TestCase
 
     public function testCreateReturnsCompiledContainer(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->isCompiled());
     }
 
     public function testContainerHasAnalyzer(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->has(Analyzer::class));
         self::assertInstanceOf(Analyzer::class, $container->get(Analyzer::class));
@@ -59,12 +52,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testContainerHasFormatterRegistry(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->has(FormatterRegistryInterface::class));
         self::assertInstanceOf(
@@ -75,12 +63,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testContainerHasCache(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: true,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->has(CacheInterface::class));
         self::assertInstanceOf(CacheInterface::class, $container->get(CacheInterface::class));
@@ -88,12 +71,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testContainerHasRuleRegistry(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->has(RuleRegistryInterface::class));
         $registry = $container->get(RuleRegistryInterface::class);
@@ -106,12 +84,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testContainerHasAnalyzeCommand(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         self::assertTrue($container->has(AnalyzeCommand::class));
         self::assertInstanceOf(AnalyzeCommand::class, $container->get(AnalyzeCommand::class));
@@ -119,12 +92,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testCollectorCompilerPassRegistersAllCollectors(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         // CompositeCollector is private/inlined, but we can verify via Analyzer
         $analyzer = $container->get(Analyzer::class);
@@ -133,12 +101,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testRulesAreInjectedIntoAnalyzer(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
         $analyzer = $container->get(Analyzer::class);
 
         // If container compiles successfully and Analyzer is available,
@@ -148,12 +111,7 @@ final class ContainerFactoryTest extends TestCase
 
     public function testFormatterCompilerPassRegistersFormatters(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
         $registry = $container->get(FormatterRegistryInterface::class);
 
         self::assertInstanceOf(FormatterRegistryInterface::class, $registry);
@@ -162,41 +120,51 @@ final class ContainerFactoryTest extends TestCase
 
     public function testFileParserAndNamespaceDetectorAreWiredCorrectly(): void
     {
-        $config = new AnalysisConfiguration(
-            cacheDir: $this->tempDir . '/cache',
-            cacheEnabled: false,
-        );
-
-        $container = $this->factory->create($config);
+        $container = $this->factory->create();
 
         // Private services are wired correctly if Analyzer works
         $analyzer = $container->get(Analyzer::class);
         self::assertInstanceOf(Analyzer::class, $analyzer);
     }
 
-    public function testRuleOptionsArePassedToRules(): void
+    public function testRuleOptionsCanBeConfiguredAtRuntime(): void
     {
+        $container = $this->factory->create();
+
+        // Get RuleOptionsFactory and configure it
+        $ruleOptionsFactory = $container->get(RuleOptionsFactory::class);
+        self::assertInstanceOf(RuleOptionsFactory::class, $ruleOptionsFactory);
+
+        $ruleOptionsFactory->setCliOptions('cyclomatic-complexity', [
+            'warningThreshold' => 20,
+            'errorThreshold' => 40,
+        ]);
+
+        // Container should still work after configuration
+        self::assertTrue($container->isCompiled());
+    }
+
+    public function testConfigurationProviderCanBeConfiguredAtRuntime(): void
+    {
+        $container = $this->factory->create();
+
+        // Get ConfigurationProvider and configure it
+        $configProvider = $container->get(ConfigurationProviderInterface::class);
+        self::assertInstanceOf(ConfigurationProvider::class, $configProvider);
+
         $config = new AnalysisConfiguration(
             cacheDir: $this->tempDir . '/cache',
             cacheEnabled: false,
         );
+        $configProvider->setConfiguration($config);
 
-        $ruleOptions = [
-            'cyclomatic-complexity' => [
-                'warningThreshold' => 20,
-                'errorThreshold' => 40,
-            ],
-        ];
-
-        $container = $this->factory->create($config, $ruleOptions);
-
-        // Container should be created without errors
-        self::assertTrue($container->isCompiled());
+        // Verify configuration was applied
+        self::assertSame($config, $configProvider->getConfiguration());
     }
 
     public function testCreateWithDefaultConfiguration(): void
     {
-        // ContainerFactory can be created without arguments
+        // ContainerFactory is created without arguments
         $container = $this->factory->create();
 
         self::assertTrue($container->isCompiled());

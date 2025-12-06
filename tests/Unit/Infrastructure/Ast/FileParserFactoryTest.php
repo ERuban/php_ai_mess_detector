@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Infrastructure\Ast;
 
 use AiMessDetector\Configuration\AnalysisConfiguration;
+use AiMessDetector\Configuration\ConfigurationProvider;
 use AiMessDetector\Infrastructure\Ast\CachedFileParser;
 use AiMessDetector\Infrastructure\Ast\FileParserFactory;
 use AiMessDetector\Infrastructure\Ast\PhpFileParser;
@@ -25,11 +26,14 @@ final class FileParserFactoryTest extends TestCase
             cacheEnabled: true,
         );
 
+        $configProvider = new ConfigurationProvider();
+        $configProvider->setConfiguration($config);
+
         $factory = new FileParserFactory(
             new PhpFileParser(),
             $this->createMock(CacheInterface::class),
             new CacheKeyGenerator(),
-            $config,
+            $configProvider,
         );
 
         $parser = $factory->create();
@@ -45,11 +49,14 @@ final class FileParserFactoryTest extends TestCase
             cacheEnabled: false,
         );
 
+        $configProvider = new ConfigurationProvider();
+        $configProvider->setConfiguration($config);
+
         $factory = new FileParserFactory(
             new PhpFileParser(),
             $this->createMock(CacheInterface::class),
             new CacheKeyGenerator(),
-            $config,
+            $configProvider,
         );
 
         $parser = $factory->create();
