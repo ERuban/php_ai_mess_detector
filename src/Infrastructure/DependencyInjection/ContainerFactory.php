@@ -17,6 +17,7 @@ use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
+use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Infrastructure\Ast\CachedFileParser;
 use AiMessDetector\Infrastructure\Ast\FileParserFactory;
 use AiMessDetector\Infrastructure\Ast\PhpFileParser;
@@ -26,24 +27,28 @@ use AiMessDetector\Infrastructure\Cache\FileCache;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
+use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
 use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeOptions;
-use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * Factory for creating and configuring the DI container.
+ * Factory for creating the analysis DI container.
+ *
+ * This container is created at runtime with configuration from CLI options.
+ * Rules are registered dynamically based on RuleRegistry.
  */
 final class ContainerFactory
 {
+    public function __construct(
+        private readonly RuleRegistryInterface $ruleRegistry,
+    ) {}
+
     /**
      * Create a fully configured container.
      *
@@ -84,7 +89,7 @@ final class ContainerFactory
         // Register analysis components
         $this->registerAnalysis($container);
 
-        // Register rules
+        // Register rules dynamically from registry
         $this->registerRules($container);
 
         // Register formatters
@@ -191,24 +196,34 @@ final class ContainerFactory
             ->setPublic(true);
     }
 
+    /**
+     * Registers rules dynamically from the registry.
+     */
     private function registerRules(ContainerBuilder $container): void
     {
-        // Register CyclomaticComplexityOptions
-        $container->register('aimd.rule.cyclomatic_complexity.options', CyclomaticComplexityOptions::class)
+        foreach ($this->ruleRegistry->getAll() as $rule) {
+            $this->registerRule($container, $rule);
+        }
+    }
+
+    private function registerRule(ContainerBuilder $container, RuleInterface $rule): void
+    {
+        $ruleClass = $rule::class;
+        $ruleName = $rule->getName();
+        $optionsClass = $rule::getOptionsClass();
+
+        // Normalize rule name for service ID (replace dashes with underscores)
+        $serviceIdSuffix = str_replace('-', '_', $ruleName);
+        $optionsServiceId = 'aimd.rule.' . $serviceIdSuffix . '.options';
+
+        // Register options with factory
+        $container->register($optionsServiceId, $optionsClass)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments(['cyclomatic-complexity', CyclomaticComplexityRule::getOptionsClass()]);
+            ->setArguments([$ruleName, $optionsClass]);
 
-        $container->register(CyclomaticComplexityRule::class)
-            ->setArguments([new Reference('aimd.rule.cyclomatic_complexity.options')])
-            ->addTag(RuleCompilerPass::TAG);
-
-        // Register NamespaceSizeOptions
-        $container->register('aimd.rule.namespace_size.options', NamespaceSizeOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments(['namespace-size', NamespaceSizeRule::getOptionsClass()]);
-
-        $container->register(NamespaceSizeRule::class)
-            ->setArguments([new Reference('aimd.rule.namespace_size.options')])
+        // Register rule with options
+        $container->register($ruleClass)
+            ->setArguments([new Reference($optionsServiceId)])
             ->addTag(RuleCompilerPass::TAG);
     }
 

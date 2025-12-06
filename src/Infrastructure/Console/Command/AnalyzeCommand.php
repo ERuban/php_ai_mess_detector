@@ -7,15 +7,13 @@ namespace AiMessDetector\Infrastructure\Console\Command;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
-use AiMessDetector\Configuration\RuleOptionsParser;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
+use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
-use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
-use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -30,6 +28,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class AnalyzeCommand extends Command
 {
     public function __construct(
+        private readonly RuleRegistryInterface $ruleRegistry,
         private readonly ?ConfigLoaderInterface $configLoader = null,
     ) {
         parent::__construct();
@@ -74,31 +73,20 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Clear cache before analysis',
-            )
-            ->addOption(
-                'cc-warning',
+            );
+
+        // Dynamic rule options from registry
+        foreach ($this->ruleRegistry->getAllCliAliases() as $alias => $info) {
+            $this->addOption(
+                $alias,
                 null,
                 InputOption::VALUE_REQUIRED,
-                'Cyclomatic complexity warning threshold',
-            )
-            ->addOption(
-                'cc-error',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Cyclomatic complexity error threshold',
-            )
-            ->addOption(
-                'ns-warning',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Namespace size warning threshold',
-            )
-            ->addOption(
-                'ns-error',
-                null,
-                InputOption::VALUE_REQUIRED,
-                'Namespace size error threshold',
-            )
+                \sprintf('[%s] %s', $info['rule'], $info['option']),
+            );
+        }
+
+        // Generic rule options
+        $this
             ->addOption(
                 'disable-rule',
                 null,
@@ -121,12 +109,9 @@ final class AnalyzeCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // Create RuleOptionsParser with aliases from known rules
+        // Create RuleOptionsParser with aliases from registry
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
-        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses([
-            CyclomaticComplexityRule::class,
-            NamespaceSizeRule::class,
-        ]);
+        $ruleOptionsParser = $ruleOptionsParserFactory->create($this->ruleRegistry->getAll());
         $cliParser = new CliOptionsParser($ruleOptionsParser);
 
         // Load base configuration from file if specified
@@ -141,8 +126,8 @@ final class AnalyzeCommand extends Command
         // Parse rule options
         $ruleOptions = $cliParser->parseRuleOptions($input);
 
-        // Build container
-        $containerFactory = new ContainerFactory();
+        // Build container with runtime configuration
+        $containerFactory = new ContainerFactory($this->ruleRegistry);
         $container = $containerFactory->create($config, $ruleOptions);
 
         // Clear cache if requested

@@ -5,9 +5,9 @@ declare(strict_types=1);
 
 namespace AiMessDetector;
 
-use AiMessDetector\Configuration\Loader\YamlConfigLoader;
 use AiMessDetector\Infrastructure\Console\Application;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
+use AiMessDetector\Infrastructure\DependencyInjection\BootstrapContainerFactory;
 
 // Find autoloader
 $autoloadPaths = [
@@ -29,15 +29,17 @@ if (!$autoloaderFound) {
     exit(1);
 }
 
-// Create config loader if yaml extension is available
-$configLoader = null;
-if (class_exists(YamlConfigLoader::class)) {
-    $configLoader = new YamlConfigLoader();
-}
+// Create bootstrap container
+$bootstrapFactory = new BootstrapContainerFactory();
+$container = $bootstrapFactory->create();
+
+// Get command from container
+/** @var AnalyzeCommand $command */
+$command = $container->get(AnalyzeCommand::class);
 
 // Create and run application
 $application = new Application();
-$application->addCommand(new AnalyzeCommand($configLoader));
+$application->addCommand($command);
 $application->setDefaultCommand('analyze', true);
 
 exit($application->run());

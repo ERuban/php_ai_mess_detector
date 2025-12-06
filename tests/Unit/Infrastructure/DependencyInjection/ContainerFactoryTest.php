@@ -8,7 +8,12 @@ use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
+use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
+use AiMessDetector\Rules\Complexity\CyclomaticComplexityOptions;
+use AiMessDetector\Rules\Complexity\CyclomaticComplexityRule;
+use AiMessDetector\Rules\Size\NamespaceSizeOptions;
+use AiMessDetector\Rules\Size\NamespaceSizeRule;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 
@@ -20,7 +25,14 @@ final class ContainerFactoryTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->factory = new ContainerFactory();
+        // Create RuleRegistry with default rules
+        $rules = [
+            new CyclomaticComplexityRule(CyclomaticComplexityOptions::fromArray([])),
+            new NamespaceSizeRule(NamespaceSizeOptions::fromArray([])),
+        ];
+        $ruleRegistry = new RuleRegistry($rules);
+
+        $this->factory = new ContainerFactory($ruleRegistry);
         $this->tempDir = sys_get_temp_dir() . '/aimd_test_' . uniqid();
         mkdir($this->tempDir, 0777, true);
     }
