@@ -94,6 +94,35 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
         }
     }
 
+    /**
+     * Creates a new repository with metrics merged from both repositories.
+     *
+     * If both repositories have metrics for the same symbol, they are merged.
+     */
+    public function mergeWith(self $other): self
+    {
+        $merged = new self();
+
+        // Copy all from this repository
+        foreach ($this->symbolInfos as $canonical => $info) {
+            $merged->metrics[$canonical] = $this->metrics[$canonical];
+            $merged->symbolInfos[$canonical] = $info;
+        }
+
+        // Merge from other repository
+        foreach ($other->symbolInfos as $canonical => $info) {
+            if (isset($merged->metrics[$canonical])) {
+                // Merge metrics for same symbol
+                $merged->metrics[$canonical] = $merged->metrics[$canonical]->merge($other->metrics[$canonical]);
+            } else {
+                $merged->metrics[$canonical] = $other->metrics[$canonical];
+                $merged->symbolInfos[$canonical] = $info;
+            }
+        }
+
+        return $merged;
+    }
+
     private function matchesType(SymbolPath $path, SymbolType $type): bool
     {
         return match ($type) {

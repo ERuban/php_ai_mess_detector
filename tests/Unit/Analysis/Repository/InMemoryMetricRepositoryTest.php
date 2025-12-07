@@ -200,4 +200,97 @@ final class InMemoryMetricRepositoryTest extends TestCase
 
         self::assertCount(2, $serviceSymbols);
     }
+
+    #[Test]
+    public function itMergesWithAnotherRepository(): void
+    {
+        $repo1 = new InMemoryMetricRepository();
+        $repo2 = new InMemoryMetricRepository();
+
+        // Add to first repository
+        $metrics1 = new MetricBag();
+        $metrics1->set('ccn', 5);
+        $repo1->add(
+            SymbolPath::forMethod('App', 'ServiceA', 'method1'),
+            $metrics1,
+            'ServiceA.php',
+            10,
+        );
+
+        // Add to second repository
+        $metrics2 = new MetricBag();
+        $metrics2->set('ccn', 10);
+        $repo2->add(
+            SymbolPath::forMethod('App', 'ServiceB', 'method2'),
+            $metrics2,
+            'ServiceB.php',
+            20,
+        );
+
+        $merged = $repo1->mergeWith($repo2);
+
+        // Both symbols should exist in merged repository
+        self::assertTrue($merged->has(SymbolPath::forMethod('App', 'ServiceA', 'method1')));
+        self::assertTrue($merged->has(SymbolPath::forMethod('App', 'ServiceB', 'method2')));
+
+        // Metrics should be correct
+        self::assertSame(5, $merged->get(SymbolPath::forMethod('App', 'ServiceA', 'method1'))->get('ccn'));
+        self::assertSame(10, $merged->get(SymbolPath::forMethod('App', 'ServiceB', 'method2'))->get('ccn'));
+
+        // Original repositories should be unchanged
+        self::assertFalse($repo1->has(SymbolPath::forMethod('App', 'ServiceB', 'method2')));
+        self::assertFalse($repo2->has(SymbolPath::forMethod('App', 'ServiceA', 'method1')));
+    }
+
+    #[Test]
+    public function itMergesOverlappingSymbols(): void
+    {
+        $repo1 = new InMemoryMetricRepository();
+        $repo2 = new InMemoryMetricRepository();
+
+        $symbol = SymbolPath::forClass('App', 'Service');
+
+        // Add metrics to first repository
+        $metrics1 = new MetricBag();
+        $metrics1->set('methodCount', 5);
+        $metrics1->set('loc', 100);
+        $repo1->add($symbol, $metrics1, 'Service.php', 1);
+
+        // Add different metrics to second repository for same symbol
+        $metrics2 = new MetricBag();
+        $metrics2->set('ccn.sum', 25);
+        $metrics2->set('loc', 150); // Override
+        $repo2->add($symbol, $metrics2, 'Service.php', 1);
+
+        $merged = $repo1->mergeWith($repo2);
+
+        $result = $merged->get($symbol);
+
+        // Metrics from both should be present, with second overriding duplicates
+        self::assertSame(5, $result->get('methodCount')); // From repo1
+        self::assertSame(25, $result->get('ccn.sum')); // From repo2
+        self::assertSame(150, $result->get('loc')); // Overridden by repo2
+    }
+
+    #[Test]
+    public function itMergesWithEmptyRepository(): void
+    {
+        $repo1 = new InMemoryMetricRepository();
+        $repo2 = new InMemoryMetricRepository();
+
+        $metrics = new MetricBag();
+        $metrics->set('ccn', 5);
+        $repo1->add(
+            SymbolPath::forMethod('App', 'Service', 'method'),
+            $metrics,
+            'Service.php',
+            10,
+        );
+
+        // Merge with empty
+        $merged = $repo1->mergeWith($repo2);
+
+        self::assertTrue($merged->has(SymbolPath::forMethod('App', 'Service', 'method')));
+        self::assertSame(5, $merged->get(SymbolPath::forMethod('App', 'Service', 'method'))->get('ccn'));
+    }
 }

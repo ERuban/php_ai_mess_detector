@@ -8,7 +8,6 @@ use AiMessDetector\Analysis\AnalysisResult;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
-use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProvider;
@@ -191,6 +190,59 @@ PHP
         self::assertSame(2, $result->filesAnalyzed);
     }
 
+
+    #[Test]
+    public function itAggregatesFileLevelMetricsToNamespace(): void
+    {
+        // Create two files in the same namespace
+        $this->createFile(
+            'Service1.php',
+            <<<'PHP'
+<?php
+namespace App\Service;
+
+class UserService
+{
+    public function find(): void {}
+}
+PHP
+        );
+
+        $this->createFile(
+            'Service2.php',
+            <<<'PHP'
+<?php
+namespace App\Service;
+
+class OrderService
+{
+    public function create(): void {}
+    public function update(): void {}
+}
+
+interface OrderRepositoryInterface {}
+PHP
+        );
+
+        $analyzer = $this->createAnalyzer([]);
+        $result = $analyzer->analyze($this->fixturesDir);
+
+        self::assertSame(2, $result->filesAnalyzed);
+
+        // Check namespace-level aggregation
+        $nsMetrics = $result->metrics->get(SymbolPath::forNamespace('App\Service'));
+
+        // classCount.sum should be 2 (UserService + OrderService, interface doesn't count as class)
+        self::assertSame(2, (int) $nsMetrics->get('classCount.sum'));
+
+        // interfaceCount.sum should be 1
+        self::assertSame(1, (int) $nsMetrics->get('interfaceCount.sum'));
+
+        // loc.sum should be sum of both files' LOC
+        self::assertNotNull($nsMetrics->get('loc.sum'));
+        self::assertGreaterThan(0, (int) $nsMetrics->get('loc.sum'));
+    }
+
     /**
      * @param list<RuleInterface> $rules
      */
@@ -205,7 +257,6 @@ PHP
         return new Analyzer(
             fileDiscovery: new FinderFileDiscovery(),
             fileParser: new PhpFileParser(),
-            namespaceDetector: new TokenizerNamespaceDetector(),
             compositeCollector: new CompositeCollector([
                 new CyclomaticComplexityCollector(),
                 new ClassCountCollector(),

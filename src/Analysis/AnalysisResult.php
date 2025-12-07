@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis;
 
+use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\Violation;
@@ -67,12 +68,21 @@ final readonly class AnalysisResult
      */
     public function merge(self $other): self
     {
+        // Merge metrics if both are InMemoryMetricRepository
+        $mergedMetrics = $this->metrics;
+        if (
+            $this->metrics instanceof InMemoryMetricRepository
+            && $other->metrics instanceof InMemoryMetricRepository
+        ) {
+            $mergedMetrics = $this->metrics->mergeWith($other->metrics);
+        }
+
         return new self(
             violations: [...$this->violations, ...$other->violations],
             filesAnalyzed: $this->filesAnalyzed + $other->filesAnalyzed,
             filesSkipped: $this->filesSkipped + $other->filesSkipped,
             duration: max($this->duration, $other->duration),
-            metrics: $this->metrics, // Keep first repository, merge is not trivial
+            metrics: $mergedMetrics,
         );
     }
 

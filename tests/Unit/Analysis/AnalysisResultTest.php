@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Analysis;
 
 use AiMessDetector\Analysis\AnalysisResult;
+use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
+use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
@@ -130,6 +132,49 @@ final class AnalysisResultTest extends TestCase
         self::assertSame(8, $merged->filesAnalyzed);
         self::assertSame(3, $merged->filesSkipped);
         self::assertSame(2.0, $merged->duration);
+    }
+
+    #[Test]
+    public function itMergesMetricsFromBothRepositories(): void
+    {
+        $repo1 = new InMemoryMetricRepository();
+        $metrics1 = new MetricBag();
+        $metrics1->set('ccn', 5);
+        $repo1->add(
+            SymbolPath::forMethod('App', 'ServiceA', 'method1'),
+            $metrics1,
+            'ServiceA.php',
+            10,
+        );
+
+        $repo2 = new InMemoryMetricRepository();
+        $metrics2 = new MetricBag();
+        $metrics2->set('ccn', 10);
+        $repo2->add(
+            SymbolPath::forMethod('App', 'ServiceB', 'method2'),
+            $metrics2,
+            'ServiceB.php',
+            20,
+        );
+
+        $result1 = new AnalysisResult([], 5, 0, 1.0, $repo1);
+        $result2 = new AnalysisResult([], 3, 0, 2.0, $repo2);
+
+        $merged = $result1->merge($result2);
+
+        // Both metrics should be present in merged result
+        self::assertInstanceOf(InMemoryMetricRepository::class, $merged->metrics);
+        self::assertTrue($merged->metrics->has(SymbolPath::forMethod('App', 'ServiceA', 'method1')));
+        self::assertTrue($merged->metrics->has(SymbolPath::forMethod('App', 'ServiceB', 'method2')));
+
+        self::assertSame(
+            5,
+            $merged->metrics->get(SymbolPath::forMethod('App', 'ServiceA', 'method1'))->get('ccn'),
+        );
+        self::assertSame(
+            10,
+            $merged->metrics->get(SymbolPath::forMethod('App', 'ServiceB', 'method2'))->get('ccn'),
+        );
     }
 
     #[Test]

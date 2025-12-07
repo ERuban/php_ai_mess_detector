@@ -12,7 +12,6 @@ use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
-use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
 
@@ -23,8 +22,6 @@ final class Analyzer implements AnalyzerInterface
     public function __construct(
         private readonly FileDiscoveryInterface $fileDiscovery,
         private readonly FileParserInterface $fileParser,
-        /** @phpstan-ignore-next-line */
-        private readonly NamespaceDetectorInterface $namespaceDetector,
         private readonly CompositeCollector $compositeCollector,
         private readonly RuleExecutorInterface $ruleExecutor,
         private readonly ConfigurationProviderInterface $configurationProvider,

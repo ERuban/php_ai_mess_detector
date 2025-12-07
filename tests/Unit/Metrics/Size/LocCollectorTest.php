@@ -58,9 +58,9 @@ final class LocCollectorTest extends TestCase
     {
         $metrics = $this->collectMetrics('');
 
-        self::assertSame(0, $metrics->get('loc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('lloc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(0, $metrics->get('loc'));
+        self::assertSame(0, $metrics->get('lloc'));
+        self::assertSame(0, $metrics->get('cloc'));
     }
 
     public function testSingleLine(): void
@@ -69,9 +69,9 @@ final class LocCollectorTest extends TestCase
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('loc:' . $this->getLastFilePath()));
-        self::assertSame(1, $metrics->get('lloc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('loc'));
+        self::assertSame(1, $metrics->get('lloc'));
+        self::assertSame(0, $metrics->get('cloc'));
     }
 
     public function testMultipleLines(): void
@@ -92,11 +92,11 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 10 lines total (heredoc doesn't add trailing newline)
-        self::assertSame(10, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(10, $metrics->get('loc'));
         // 2 empty lines (lines 2, 4)
         // LLOC = 10 - 2 - 0 = 8
-        self::assertSame(8, $metrics->get('lloc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(8, $metrics->get('lloc'));
+        self::assertSame(0, $metrics->get('cloc'));
     }
 
     public function testWithSingleLineComment(): void
@@ -111,12 +111,12 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 4 lines
-        self::assertSame(4, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('loc'));
         // 1 comment line
-        self::assertSame(1, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('cloc'));
         // 1 empty line (line 2)
         // LLOC = 4 - 1 - 1 = 2
-        self::assertSame(2, $metrics->get('lloc:' . $this->getLastFilePath()));
+        self::assertSame(2, $metrics->get('lloc'));
     }
 
     public function testWithMultiLineComment(): void
@@ -134,12 +134,12 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 7 lines
-        self::assertSame(7, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(7, $metrics->get('loc'));
         // 4 comment lines (lines 3-6)
-        self::assertSame(4, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('cloc'));
         // 1 empty line (line 2)
         // LLOC = 7 - 1 - 4 = 2
-        self::assertSame(2, $metrics->get('lloc:' . $this->getLastFilePath()));
+        self::assertSame(2, $metrics->get('lloc'));
     }
 
     public function testWithDocBlock(): void
@@ -163,9 +163,9 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 13 lines
-        self::assertSame(13, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(13, $metrics->get('loc'));
         // Doc blocks: lines 3-5 (3 lines) + lines 8-11 (4 lines) = 7
-        self::assertSame(7, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(7, $metrics->get('cloc'));
     }
 
     public function testWithHashComment(): void
@@ -180,9 +180,9 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 4 lines
-        self::assertSame(4, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('loc'));
         // 1 comment line
-        self::assertSame(1, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('cloc'));
     }
 
     public function testWithInlineComment(): void
@@ -196,11 +196,11 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 3 lines
-        self::assertSame(3, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(3, $metrics->get('loc'));
         // Line 3 has code AND a comment - counted as comment line
-        self::assertSame(1, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('cloc'));
         // LLOC = 3 - 1 empty - 1 comment = 1
-        self::assertSame(1, $metrics->get('lloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('lloc'));
     }
 
     public function testMixedCommentStyles(): void
@@ -220,9 +220,9 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 9 lines
-        self::assertSame(9, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(9, $metrics->get('loc'));
         // Comments: line 3 (//), line 4 (/**/), line 5 (#), lines 6-8 (docblock) = 6
-        self::assertSame(6, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(6, $metrics->get('cloc'));
     }
 
     public function testOnlyEmptyLines(): void
@@ -232,10 +232,10 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 4 lines (3 newlines = 4 lines)
-        self::assertSame(4, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('loc'));
         // All empty
-        self::assertSame(0, $metrics->get('lloc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(0, $metrics->get('lloc'));
+        self::assertSame(0, $metrics->get('cloc'));
     }
 
     public function testOnlyComments(): void
@@ -250,11 +250,11 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 4 lines
-        self::assertSame(4, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('loc'));
         // 3 comment lines
-        self::assertSame(3, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(3, $metrics->get('cloc'));
         // LLOC = 4 - 0 - 3 = 1 (just the <?php line)
-        self::assertSame(1, $metrics->get('lloc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('lloc'));
     }
 
     public function testComplexFile(): void
@@ -295,9 +295,9 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 30 lines total
-        self::assertSame(30, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(30, $metrics->get('loc'));
         // Comments: lines 7-11 (5), line 14 (1), lines 17-19 (3), line 27 (1) = 10
-        self::assertSame(10, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(10, $metrics->get('cloc'));
     }
 
     public function testReset(): void
@@ -309,7 +309,7 @@ PHP;
         $code = '<?php class A {}';
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(1, $metrics->get('loc'));
     }
 
     public function testWhitespaceOnlyLines(): void
@@ -319,11 +319,11 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 4 lines
-        self::assertSame(4, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(4, $metrics->get('loc'));
         // 2 empty lines (whitespace only)
         // LLOC = 4 - 2 = 2
-        self::assertSame(2, $metrics->get('lloc:' . $this->getLastFilePath()));
-        self::assertSame(0, $metrics->get('cloc:' . $this->getLastFilePath()));
+        self::assertSame(2, $metrics->get('lloc'));
+        self::assertSame(0, $metrics->get('cloc'));
     }
 
     public function testTrailingNewline(): void
@@ -333,10 +333,10 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // 3 lines (trailing newline creates empty line)
-        self::assertSame(3, $metrics->get('loc:' . $this->getLastFilePath()));
+        self::assertSame(3, $metrics->get('loc'));
         // 1 empty line
         // LLOC = 3 - 1 = 2
-        self::assertSame(2, $metrics->get('lloc:' . $this->getLastFilePath()));
+        self::assertSame(2, $metrics->get('lloc'));
     }
 
     public function testGetMetricDefinitions(): void
@@ -370,14 +370,11 @@ PHP;
         }
     }
 
-    private string $lastFilePath = '';
-
     private function collectMetrics(string $code): \AiMessDetector\Core\Metric\MetricBag
     {
         // Create actual temp file
         $filePath = $this->tempDir . '/test_' . uniqid() . '.php';
         file_put_contents($filePath, $code);
-        $this->lastFilePath = $filePath;
 
         $file = new SplFileInfo($filePath);
 
@@ -390,10 +387,5 @@ PHP;
         $traverser->traverse($ast);
 
         return $this->collector->collect($file, $ast);
-    }
-
-    private function getLastFilePath(): string
-    {
-        return $this->lastFilePath;
     }
 }

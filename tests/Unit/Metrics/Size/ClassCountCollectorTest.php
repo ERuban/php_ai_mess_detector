@@ -46,10 +46,10 @@ final class ClassCountCollectorTest extends TestCase
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(0, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('interfaceCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('traitCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(0, $metrics->get('classCount'));
+        self::assertSame(0, $metrics->get('interfaceCount'));
+        self::assertSame(0, $metrics->get('traitCount'));
+        self::assertSame(0, $metrics->get('enumCount'));
     }
 
     public function testSingleClass(): void
@@ -67,10 +67,10 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('interfaceCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('traitCount:' . $this->testFilePath));
-        self::assertSame(0, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
+        self::assertSame(0, $metrics->get('interfaceCount'));
+        self::assertSame(0, $metrics->get('traitCount'));
+        self::assertSame(0, $metrics->get('enumCount'));
     }
 
     public function testMultipleClasses(): void
@@ -87,7 +87,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(3, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(3, $metrics->get('classCount'));
     }
 
     public function testInterface(): void
@@ -105,8 +105,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(0, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(1, $metrics->get('interfaceCount:' . $this->testFilePath));
+        self::assertSame(0, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('interfaceCount'));
     }
 
     public function testMultipleInterfaces(): void
@@ -123,7 +123,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(3, $metrics->get('interfaceCount:' . $this->testFilePath));
+        self::assertSame(3, $metrics->get('interfaceCount'));
     }
 
     public function testTrait(): void
@@ -144,8 +144,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(0, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(1, $metrics->get('traitCount:' . $this->testFilePath));
+        self::assertSame(0, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('traitCount'));
     }
 
     public function testMultipleTraits(): void
@@ -161,7 +161,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(2, $metrics->get('traitCount:' . $this->testFilePath));
+        self::assertSame(2, $metrics->get('traitCount'));
     }
 
     public function testEnum(): void
@@ -180,8 +180,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(0, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(1, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(0, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('enumCount'));
     }
 
     public function testMultipleEnums(): void
@@ -198,7 +198,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(3, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(3, $metrics->get('enumCount'));
     }
 
     public function testMixedTypes(): void
@@ -219,10 +219,10 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(2, $metrics->get('classCount:' . $this->testFilePath));
-        self::assertSame(2, $metrics->get('interfaceCount:' . $this->testFilePath));
-        self::assertSame(1, $metrics->get('traitCount:' . $this->testFilePath));
-        self::assertSame(1, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(2, $metrics->get('classCount'));
+        self::assertSame(2, $metrics->get('interfaceCount'));
+        self::assertSame(1, $metrics->get('traitCount'));
+        self::assertSame(1, $metrics->get('enumCount'));
     }
 
     public function testAnonymousClassIsIgnored(): void
@@ -246,7 +246,7 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // Only the named class is counted, anonymous class is ignored
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testMultipleAnonymousClassesIgnored(): void
@@ -278,7 +278,7 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         // Only the named class Container is counted
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testNestedNamedClassInAnonymousClass(): void
@@ -304,7 +304,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(2, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(2, $metrics->get('classCount'));
     }
 
     public function testReset(): void
@@ -332,7 +332,7 @@ PHP;
         $metrics = $this->collectMetrics($code2);
 
         // Should only reflect second file
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testAbstractClass(): void
@@ -350,7 +350,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testFinalClass(): void
@@ -367,7 +367,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testReadonlyClass(): void
@@ -387,7 +387,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('classCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('classCount'));
     }
 
     public function testBackedEnum(): void
@@ -407,7 +407,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('enumCount'));
     }
 
     public function testUnitEnum(): void
@@ -428,7 +428,7 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        self::assertSame(1, $metrics->get('enumCount:' . $this->testFilePath));
+        self::assertSame(1, $metrics->get('enumCount'));
     }
 
     public function testGetMetricDefinitions(): void

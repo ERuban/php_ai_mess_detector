@@ -288,7 +288,6 @@ final class ContainerFactory
             ->setArguments([
                 '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),
                 '$fileParser' => new Reference(FileParserInterface::class),
-                '$namespaceDetector' => new Reference(NamespaceDetectorInterface::class),
                 '$compositeCollector' => new Reference(CompositeCollector::class),
                 '$ruleExecutor' => new Reference(RuleExecutorInterface::class),
                 '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
