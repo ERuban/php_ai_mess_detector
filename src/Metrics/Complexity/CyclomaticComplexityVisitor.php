@@ -87,8 +87,7 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         $result = [];
 
         foreach ($this->methodInfos as $fqn => $info) {
-            $metrics = new MetricBag();
-            $metrics->set('ccn', $this->complexities[$fqn] ?? 1);
+            $metrics = (new MetricBag())->with('ccn', $this->complexities[$fqn] ?? 1);
 
             $result[] = new MethodWithMetrics(
                 namespace: $info['namespace'],

@@ -57,33 +57,28 @@ final class LocCollector extends AbstractCollector
      */
     public function collect(SplFileInfo $file, array $ast): MetricBag
     {
-        $bag = new MetricBag();
-
         if (!$file->isFile() || !$file->isReadable()) {
-            $bag->set(self::METRIC_LOC, 0);
-            $bag->set(self::METRIC_LLOC, 0);
-            $bag->set(self::METRIC_CLOC, 0);
-
-            return $bag;
+            return (new MetricBag())
+                ->with(self::METRIC_LOC, 0)
+                ->with(self::METRIC_LLOC, 0)
+                ->with(self::METRIC_CLOC, 0);
         }
 
         $content = file_get_contents($file->getPathname());
 
         if ($content === false) {
-            $bag->set(self::METRIC_LOC, 0);
-            $bag->set(self::METRIC_LLOC, 0);
-            $bag->set(self::METRIC_CLOC, 0);
-
-            return $bag;
+            return (new MetricBag())
+                ->with(self::METRIC_LOC, 0)
+                ->with(self::METRIC_LLOC, 0)
+                ->with(self::METRIC_CLOC, 0);
         }
 
         $metrics = $this->calculateMetrics($content);
 
-        $bag->set(self::METRIC_LOC, $metrics['loc']);
-        $bag->set(self::METRIC_LLOC, $metrics['lloc']);
-        $bag->set(self::METRIC_CLOC, $metrics['cloc']);
-
-        return $bag;
+        return (new MetricBag())
+            ->with(self::METRIC_LOC, $metrics['loc'])
+            ->with(self::METRIC_LLOC, $metrics['lloc'])
+            ->with(self::METRIC_CLOC, $metrics['cloc']);
     }
 
     /**

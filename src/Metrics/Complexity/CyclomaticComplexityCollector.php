@@ -54,7 +54,7 @@ final class CyclomaticComplexityCollector extends AbstractCollector implements M
         \assert($this->visitor instanceof CyclomaticComplexityVisitor);
 
         foreach ($this->visitor->getComplexities() as $fqn => $complexity) {
-            $bag->set(self::METRIC_CCN . ':' . $fqn, $complexity);
+            $bag = $bag->with(self::METRIC_CCN . ':' . $fqn, $complexity);
         }
 
         return $bag;

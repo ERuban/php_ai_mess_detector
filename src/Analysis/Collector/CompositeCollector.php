@@ -121,7 +121,7 @@ final class CompositeCollector
 
                 // Add derived metrics with FQN prefix
                 foreach ($derivedMetrics->all() as $name => $value) {
-                    $result->set($name . ':' . $fqn, $value);
+                    $result = $result->with($name . ':' . $fqn, $value);
                 }
             }
         }
@@ -169,7 +169,7 @@ final class CompositeCollector
             if (str_ends_with($key, $suffix)) {
                 // Remove FQN suffix to get base metric name
                 $baseName = substr($key, 0, -$suffixLen);
-                $result->set($baseName, $value);
+                $result = $result->with($baseName, $value);
             }
         }
 

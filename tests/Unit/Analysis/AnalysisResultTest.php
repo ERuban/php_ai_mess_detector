@@ -138,8 +138,7 @@ final class AnalysisResultTest extends TestCase
     public function itMergesMetricsFromBothRepositories(): void
     {
         $repo1 = new InMemoryMetricRepository();
-        $metrics1 = new MetricBag();
-        $metrics1->set('ccn', 5);
+        $metrics1 = (new MetricBag())->with('ccn', 5);
         $repo1->add(
             SymbolPath::forMethod('App', 'ServiceA', 'method1'),
             $metrics1,
@@ -148,8 +147,7 @@ final class AnalysisResultTest extends TestCase
         );
 
         $repo2 = new InMemoryMetricRepository();
-        $metrics2 = new MetricBag();
-        $metrics2->set('ccn', 10);
+        $metrics2 = (new MetricBag())->with('ccn', 10);
         $repo2->add(
             SymbolPath::forMethod('App', 'ServiceB', 'method2'),
             $metrics2,

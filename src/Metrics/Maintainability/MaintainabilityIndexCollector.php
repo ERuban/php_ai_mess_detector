@@ -56,8 +56,6 @@ final class MaintainabilityIndexCollector implements DerivedCollectorInterface
 
     public function calculate(MetricBag $sourceBag): MetricBag
     {
-        $result = new MetricBag();
-
         // Get required metrics
         $volume = $sourceBag->get('halstead.volume') ?? 0.0;
         $ccn = $sourceBag->get('ccn') ?? 1;
@@ -73,9 +71,7 @@ final class MaintainabilityIndexCollector implements DerivedCollectorInterface
             linesOfCode: $estimatedLoc,
         );
 
-        $result->set(self::METRIC_MI, $mi);
-
-        return $result;
+        return (new MetricBag())->with(self::METRIC_MI, $mi);
     }
 
     /**

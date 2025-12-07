@@ -21,8 +21,7 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         $symbol = SymbolPath::forMethod('App\\Service', 'UserService', 'calculate');
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 5);
+        $metrics = (new MetricBag())->with('ccn', 5);
 
         $repository->add($symbol, $metrics, 'src/Service/UserService.php', 42);
 
@@ -51,15 +50,15 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $symbol = SymbolPath::forNamespace('App\\Service');
 
         // First add
-        $metrics1 = new MetricBag();
-        $metrics1->set('classCount.sum', 10);
-        $metrics1->set('methodCount', 50);
+        $metrics1 = (new MetricBag())
+            ->with('classCount.sum', 10)
+            ->with('methodCount', 50);
         $repository->add($symbol, $metrics1, 'src/Service/UserService.php', 0);
 
         // Second add should merge
-        $metrics2 = new MetricBag();
-        $metrics2->set('ccn.sum', 100);
-        $metrics2->set('ccn.avg', 3.5);
+        $metrics2 = (new MetricBag())
+            ->with('ccn.sum', 100)
+            ->with('ccn.avg', 3.5);
         $repository->add($symbol, $metrics2, 'src/Service/UserService.php', 0);
 
         $retrieved = $repository->get($symbol);
@@ -128,12 +127,10 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $ns2 = SymbolPath::forNamespace('App\\Repository');
         $class = SymbolPath::forClass('App\\Service', 'Test');
 
-        $ns1Metrics = new MetricBag();
-        $ns1Metrics->set('classCount.sum', 5);
+        $ns1Metrics = (new MetricBag())->with('classCount.sum', 5);
         $repository->add($ns1, $ns1Metrics, 'test.php', 0);
 
-        $ns2Metrics = new MetricBag();
-        $ns2Metrics->set('classCount.sum', 3);
+        $ns2Metrics = (new MetricBag())->with('classCount.sum', 3);
         $repository->add($ns2, $ns2Metrics, 'test2.php', 0);
 
         $repository->add($class, new MetricBag(), 'test.php', 1);
@@ -208,8 +205,7 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $repo2 = new InMemoryMetricRepository();
 
         // Add to first repository
-        $metrics1 = new MetricBag();
-        $metrics1->set('ccn', 5);
+        $metrics1 = (new MetricBag())->with('ccn', 5);
         $repo1->add(
             SymbolPath::forMethod('App', 'ServiceA', 'method1'),
             $metrics1,
@@ -218,8 +214,7 @@ final class InMemoryMetricRepositoryTest extends TestCase
         );
 
         // Add to second repository
-        $metrics2 = new MetricBag();
-        $metrics2->set('ccn', 10);
+        $metrics2 = (new MetricBag())->with('ccn', 10);
         $repo2->add(
             SymbolPath::forMethod('App', 'ServiceB', 'method2'),
             $metrics2,
@@ -251,15 +246,15 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $symbol = SymbolPath::forClass('App', 'Service');
 
         // Add metrics to first repository
-        $metrics1 = new MetricBag();
-        $metrics1->set('methodCount', 5);
-        $metrics1->set('loc', 100);
+        $metrics1 = (new MetricBag())
+            ->with('methodCount', 5)
+            ->with('loc', 100);
         $repo1->add($symbol, $metrics1, 'Service.php', 1);
 
         // Add different metrics to second repository for same symbol
-        $metrics2 = new MetricBag();
-        $metrics2->set('ccn.sum', 25);
-        $metrics2->set('loc', 150); // Override
+        $metrics2 = (new MetricBag())
+            ->with('ccn.sum', 25)
+            ->with('loc', 150); // Override
         $repo2->add($symbol, $metrics2, 'Service.php', 1);
 
         $merged = $repo1->mergeWith($repo2);
@@ -278,8 +273,7 @@ final class InMemoryMetricRepositoryTest extends TestCase
         $repo1 = new InMemoryMetricRepository();
         $repo2 = new InMemoryMetricRepository();
 
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 5);
+        $metrics = (new MetricBag())->with('ccn', 5);
         $repo1->add(
             SymbolPath::forMethod('App', 'Service', 'method'),
             $metrics,

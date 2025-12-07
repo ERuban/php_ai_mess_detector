@@ -112,8 +112,7 @@ final class ComplexityRuleTest extends TestCase
         $symbolPath = SymbolPath::forMethod('App\Service', 'UserService', 'calculate');
         $methodInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('ccn', 15);
+        $metricBag = (new MetricBag())->with('ccn', 15);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -141,8 +140,7 @@ final class ComplexityRuleTest extends TestCase
         $symbolPath = SymbolPath::forMethod('App\Service', 'UserService', 'calculate');
         $methodInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('ccn', 25);
+        $metricBag = (new MetricBag())->with('ccn', 25);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -185,8 +183,7 @@ final class ComplexityRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 5);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('ccn.max', 35); // Above warning (30), below error (50)
+        $metricBag = (new MetricBag())->with('ccn.max', 35); // Above warning (30), below error (50)
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -213,8 +210,7 @@ final class ComplexityRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 5);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('ccn.max', 55); // Above error (50)
+        $metricBag = (new MetricBag())->with('ccn.max', 55); // Above error (50)
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -244,11 +240,8 @@ final class ComplexityRuleTest extends TestCase
         $classPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($classPath, 'src/Service/UserService.php', 5);
 
-        $methodBag = new MetricBag();
-        $methodBag->set('ccn', 15); // Warning
-
-        $classBag = new MetricBag();
-        $classBag->set('ccn.max', 35); // Warning
+        $methodBag = (new MetricBag())->with('ccn', 15); // Warning
+        $classBag = (new MetricBag())->with('ccn.max', 35); // Warning
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -381,8 +374,7 @@ final class ComplexityRuleTest extends TestCase
         $symbolPath = SymbolPath::forMethod('App', 'Test', 'method');
         $methodInfo = new SymbolInfo($symbolPath, 'test.php', 1);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('ccn', $ccn);
+        $metricBag = (new MetricBag())->with('ccn', $ccn);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')

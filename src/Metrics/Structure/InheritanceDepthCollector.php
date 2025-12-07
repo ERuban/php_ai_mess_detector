@@ -132,7 +132,7 @@ final class InheritanceDepthCollector extends AbstractCollector implements Class
 
         foreach ($classParents as $classFqn => $parentFqn) {
             $dit = $this->calculateDit($classFqn, $classParents);
-            $bag->set(self::METRIC_DIT . ':' . $classFqn, $dit);
+            $bag = $bag->with(self::METRIC_DIT . ':' . $classFqn, $dit);
         }
 
         return $bag;
@@ -151,8 +151,7 @@ final class InheritanceDepthCollector extends AbstractCollector implements Class
         foreach ($this->visitor->getClassInfo() as $classFqn => $info) {
             $dit = $this->calculateDit($classFqn, $classParents);
 
-            $bag = new MetricBag();
-            $bag->set(self::METRIC_DIT, $dit);
+            $bag = (new MetricBag())->with(self::METRIC_DIT, $dit);
 
             $result[] = new ClassWithMetrics(
                 namespace: $info->namespace,

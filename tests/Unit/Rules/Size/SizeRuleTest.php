@@ -128,8 +128,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('methodCount', 5);
+        $metricBag = (new MetricBag())->with('methodCount', 5);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -153,8 +152,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('methodCount', 15);
+        $metricBag = (new MetricBag())->with('methodCount', 15);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -184,8 +182,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('methodCount', 25);
+        $metricBag = (new MetricBag())->with('methodCount', 25);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -226,8 +223,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('classCount.sum', 5);
+        $metricBag = (new MetricBag())->with('classCount.sum', 5);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -249,8 +245,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('classCount.sum', 12);
+        $metricBag = (new MetricBag())->with('classCount.sum', 12);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -278,8 +273,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('classCount.sum', 20);
+        $metricBag = (new MetricBag())->with('classCount.sum', 20);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -308,13 +302,11 @@ final class SizeRuleTest extends TestCase
 
         $classPath = SymbolPath::forClass('App\Service', 'UserService');
         $classInfo = new SymbolInfo($classPath, 'src/Service/UserService.php', 10);
-        $classMetrics = new MetricBag();
-        $classMetrics->set('methodCount', 7);
+        $classMetrics = (new MetricBag())->with('methodCount', 7);
 
         $nsPath = SymbolPath::forNamespace('App\Service');
         $nsInfo = new SymbolInfo($nsPath, 'src/Service/UserService.php', 0);
-        $nsMetrics = new MetricBag();
-        $nsMetrics->set('classCount.sum', 7);
+        $nsMetrics = (new MetricBag())->with('classCount.sum', 7);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -435,8 +427,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Test', 'TestClass');
         $classInfo = new SymbolInfo($symbolPath, 'test.php', 10);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('methodCount', $methodCount);
+        $metricBag = (new MetricBag())->with('methodCount', $methodCount);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -483,8 +474,7 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Test');
         $nsInfo = new SymbolInfo($symbolPath, 'test.php', 0);
 
-        $metricBag = new MetricBag();
-        $metricBag->set('classCount.sum', $classCount);
+        $metricBag = (new MetricBag())->with('classCount.sum', $classCount);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')

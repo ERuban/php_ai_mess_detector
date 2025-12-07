@@ -60,16 +60,13 @@ final class ClassCountCollector extends AbstractCollector
      */
     public function collect(SplFileInfo $file, array $ast): MetricBag
     {
-        $bag = new MetricBag();
-
         \assert($this->visitor instanceof ClassCountVisitor);
 
-        $bag->set(self::METRIC_CLASS_COUNT, $this->visitor->getClassCount());
-        $bag->set(self::METRIC_INTERFACE_COUNT, $this->visitor->getInterfaceCount());
-        $bag->set(self::METRIC_TRAIT_COUNT, $this->visitor->getTraitCount());
-        $bag->set(self::METRIC_ENUM_COUNT, $this->visitor->getEnumCount());
-
-        return $bag;
+        return (new MetricBag())
+            ->with(self::METRIC_CLASS_COUNT, $this->visitor->getClassCount())
+            ->with(self::METRIC_INTERFACE_COUNT, $this->visitor->getInterfaceCount())
+            ->with(self::METRIC_TRAIT_COUNT, $this->visitor->getTraitCount())
+            ->with(self::METRIC_ENUM_COUNT, $this->visitor->getEnumCount());
     }
 
     /**
