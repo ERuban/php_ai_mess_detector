@@ -84,28 +84,28 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 2: Dependency Collection (PLAN-002)
+## Phase 2: Dependency Collection (PLAN-002) ✅
 
 > Сбор зависимостей из AST. Зависимости: Phase 1.
 
-- [ ] **2.1** Создать `DependencyResolver`
+- [x] **2.1** Создать `DependencyResolver`
   - Файл: `src/Analysis/Dependency/DependencyResolver.php`
   - Резолвит короткие имена в FQN через use statements
   - DoD: unit-тесты на резолвинг
 
-- [ ] **2.2** Создать `DependencyVisitor`
+- [x] **2.2** Создать `DependencyVisitor`
   - Файл: `src/Analysis/Dependency/DependencyVisitor.php`
   - Обрабатывает все 14 типов зависимостей
   - Включая DNFType (PHP 8.2)
   - DoD: unit-тесты на каждый тип
 
-- [ ] **2.3** Создать `DependencyCollector`
+- [x] **2.3** Создать `DependencyCollector`
   - Файл: `src/Analysis/Dependency/DependencyCollector.php`
   - Implements `DependencyCollectorInterface`
   - Хранит Dependency[] в памяти (не в MetricBag!)
   - DoD: integration test с реальным файлом
 
-**Checkpoint:** `composer test -- --filter=Dependency`
+**Checkpoint:** `composer test -- --filter=Dependency` ✅
 
 ---
 
