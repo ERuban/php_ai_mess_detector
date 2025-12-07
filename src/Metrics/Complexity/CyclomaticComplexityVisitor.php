@@ -109,21 +109,10 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
             $this->currentNamespace = $node->name?->toString() ?? '';
         }
 
-        // Track class (skip anonymous classes)
-        if ($node instanceof Node\Stmt\Class_ && $node->name !== null) {
-            $this->currentClass = $node->name->toString();
-        }
-
-        if ($node instanceof Node\Stmt\Interface_ && $node->name !== null) {
-            $this->currentClass = $node->name->toString();
-        }
-
-        if ($node instanceof Node\Stmt\Trait_ && $node->name !== null) {
-            $this->currentClass = $node->name->toString();
-        }
-
-        if ($node instanceof Node\Stmt\Enum_ && $node->name !== null) {
-            $this->currentClass = $node->name->toString();
+        // Track class-like types (skip anonymous classes)
+        $className = $this->extractClassLikeName($node);
+        if ($className !== null) {
+            $this->currentClass = $className;
         }
 
         // Start of a method
@@ -167,20 +156,8 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
             return null;
         }
 
-        // Exit class scope
-        if ($node instanceof Node\Stmt\Class_ && $node->name !== null) {
-            $this->currentClass = null;
-        }
-
-        if ($node instanceof Node\Stmt\Interface_) {
-            $this->currentClass = null;
-        }
-
-        if ($node instanceof Node\Stmt\Trait_) {
-            $this->currentClass = null;
-        }
-
-        if ($node instanceof Node\Stmt\Enum_) {
+        // Exit class-like scope
+        if ($this->isClassLikeNode($node)) {
             $this->currentClass = null;
         }
 
@@ -211,66 +188,84 @@ final class CyclomaticComplexityVisitor extends NodeVisitorAbstract implements R
         array_pop($this->methodStack);
     }
 
+    /**
+     * Extracts class name from class-like nodes (class, interface, trait, enum).
+     * Returns null for anonymous classes or non-class-like nodes.
+     */
+    private function extractClassLikeName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Node\Stmt\Class_ && $node->name !== null => $node->name->toString(),
+            $node instanceof Node\Stmt\Interface_ && $node->name !== null => $node->name->toString(),
+            $node instanceof Node\Stmt\Trait_ && $node->name !== null => $node->name->toString(),
+            $node instanceof Node\Stmt\Enum_ && $node->name !== null => $node->name->toString(),
+            default => null,
+        };
+    }
+
+    /**
+     * Checks if node is a class-like type (class, interface, trait, enum).
+     */
+    private function isClassLikeNode(Node $node): bool
+    {
+        return $node instanceof Node\Stmt\Class_
+            || $node instanceof Node\Stmt\Interface_
+            || $node instanceof Node\Stmt\Trait_
+            || $node instanceof Node\Stmt\Enum_;
+    }
+
     private function countDecisionPoint(Node $node): void
     {
         if ($this->methodStack === []) {
             return;
         }
 
-        $increment = 0;
-
-        // Control flow statements
-        if (
-            $node instanceof If_
-            || $node instanceof ElseIf_
-            || $node instanceof While_
-            || $node instanceof Do_
-            || $node instanceof For_
-            || $node instanceof Foreach_
-        ) {
-            $increment = 1;
-        }
-
-        // Case in switch (default doesn't add complexity)
-        if ($node instanceof Case_ && $node->cond !== null) {
-            $increment = 1;
-        }
-
-        // Catch blocks
-        if ($node instanceof Catch_) {
-            $increment = 1;
-        }
-
-        // Boolean operators
-        if (
-            $node instanceof BooleanAnd
-            || $node instanceof LogicalAnd
-            || $node instanceof BooleanOr
-            || $node instanceof LogicalOr
-        ) {
-            $increment = 1;
-        }
-
-        // Ternary operator
-        if ($node instanceof Ternary) {
-            $increment = 1;
-        }
-
-        // Null coalescing operator
-        if ($node instanceof Coalesce) {
-            $increment = 1;
-        }
-
-        // Nullsafe operators
-        if ($node instanceof NullsafeMethodCall || $node instanceof NullsafePropertyFetch) {
-            $increment = 1;
-        }
+        $increment = $this->getDecisionPointWeight($node);
 
         if ($increment > 0) {
-            // Add to the innermost method on the stack
             $currentMethod = $this->methodStack[array_key_last($this->methodStack)];
             $this->complexities[$currentMethod['fqn']] += $increment;
         }
+    }
+
+    /**
+     * Decision point types that always add +1 complexity.
+     *
+     * @var list<class-string<Node>>
+     */
+    private const SIMPLE_DECISION_NODES = [
+        If_::class,
+        ElseIf_::class,
+        While_::class,
+        Do_::class,
+        For_::class,
+        Foreach_::class,
+        Catch_::class,
+        BooleanAnd::class,
+        LogicalAnd::class,
+        BooleanOr::class,
+        LogicalOr::class,
+        Ternary::class,
+        Coalesce::class,
+        NullsafeMethodCall::class,
+        NullsafePropertyFetch::class,
+    ];
+
+    private function getDecisionPointWeight(Node $node): int
+    {
+        // Simple decision nodes: always +1
+        foreach (self::SIMPLE_DECISION_NODES as $nodeClass) {
+            if ($node instanceof $nodeClass) {
+                return 1;
+            }
+        }
+
+        // Case in switch: +1 only if has condition (not default)
+        if ($node instanceof Case_ && $node->cond !== null) {
+            return 1;
+        }
+
+        return 0;
     }
 
     private function buildMethodFqn(string $methodName): string

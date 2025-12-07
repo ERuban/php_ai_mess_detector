@@ -18,7 +18,7 @@ final readonly class AnalysisConfiguration
     /**
      * @param string $cacheDir Directory for cache files
      * @param bool $cacheEnabled Whether caching is enabled
-     * @param string $format Output format (text, json, checkstyle)
+     * @param string $format Output format (text)
      * @param string $namespaceStrategy Namespace detection strategy (psr4, tokenizer, chain)
      * @param string|null $composerJsonPath Path to composer.json for PSR-4 detection
      * @param list<string> $aggregationPrefixes Namespace prefixes for aggregation

@@ -243,6 +243,125 @@ PHP
         self::assertGreaterThan(0, (int) $nsMetrics->get('loc.sum'));
     }
 
+    #[Test]
+    public function itAggregatesCcnMetricsToNamespaceAndProjectLevel(): void
+    {
+        // App\Service namespace with 2 classes
+        $this->createFile(
+            'UserService.php',
+            <<<'PHP'
+<?php
+namespace App\Service;
+
+class UserService
+{
+    public function find(bool $flag): int
+    {
+        if ($flag) {       // CCN = 2
+            return 1;
+        }
+        return 0;
+    }
+
+    public function save(int $x): int
+    {
+        if ($x > 0) {      // CCN = 3
+            return 1;
+        }
+        if ($x < 0) {
+            return -1;
+        }
+        return 0;
+    }
+}
+PHP
+        );
+
+        $this->createFile(
+            'OrderService.php',
+            <<<'PHP'
+<?php
+namespace App\Service;
+
+class OrderService
+{
+    public function process(array $items): bool
+    {
+        if ($items === []) {    // CCN = 2
+            return false;
+        }
+        return true;
+    }
+}
+PHP
+        );
+
+        // App\Repository namespace with 1 class
+        mkdir($this->fixturesDir . '/repo', 0755, true);
+        $this->createFile(
+            'repo/UserRepository.php',
+            <<<'PHP'
+<?php
+namespace App\Repository;
+
+class UserRepository
+{
+    public function findAll(): array  // CCN = 1
+    {
+        return [];
+    }
+}
+PHP
+        );
+
+        $analyzer = $this->createAnalyzer([]);
+        $result = $analyzer->analyze($this->fixturesDir);
+
+        self::assertSame(3, $result->filesAnalyzed);
+
+        // Check class-level aggregation for UserService
+        $userServiceMetrics = $result->metrics->get(
+            SymbolPath::forClass('App\Service', 'UserService'),
+        );
+        // CCN: method find=2, save=3 => sum=5, max=3, avg=2.5
+        self::assertSame(5, (int) $userServiceMetrics->get('ccn.sum'));
+        self::assertSame(3, (int) $userServiceMetrics->get('ccn.max'));
+        self::assertEquals(2.5, $userServiceMetrics->get('ccn.avg'));
+        self::assertSame(2, $userServiceMetrics->get('methodCount'));
+
+        // Check class-level aggregation for OrderService
+        $orderServiceMetrics = $result->metrics->get(
+            SymbolPath::forClass('App\Service', 'OrderService'),
+        );
+        self::assertSame(2, (int) $orderServiceMetrics->get('ccn.sum'));
+        self::assertSame(2, (int) $orderServiceMetrics->get('ccn.max'));
+        self::assertSame(1, $orderServiceMetrics->get('methodCount'));
+
+        // Check namespace-level aggregation for App\Service
+        // Should sum class ccn.sum values: 5 + 2 = 7
+        $nsServiceMetrics = $result->metrics->get(SymbolPath::forNamespace('App\Service'));
+
+        self::assertSame(7, (int) $nsServiceMetrics->get('ccn.sum'));
+        self::assertSame(5, (int) $nsServiceMetrics->get('ccn.max')); // max of class sums
+        self::assertSame(3, $nsServiceMetrics->get('methodCount')); // 2 + 1
+        self::assertSame(2, (int) $nsServiceMetrics->get('classCount.sum'));
+
+        // Check namespace-level for App\Repository
+        $nsRepoMetrics = $result->metrics->get(SymbolPath::forNamespace('App\Repository'));
+        self::assertSame(1, (int) $nsRepoMetrics->get('ccn.sum'));
+        self::assertSame(1, $nsRepoMetrics->get('methodCount'));
+        self::assertSame(1, (int) $nsRepoMetrics->get('classCount.sum'));
+
+        // Check project-level aggregation (empty namespace = project)
+        // Uses FLAT aggregation from classes, not hierarchical from namespaces
+        // ccn.sum = 5 + 2 + 1 = 8 (sum of all class ccn.sum)
+        // ccn.max = max(5, 2, 1) = 5 (max of class ccn.sum, NOT namespace ccn.sum)
+        $projectMetrics = $result->metrics->get(SymbolPath::forNamespace(''));
+        self::assertSame(8, (int) $projectMetrics->get('ccn.sum'));
+        self::assertSame(5, (int) $projectMetrics->get('ccn.max')); // max of class ccn.sum
+        self::assertSame(4, $projectMetrics->get('methodCount')); // 3 + 1
+    }
+
     /**
      * @param list<RuleInterface> $rules
      */

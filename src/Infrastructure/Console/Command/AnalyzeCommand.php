@@ -58,7 +58,7 @@ final class AnalyzeCommand extends Command
                 'format',
                 'f',
                 InputOption::VALUE_REQUIRED,
-                'Output format (text, json, checkstyle)',
+                'Output format (text)',
                 AnalysisConfiguration::DEFAULT_FORMAT,
             )
             ->addOption(
