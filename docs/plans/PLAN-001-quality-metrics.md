@@ -386,9 +386,13 @@ final class MaintainabilityRule implements HierarchicalRuleInterface
 - [x] Поддержка CLI-опций для настройки (через RuleOptionsFactory)
 
 ### Общее:
-- [x] `composer check` проходит (536 тестов, 0 ошибок PHPStan, 0 violations deptrac)
-- [ ] E2E тест с реальным кодом
-- [ ] Документация в docs/METRICS.md обновлена
+- [x] `composer check` проходит (543 тестов, 0 ошибок PHPStan, 0 violations deptrac)
+- [x] E2E тест с реальным кодом (QualityMetricsE2ETest)
+- [x] Документация в docs/METRICS.md обновлена
+
+---
+
+**ПЛАН ЗАВЕРШЁН: 2024-12-07**
 
 ---
 

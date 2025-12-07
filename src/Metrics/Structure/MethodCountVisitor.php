@@ -90,7 +90,11 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
             // Only create metrics for named classes
             if ($className !== null) {
                 $fqn = $this->buildClassFqn($className);
-                $this->classMetrics[$fqn] = new MethodCountMetrics();
+                $this->classMetrics[$fqn] = new MethodCountMetrics(
+                    namespace: $this->currentNamespace,
+                    className: $className,
+                    line: $node->getStartLine(),
+                );
             }
 
             return null;

@@ -25,6 +25,12 @@ final class LcomClassData
      */
     private array $propertyAccesses = [];
 
+    public function __construct(
+        public readonly ?string $namespace = null,
+        public readonly string $className = '',
+        public readonly int $line = 0,
+    ) {}
+
     public function addMethod(string $methodName): void
     {
         $this->methods[$methodName] = true;

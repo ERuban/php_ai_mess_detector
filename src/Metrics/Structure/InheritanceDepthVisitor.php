@@ -15,6 +15,7 @@ use PhpParser\NodeVisitorAbstract;
  * For each class, tracks:
  * - Class FQN
  * - Parent class FQN (if any)
+ * - Namespace, class name, and line number
  *
  * Only tracks named classes (anonymous classes are ignored).
  * Interfaces, traits, and enums don't participate in inheritance depth.
@@ -22,18 +23,26 @@ use PhpParser\NodeVisitorAbstract;
 final class InheritanceDepthVisitor extends NodeVisitorAbstract implements ResettableVisitorInterface
 {
     /**
-     * Map of class FQN => parent FQN (or null if no parent).
+     * Map of class FQN => InheritanceClassInfo.
      *
-     * @var array<string, string|null>
+     * @var array<string, InheritanceClassInfo>
      */
-    private array $classParents = [];
+    private array $classInfo = [];
 
     private ?string $currentNamespace = null;
 
     public function reset(): void
     {
-        $this->classParents = [];
+        $this->classInfo = [];
         $this->currentNamespace = null;
+    }
+
+    /**
+     * @return array<string, InheritanceClassInfo>
+     */
+    public function getClassInfo(): array
+    {
+        return $this->classInfo;
     }
 
     /**
@@ -41,7 +50,12 @@ final class InheritanceDepthVisitor extends NodeVisitorAbstract implements Reset
      */
     public function getClassParents(): array
     {
-        return $this->classParents;
+        $result = [];
+        foreach ($this->classInfo as $fqn => $info) {
+            $result[$fqn] = $info->parentFqn;
+        }
+
+        return $result;
     }
 
     public function enterNode(Node $node): ?int
@@ -63,7 +77,12 @@ final class InheritanceDepthVisitor extends NodeVisitorAbstract implements Reset
                 $parentFqn = $this->resolveClassName($node->extends);
             }
 
-            $this->classParents[$classFqn] = $parentFqn;
+            $this->classInfo[$classFqn] = new InheritanceClassInfo(
+                namespace: $this->currentNamespace,
+                className: $className,
+                line: $node->getStartLine(),
+                parentFqn: $parentFqn,
+            );
 
             return null;
         }

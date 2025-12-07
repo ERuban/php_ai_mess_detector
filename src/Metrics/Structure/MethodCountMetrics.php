@@ -18,6 +18,12 @@ final class MethodCountMetrics
     public int $getterCount = 0;
     public int $setterCount = 0;
 
+    public function __construct(
+        public readonly ?string $namespace = null,
+        public readonly string $className = '',
+        public readonly int $line = 0,
+    ) {}
+
     /**
      * Returns method count excluding getters and setters.
      */
