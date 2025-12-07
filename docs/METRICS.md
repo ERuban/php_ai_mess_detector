@@ -29,16 +29,20 @@ Metrics/
 ├── Maintainability/
 │   ├── MaintainabilityIndexCollector.php  # Maintainability Index (derived)
 │   └── MaintainabilityIndexCalculator.php
-└── Structure/
-    ├── MethodCountCollector.php         # Подсчёт методов
-    ├── MethodCountVisitor.php
-    ├── MethodCountMetrics.php
-    ├── LcomCollector.php                # LCOM4 (Lack of Cohesion of Methods)
-    ├── LcomVisitor.php
-    ├── LcomClassData.php
-    ├── InheritanceDepthCollector.php    # DIT (Depth of Inheritance Tree)
-    ├── InheritanceDepthVisitor.php
-    └── InheritanceClassInfo.php
+├── Structure/
+│   ├── MethodCountCollector.php         # Подсчёт методов
+│   ├── MethodCountVisitor.php
+│   ├── MethodCountMetrics.php
+│   ├── LcomCollector.php                # LCOM4 (Lack of Cohesion of Methods)
+│   ├── LcomVisitor.php
+│   ├── LcomClassData.php
+│   ├── InheritanceDepthCollector.php    # DIT (Depth of Inheritance Tree)
+│   ├── InheritanceDepthVisitor.php
+│   └── InheritanceClassInfo.php
+└── Coupling/                            # GlobalContextCollectors
+    ├── CouplingCollector.php            # Ca, Ce, Instability
+    ├── AbstractnessCollector.php        # Abstractness
+    └── DistanceCollector.php            # Distance from main sequence
 ```
 
 ---
@@ -472,6 +476,105 @@ new MetricDefinition(
     ],
 )
 ```
+
+---
+
+## Коллекторы связанности (Coupling)
+
+Coupling metrics вычисляются на основе графа зависимостей и используют `GlobalContextCollectorInterface`.
+
+### CouplingCollector
+
+#### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `coupling` |
+| Type | `GlobalContextCollectorInterface` |
+| Requires | — (базовый коллектор) |
+| Provides | `ca`, `ce`, `instability` |
+
+#### Метрики
+
+| Метрика | Описание | Формула |
+|---------|----------|---------|
+| `ca` | Afferent Coupling — входящие зависимости | count(dependents) |
+| `ce` | Efferent Coupling — исходящие зависимости | count(dependencies) |
+| `instability` | Нестабильность | Ce / (Ca + Ce) |
+
+#### Интерпретация instability
+
+| Значение | Описание |
+|----------|----------|
+| 0.0 | Максимально стабильный (только входящие зависимости) |
+| 1.0 | Максимально нестабильный (только исходящие зависимости) |
+
+#### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'instability',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Average],
+    ],
+)
+```
+
+### AbstractnessCollector
+
+#### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `abstractness` |
+| Type | `GlobalContextCollectorInterface` |
+| Requires | `classCount.sum`, `abstractClassCount.sum`, `interfaceCount.sum` |
+| Provides | `abstractness` |
+
+#### Формула
+
+```
+A = (abstractClassCount + interfaceCount) / classCount
+```
+
+#### Интерпретация abstractness
+
+| Значение | Описание |
+|----------|----------|
+| 0.0 | Все классы конкретные |
+| 1.0 | Все классы абстрактные/интерфейсы |
+
+### DistanceCollector
+
+#### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `distance` |
+| Type | `GlobalContextCollectorInterface` |
+| Requires | `instability`, `abstractness` |
+| Provides | `distance` |
+
+#### Формула
+
+```
+D = |A + I - 1|
+```
+
+#### Интерпретация distance
+
+Главная последовательность (Main Sequence) — линия A + I = 1.
+
+| Значение | Описание |
+|----------|----------|
+| 0.0 | На главной последовательности (идеально) |
+| 0.5+ | Далеко от главной последовательности (проблема) |
+
+#### Зоны проблем
+
+- **Zone of Pain** (A≈0, I≈0): стабильный, но конкретный — сложно менять
+- **Zone of Uselessness** (A≈1, I≈1): абстрактный, но нестабильный — бесполезные абстракции
 
 ---
 

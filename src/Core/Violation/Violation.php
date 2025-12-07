@@ -14,7 +14,7 @@ final readonly class Violation
         public string $ruleName,
         public string $message,
         public Severity $severity,
-        public ?int $metricValue = null,
+        public int|float|null $metricValue = null,
         public ?RuleLevel $level = null,
     ) {}
 

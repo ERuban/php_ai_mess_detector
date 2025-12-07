@@ -11,4 +11,5 @@ enum RuleCategory: string
     case Design = 'design';
     case Naming = 'naming';
     case Maintainability = 'maintainability';
+    case Coupling = 'coupling';
 }
