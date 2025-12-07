@@ -4,33 +4,6 @@
 
 ---
 
-## Текущее состояние
-
-Проект находится в стабильном рабочем состоянии:
-
-- **796 тестов**, покрытие 87%
-- **PHPStan level 8**, 0 ошибок
-- **Deptrac**, 0 нарушений архитектуры
-- Все основные метрики реализованы
-- CLI полностью функционален
-
----
-
-## Завершённые фазы
-
-| Фаза | Описание | Статус |
-|------|----------|--------|
-| Core | Контракты и примитивы | ✅ |
-| Metrics | CCN, LOC, Halstead, MI, LCOM, DIT, WMC | ✅ |
-| Coupling | Ca, Ce, Instability, Abstractness, Distance | ✅ |
-| Rules | Complexity, Size, Maintainability, LCOM, Inheritance, Coupling, Distance | ✅ |
-| Analysis | 5-фазный pipeline с dependency graph | ✅ |
-| Reporting | Text, JSON, Checkstyle форматтеры | ✅ |
-| Configuration | YAML + CLI options | ✅ |
-| Infrastructure | DI, кеширование, CLI | ✅ |
-
----
-
 ## Планируемые улучшения
 
 ### Приоритет 1: Новые форматтеры
@@ -81,7 +54,6 @@
 | Задача | Причина |
 |--------|---------|
 | ParseException логирование | Требует PSR Logger зависимости |
-| ContainerFactory рефакторинг | Текущая реализация достаточно чистая |
 
 ---
 
@@ -92,13 +64,3 @@
 3. Реализуй в feature branch
 4. Убедись что `composer check` проходит
 5. Создай PR с описанием изменений
-
----
-
-## Принципы разработки
-
-- **Граф зависимостей:** Infrastructure → Analysis → Metrics/Rules → Core
-- **Stateless Rules, Stateful-per-file Collectors**
-- **Immutable Value Objects** (MetricBag, Violation, etc.)
-- **Atomic cache writes**
-- **PHPStan level 8 обязателен**
