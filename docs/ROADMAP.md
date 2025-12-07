@@ -27,11 +27,11 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 0: Prerequisites (из IMPROVEMENT_PLAN)
+## Phase 0: Prerequisites (из IMPROVEMENT_PLAN) ✅
 
 > **Блокер для PLAN-002** — MetricBag должен быть immutable до начала работы над coupling metrics.
 
-- [ ] **#6** Сделать MetricBag immutable
+- [x] **#6** Сделать MetricBag immutable
   - Файл: `src/Core/Metric/MetricBag.php`
   - Заменить `set()` на `with()`, вернуть `self`
   - Обновить все использования `$bag->set()` → `$bag = $bag->with()`
@@ -40,46 +40,47 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 1: Core Contracts (PLAN-002)
+## Phase 1: Core Contracts (PLAN-002) ✅
 
 > Новые контракты в слое Core. Зависимости: ничего.
 
-- [ ] **1.1** Создать `DependencyType` enum
+- [x] **1.1** Создать `DependencyType` enum
   - Файл: `src/Core/Dependency/DependencyType.php`
   - 14 типов зависимостей (Extends, Implements, Use, ...)
   - DoD: enum создан, PHPStan проходит
 
-- [ ] **1.2** Создать `Dependency` VO
+- [x] **1.2** Создать `Dependency` VO
   - Файл: `src/Core/Dependency/Dependency.php`
   - Поля: sourceClass, targetClass, type, location
   - DoD: VO создан с readonly properties
 
-- [ ] **1.3** Создать `DependencyGraphInterface`
+- [x] **1.3** Создать `DependencyGraphInterface`
   - Файл: `src/Core/Dependency/DependencyGraphInterface.php`
   - Методы: getClassDependencies(), getClassDependents(), getNamespaceCe/Ca()
   - DoD: интерфейс определён
 
-- [ ] **1.4** Создать `StringSet` utility
+- [x] **1.4** Создать `StringSet` utility
   - Файл: `src/Core/Util/StringSet.php`
   - Методы: add(), contains(), count(), toArray()
   - DoD: utility создан с unit-тестами
 
-- [ ] **1.5** Создать `MetricRepositoryInterface` в Core
+- [x] **1.5** Создать `MetricRepositoryInterface` в Core
   - Файл: `src/Core/Metric/MetricRepositoryInterface.php`
   - Методы: add(), get(), all(), forSymbolType(), getNamespaces()
   - DoD: интерфейс в Core, InMemoryMetricRepository implements его
+  - *Примечание: уже существовал до этой сессии*
 
-- [ ] **1.6** Создать `GlobalContextCollectorInterface`
+- [x] **1.6** Создать `GlobalContextCollectorInterface`
   - Файл: `src/Core/Metric/GlobalContextCollectorInterface.php`
   - Методы: getName(), requires(), calculate(), provides(), getMetricDefinitions()
   - DoD: интерфейс определён
 
-- [ ] **1.7** Создать `DependencyCollectorInterface`
+- [x] **1.7** Создать `DependencyCollectorInterface`
   - Файл: `src/Core/Dependency/DependencyCollectorInterface.php`
   - Методы: collectFromFile(), getAllDependencies(), reset()
   - DoD: интерфейс определён
 
-**Checkpoint:** `composer phpstan && composer deptrac`
+**Checkpoint:** `composer phpstan && composer deptrac` ✅
 
 ---
 
