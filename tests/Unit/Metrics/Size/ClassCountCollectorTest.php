@@ -35,7 +35,7 @@ final class ClassCountCollectorTest extends TestCase
     public function testProvides(): void
     {
         self::assertSame(
-            ['classCount', 'interfaceCount', 'traitCount', 'enumCount'],
+            ['classCount', 'abstractClassCount', 'interfaceCount', 'traitCount', 'enumCount'],
             $this->collector->provides(),
         );
     }
@@ -351,6 +351,26 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         self::assertSame(1, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('abstractClassCount'));
+    }
+
+    public function testAbstractClassCount(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+abstract class AbstractBase {}
+abstract class AbstractService extends AbstractBase {}
+class ConcreteService extends AbstractService {}
+class AnotherConcrete {}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(4, $metrics->get('classCount'));
+        self::assertSame(2, $metrics->get('abstractClassCount'));
     }
 
     public function testFinalClass(): void
@@ -435,10 +455,11 @@ PHP;
     {
         $definitions = $this->collector->getMetricDefinitions();
 
-        self::assertCount(4, $definitions);
+        self::assertCount(5, $definitions);
 
         $metricNames = array_map(fn($d) => $d->name, $definitions);
         self::assertContains('classCount', $metricNames);
+        self::assertContains('abstractClassCount', $metricNames);
         self::assertContains('interfaceCount', $metricNames);
         self::assertContains('traitCount', $metricNames);
         self::assertContains('enumCount', $metricNames);

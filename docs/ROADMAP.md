@@ -211,26 +211,32 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 7: Integration Tests (PLAN-002)
+## Phase 7: Integration Tests (PLAN-002) ✅
 
 > E2E тесты всего pipeline. Зависимости: Phase 6.
 
-- [ ] **7.1** Создать fixture проект
+- [x] **7.1** Создать fixture проект
   - Директория: `tests/Fixtures/CouplingProject/`
   - Классы с разными паттернами зависимостей
-  - Известные значения Ca/Ce/I/A/D
+  - Известные значения Ca/Ce/I/A/D (EntityInterface, AbstractEntity, User, Order, UserService, OrderService, StandaloneClass)
 
-- [ ] **7.2** Написать integration tests
+- [x] **7.2** Написать integration tests
   - Файл: `tests/Integration/CouplingMetricsTest.php`
   - Тесты: сбор → граф → метрики → правила
+  - 4 теста: class metrics, namespace metrics, violations, file count
   - DoD: все assertions проходят
 
-- [ ] **7.3** Smoke test CLI
+- [x] **7.3** Smoke test CLI
   - `bin/aimd analyze tests/Fixtures/CouplingProject/`
-  - Проверить вывод метрик
+  - CLI работает: "7 files analyzed, 0 skipped"
   - DoD: CLI работает
 
-**Checkpoint:** `composer check` — PLAN-002 завершён
+- [x] **7.4** Добавить abstractClassCount в ClassCountCollector
+  - Метрика требуется для AbstractnessCollector
+  - Обновлён ClassCountVisitor + ClassCountCollector
+  - DoD: тесты проходят
+
+**Checkpoint:** `composer check` ✅ — PLAN-002 завершён
 
 ---
 
@@ -238,28 +244,33 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 > Критические исправления. Можно делать параллельно с Phase 7.
 
-- [ ] **#1** Заменить `\assert()` на instanceof в Rules
+- [x] **#1** Заменить `\assert()` на instanceof в Rules
   - Файлы: ComplexityRule, SizeRule, MaintainabilityRule, InheritanceRule, LcomRule
-  - DoD: нет assert() в Rules
+  - Заменено на: throw InvalidArgumentException в конструкторе, instanceof check в analyze методах
+  - DoD: нет assert() в Rules ✅
 
-- [ ] **#2** Добавить unit-тесты для MaintainabilityRule
+- [x] **#2** Добавить unit-тесты для MaintainabilityRule
   - Файл: `tests/Unit/Rules/Maintainability/MaintainabilityRuleTest.php`
-  - DoD: 6 test cases
+  - 21 test case (getName, getDescription, getCategory, requires, options, thresholds, etc.)
+  - DoD: тесты проходят ✅
 
-- [ ] **#3** Добавить unit-тесты для InheritanceRule
+- [x] **#3** Добавить unit-тесты для InheritanceRule
   - Файл: `tests/Unit/Rules/Structure/InheritanceRuleTest.php`
-  - DoD: 5 test cases
+  - 21 test case (getName, getDescription, getCategory, requires, options, thresholds, etc.)
+  - DoD: тесты проходят ✅
 
-- [ ] **#4** Добавить unit-тесты для LcomRule
+- [x] **#4** Добавить unit-тесты для LcomRule
   - Файл: `tests/Unit/Rules/Structure/LcomRuleTest.php`
-  - DoD: 5 test cases
+  - 21 test case (getName, getDescription, getCategory, requires, options, thresholds, etc.)
+  - DoD: тесты проходят ✅
 
-- [ ] **#5** Исправить MaintainabilityIndexCollector — использовать реальный LOC
+- [x] **#5** Исправить MaintainabilityIndexCollector — использовать реальный LOC
   - Файл: `src/Metrics/Maintainability/MaintainabilityIndexCollector.php`
-  - Добавить 'loc' в requires()
-  - DoD: использует реальный LOC
+  - HalsteadVisitor теперь вычисляет methodLoc (endLine - startLine + 1)
+  - MaintainabilityIndexCollector использует реальный methodLoc вместо эвристики
+  - DoD: использует реальный LOC ✅
 
-**Checkpoint:** `composer check`
+**Checkpoint:** `composer check` ✅ — Phase 8 завершён
 
 ---
 
@@ -293,9 +304,9 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 После завершения всех фаз:
 
-- [ ] `composer check` проходит (tests + phpstan + deptrac)
-- [ ] Coupling metrics работают end-to-end
-- [ ] Все Rules имеют unit-тесты
+- [x] `composer check` проходит (tests + phpstan + deptrac)
+- [x] Coupling metrics работают end-to-end
+- [x] Все Rules имеют unit-тесты (ComplexityRule, SizeRule, MaintainabilityRule, InheritanceRule, LcomRule, CouplingRule, DistanceRule)
 - [ ] JSON и Checkstyle форматтеры работают
 - [ ] Документация актуальна
 - [ ] Покрытие тестами > 80%

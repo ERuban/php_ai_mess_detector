@@ -39,7 +39,7 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
     /** @var array<string, HalsteadMetrics> FQN => metrics */
     private array $metrics = [];
 
-    /** @var array<string, array{namespace: ?string, class: ?string, method: string, line: int}> */
+    /** @var array<string, array{namespace: ?string, class: ?string, method: string, line: int, endLine: int}> */
     private array $methodInfos = [];
 
     /** @var list<array{fqn: string, operators: array<string, int>, operands: array<string, int>}> */
@@ -79,12 +79,16 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
         foreach ($this->methodInfos as $fqn => $info) {
             $halstead = $this->metrics[$fqn] ?? HalsteadMetrics::empty();
 
+            // Calculate method LOC from start and end lines
+            $methodLoc = max(1, $info['endLine'] - $info['line'] + 1);
+
             $bag = (new MetricBag())
                 ->with('halstead.volume', $halstead->volume())
                 ->with('halstead.difficulty', $halstead->difficulty())
                 ->with('halstead.effort', $halstead->effort())
                 ->with('halstead.bugs', $halstead->bugs())
-                ->with('halstead.time', $halstead->time());
+                ->with('halstead.time', $halstead->time())
+                ->with('methodLoc', $methodLoc);
 
             $result[] = new MethodWithMetrics(
                 namespace: $info['namespace'],
@@ -164,7 +168,7 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
             || $node instanceof Expr\Closure
             || $node instanceof Expr\ArrowFunction
         ) {
-            $this->endMethod();
+            $this->endMethod($node->getEndLine());
 
             return null;
         }
@@ -195,10 +199,11 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
             'class' => $this->currentClass,
             'method' => $methodName,
             'line' => $line,
+            'endLine' => $line, // Will be updated in endMethod
         ];
     }
 
-    private function endMethod(): void
+    private function endMethod(int $endLine): void
     {
         if ($this->methodStack === []) {
             return;
@@ -208,6 +213,11 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
         $fqn = $current['fqn'];
         $operators = $current['operators'];
         $operands = $current['operands'];
+
+        // Update endLine in methodInfos
+        if (isset($this->methodInfos[$fqn])) {
+            $this->methodInfos[$fqn]['endLine'] = $endLine;
+        }
 
         $n1 = \count($operators);  // unique operators
         $n2 = \count($operands);   // unique operands

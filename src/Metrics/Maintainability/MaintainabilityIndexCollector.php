@@ -16,7 +16,7 @@ use AiMessDetector\Core\Metric\SymbolLevel;
  * MI is computed from:
  * - Halstead Volume (from halstead collector)
  * - Cyclomatic Complexity (from cyclomatic-complexity collector)
- * - Lines of Code (inferred from method size or defaults)
+ * - Lines of Code (from halstead collector's methodLoc, or estimated)
  *
  * Formula: MI = 171 - 5.2×ln(V) - 0.23×CCN - 16.2×ln(LOC)
  * Normalized to 0-100 scale.
@@ -60,15 +60,19 @@ final class MaintainabilityIndexCollector implements DerivedCollectorInterface
         $volume = $sourceBag->get('halstead.volume') ?? 0.0;
         $ccn = $sourceBag->get('ccn') ?? 1;
 
-        // For method-level MI, we use a default LOC estimate based on complexity
-        // In a more complete implementation, LOC would be passed from the collector
-        // For now, use a reasonable estimate: avg method is ~10-20 lines
-        $estimatedLoc = $this->estimateLoc($volume, $ccn);
+        // Get method LOC - use real value from HalsteadVisitor if available
+        $methodLoc = $sourceBag->get('methodLoc');
+        if ($methodLoc !== null && $methodLoc > 0) {
+            $loc = (float) $methodLoc;
+        } else {
+            // Fallback to estimate if methodLoc is not available
+            $loc = $this->estimateLoc($volume, $ccn);
+        }
 
         $mi = $this->calculator->calculate(
             halsteadVolume: (float) $volume,
             cyclomaticComplexity: $ccn,
-            linesOfCode: $estimatedLoc,
+            linesOfCode: $loc,
         );
 
         return (new MetricBag())->with(self::METRIC_MI, $mi);

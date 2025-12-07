@@ -13,6 +13,7 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
+use InvalidArgumentException;
 
 /**
  * Hierarchical rule that checks size at class and namespace levels.
@@ -27,7 +28,11 @@ final class SizeRule extends AbstractRule implements HierarchicalRuleInterface
     public function __construct(
         RuleOptionsInterface $options,
     ) {
-        \assert($options instanceof SizeOptions);
+        if (!$options instanceof SizeOptions) {
+            throw new InvalidArgumentException(
+                \sprintf('Expected %s, got %s', SizeOptions::class, $options::class),
+            );
+        }
         parent::__construct($options);
     }
 
@@ -69,7 +74,9 @@ final class SizeRule extends AbstractRule implements HierarchicalRuleInterface
      */
     public function analyzeLevel(RuleLevel $level, AnalysisContext $context): array
     {
-        \assert($this->options instanceof SizeOptions);
+        if (!$this->options instanceof SizeOptions) {
+            return [];
+        }
 
         $levelOptions = $this->options->forLevel($level);
         if (!$levelOptions->isEnabled()) {
@@ -132,7 +139,9 @@ final class SizeRule extends AbstractRule implements HierarchicalRuleInterface
      */
     private function analyzeClassLevel(AnalysisContext $context): array
     {
-        \assert($this->options instanceof SizeOptions);
+        if (!$this->options instanceof SizeOptions) {
+            return [];
+        }
         $classOptions = $this->options->class;
 
         $violations = [];
@@ -171,7 +180,9 @@ final class SizeRule extends AbstractRule implements HierarchicalRuleInterface
      */
     private function analyzeNamespaceLevel(AnalysisContext $context): array
     {
-        \assert($this->options instanceof SizeOptions);
+        if (!$this->options instanceof SizeOptions) {
+            return [];
+        }
         $namespaceOptions = $this->options->namespace;
 
         $violations = [];

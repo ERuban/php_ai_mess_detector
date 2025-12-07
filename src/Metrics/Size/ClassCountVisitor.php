@@ -20,6 +20,7 @@ use PhpParser\NodeVisitorAbstract;
 final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableVisitorInterface
 {
     private int $classCount = 0;
+    private int $abstractClassCount = 0;
     private int $interfaceCount = 0;
     private int $traitCount = 0;
     private int $enumCount = 0;
@@ -27,6 +28,7 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
     public function reset(): void
     {
         $this->classCount = 0;
+        $this->abstractClassCount = 0;
         $this->interfaceCount = 0;
         $this->traitCount = 0;
         $this->enumCount = 0;
@@ -37,6 +39,10 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
         // Count named classes only (skip anonymous classes)
         if ($node instanceof Class_ && $node->name !== null) {
             ++$this->classCount;
+
+            if ($node->isAbstract()) {
+                ++$this->abstractClassCount;
+            }
 
             return null;
         }
@@ -65,6 +71,11 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
     public function getClassCount(): int
     {
         return $this->classCount;
+    }
+
+    public function getAbstractClassCount(): int
+    {
+        return $this->abstractClassCount;
     }
 
     public function getInterfaceCount(): int

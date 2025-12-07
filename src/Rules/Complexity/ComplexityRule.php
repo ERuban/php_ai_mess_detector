@@ -13,6 +13,7 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
+use InvalidArgumentException;
 
 /**
  * Hierarchical rule that checks complexity at method and class levels.
@@ -28,7 +29,11 @@ final class ComplexityRule extends AbstractRule implements HierarchicalRuleInter
     public function __construct(
         RuleOptionsInterface $options,
     ) {
-        \assert($options instanceof ComplexityOptions);
+        if (!$options instanceof ComplexityOptions) {
+            throw new InvalidArgumentException(
+                \sprintf('Expected %s, got %s', ComplexityOptions::class, $options::class),
+            );
+        }
         parent::__construct($options);
     }
 
@@ -70,7 +75,9 @@ final class ComplexityRule extends AbstractRule implements HierarchicalRuleInter
      */
     public function analyzeLevel(RuleLevel $level, AnalysisContext $context): array
     {
-        \assert($this->options instanceof ComplexityOptions);
+        if (!$this->options instanceof ComplexityOptions) {
+            return [];
+        }
 
         $levelOptions = $this->options->forLevel($level);
         if (!$levelOptions->isEnabled()) {
@@ -131,7 +138,9 @@ final class ComplexityRule extends AbstractRule implements HierarchicalRuleInter
      */
     private function analyzeMethodLevel(AnalysisContext $context): array
     {
-        \assert($this->options instanceof ComplexityOptions);
+        if (!$this->options instanceof ComplexityOptions) {
+            return [];
+        }
         $methodOptions = $this->options->method;
 
         $violations = [];
@@ -168,7 +177,9 @@ final class ComplexityRule extends AbstractRule implements HierarchicalRuleInter
      */
     private function analyzeClassLevel(AnalysisContext $context): array
     {
-        \assert($this->options instanceof ComplexityOptions);
+        if (!$this->options instanceof ComplexityOptions) {
+            return [];
+        }
         $classOptions = $this->options->class;
 
         $violations = [];

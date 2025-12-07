@@ -11,6 +11,7 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
+use InvalidArgumentException;
 
 /**
  * Rule that checks DIT (Depth of Inheritance Tree) at class level.
@@ -27,7 +28,11 @@ final class InheritanceRule extends AbstractRule
     public function __construct(
         RuleOptionsInterface $options,
     ) {
-        \assert($options instanceof InheritanceOptions);
+        if (!$options instanceof InheritanceOptions) {
+            throw new InvalidArgumentException(
+                \sprintf('Expected %s, got %s', InheritanceOptions::class, $options::class),
+            );
+        }
         parent::__construct($options);
     }
 
@@ -59,9 +64,7 @@ final class InheritanceRule extends AbstractRule
      */
     public function analyze(AnalysisContext $context): array
     {
-        \assert($this->options instanceof InheritanceOptions);
-
-        if (!$this->options->isEnabled()) {
+        if (!$this->options instanceof InheritanceOptions || !$this->options->isEnabled()) {
             return [];
         }
 
