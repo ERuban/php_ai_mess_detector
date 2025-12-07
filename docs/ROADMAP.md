@@ -27,11 +27,11 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 0: Prerequisites (из IMPROVEMENT_PLAN)
+## Phase 0: Prerequisites (из IMPROVEMENT_PLAN) ✅
 
 > **Блокер для PLAN-002** — MetricBag должен быть immutable до начала работы над coupling metrics.
 
-- [ ] **#6** Сделать MetricBag immutable
+- [x] **#6** Сделать MetricBag immutable
   - Файл: `src/Core/Metric/MetricBag.php`
   - Заменить `set()` на `with()`, вернуть `self`
   - Обновить все использования `$bag->set()` → `$bag = $bag->with()`
@@ -40,117 +40,118 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 1: Core Contracts (PLAN-002)
+## Phase 1: Core Contracts (PLAN-002) ✅
 
 > Новые контракты в слое Core. Зависимости: ничего.
 
-- [ ] **1.1** Создать `DependencyType` enum
+- [x] **1.1** Создать `DependencyType` enum
   - Файл: `src/Core/Dependency/DependencyType.php`
   - 14 типов зависимостей (Extends, Implements, Use, ...)
   - DoD: enum создан, PHPStan проходит
 
-- [ ] **1.2** Создать `Dependency` VO
+- [x] **1.2** Создать `Dependency` VO
   - Файл: `src/Core/Dependency/Dependency.php`
   - Поля: sourceClass, targetClass, type, location
   - DoD: VO создан с readonly properties
 
-- [ ] **1.3** Создать `DependencyGraphInterface`
+- [x] **1.3** Создать `DependencyGraphInterface`
   - Файл: `src/Core/Dependency/DependencyGraphInterface.php`
   - Методы: getClassDependencies(), getClassDependents(), getNamespaceCe/Ca()
   - DoD: интерфейс определён
 
-- [ ] **1.4** Создать `StringSet` utility
+- [x] **1.4** Создать `StringSet` utility
   - Файл: `src/Core/Util/StringSet.php`
   - Методы: add(), contains(), count(), toArray()
   - DoD: utility создан с unit-тестами
 
-- [ ] **1.5** Создать `MetricRepositoryInterface` в Core
+- [x] **1.5** Создать `MetricRepositoryInterface` в Core
   - Файл: `src/Core/Metric/MetricRepositoryInterface.php`
   - Методы: add(), get(), all(), forSymbolType(), getNamespaces()
   - DoD: интерфейс в Core, InMemoryMetricRepository implements его
+  - *Примечание: уже существовал до этой сессии*
 
-- [ ] **1.6** Создать `GlobalContextCollectorInterface`
+- [x] **1.6** Создать `GlobalContextCollectorInterface`
   - Файл: `src/Core/Metric/GlobalContextCollectorInterface.php`
   - Методы: getName(), requires(), calculate(), provides(), getMetricDefinitions()
   - DoD: интерфейс определён
 
-- [ ] **1.7** Создать `DependencyCollectorInterface`
+- [x] **1.7** Создать `DependencyCollectorInterface`
   - Файл: `src/Core/Dependency/DependencyCollectorInterface.php`
   - Методы: collectFromFile(), getAllDependencies(), reset()
   - DoD: интерфейс определён
 
-**Checkpoint:** `composer phpstan && composer deptrac`
+**Checkpoint:** `composer phpstan && composer deptrac` ✅
 
 ---
 
-## Phase 2: Dependency Collection (PLAN-002)
+## Phase 2: Dependency Collection (PLAN-002) ✅
 
 > Сбор зависимостей из AST. Зависимости: Phase 1.
 
-- [ ] **2.1** Создать `DependencyResolver`
+- [x] **2.1** Создать `DependencyResolver`
   - Файл: `src/Analysis/Dependency/DependencyResolver.php`
   - Резолвит короткие имена в FQN через use statements
   - DoD: unit-тесты на резолвинг
 
-- [ ] **2.2** Создать `DependencyVisitor`
+- [x] **2.2** Создать `DependencyVisitor`
   - Файл: `src/Analysis/Dependency/DependencyVisitor.php`
   - Обрабатывает все 14 типов зависимостей
   - Включая DNFType (PHP 8.2)
   - DoD: unit-тесты на каждый тип
 
-- [ ] **2.3** Создать `DependencyCollector`
+- [x] **2.3** Создать `DependencyCollector`
   - Файл: `src/Analysis/Dependency/DependencyCollector.php`
   - Implements `DependencyCollectorInterface`
   - Хранит Dependency[] в памяти (не в MetricBag!)
   - DoD: integration test с реальным файлом
 
-**Checkpoint:** `composer test -- --filter=Dependency`
+**Checkpoint:** `composer test -- --filter=Dependency` ✅
 
 ---
 
-## Phase 3: Dependency Graph (PLAN-002)
+## Phase 3: Dependency Graph (PLAN-002) ✅
 
 > Построение графа и предвычисление метрик. Зависимости: Phase 2.
 
-- [ ] **3.1** Создать `DependencyGraph`
+- [x] **3.1** Создать `DependencyGraph`
   - Файл: `src/Analysis/Dependency/DependencyGraph.php`
   - Implements `DependencyGraphInterface`
   - Индексы: bySource, byTarget
   - DoD: unit-тесты на запросы
 
-- [ ] **3.2** Создать `DependencyGraphBuilder`
+- [x] **3.2** Создать `DependencyGraphBuilder`
   - Файл: `src/Analysis/Dependency/DependencyGraphBuilder.php`
   - Строит граф из Dependency[]
   - Предвычисляет namespace Ce/Ca с StringSet
   - DoD: тест на namespace aggregation
 
-**Checkpoint:** `composer test -- --filter=Dependency`
+**Checkpoint:** `composer test -- --filter=Dependency` ✅
 
 ---
 
-## Phase 4: Global Collectors (PLAN-002)
+## Phase 4: Global Collectors (PLAN-002) ✅
 
 > Коллекторы метрик связанности. Зависимости: Phase 3.
 
-- [ ] **4.1** Создать `CouplingCollector`
+- [x] **4.1** Создать `CouplingCollector`
   - Файл: `src/Metrics/Coupling/CouplingCollector.php`
   - Метрики: ca, ce, instability (class + namespace)
   - requires(): [] (базовый коллектор)
   - DoD: unit-тесты на формулы
 
-- [ ] **4.2** Создать `AbstractnessCollector`
+- [x] **4.2** Создать `AbstractnessCollector`
   - Файл: `src/Metrics/Coupling/AbstractnessCollector.php`
   - Метрики: abstractness (namespace)
   - requires(): ['classCount.sum', 'abstractClassCount.sum', 'interfaceCount.sum']
   - DoD: unit-тесты
 
-- [ ] **4.3** Создать `DistanceCollector`
+- [x] **4.3** Создать `DistanceCollector`
   - Файл: `src/Metrics/Coupling/DistanceCollector.php`
   - Метрики: distance (namespace)
   - requires(): ['instability', 'abstractness']
   - DoD: unit-тесты
 
-**Checkpoint:** `composer test -- --filter=Coupling`
+**Checkpoint:** `composer test -- --filter=Coupling` ✅
 
 ---
 
