@@ -7,6 +7,7 @@ namespace AiMessDetector\Infrastructure\DependencyInjection;
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Dependency\DependencyCollector;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
@@ -22,6 +23,7 @@ use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\Loader\YamlConfigLoader;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
+use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
 use AiMessDetector\Core\Rule\RuleInterface;
@@ -34,11 +36,15 @@ use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
+use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
+use AiMessDetector\Metrics\Coupling\AbstractnessCollector;
+use AiMessDetector\Metrics\Coupling\CouplingCollector;
+use AiMessDetector\Metrics\Coupling\DistanceCollector;
 use AiMessDetector\Metrics\Halstead\HalsteadCollector;
 use AiMessDetector\Metrics\Maintainability\MaintainabilityIndexCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
@@ -128,6 +134,7 @@ final class ContainerFactory
 
         // Add compiler passes
         $container->addCompilerPass(new CollectorCompilerPass());
+        $container->addCompilerPass(new GlobalCollectorCompilerPass());
         $container->addCompilerPass(new RuleRegistryCompilerPass());
         $container->addCompilerPass(new RuleCompilerPass());
         $container->addCompilerPass(new FormatterCompilerPass());
@@ -250,6 +257,20 @@ final class ContainerFactory
         // CompositeCollector will be populated by compiler pass
         $container->register(CompositeCollector::class)
             ->setArguments([[], []]);
+
+        // Dependency collector for coupling analysis
+        $container->register(DependencyCollector::class);
+        $container->setAlias(DependencyCollectorInterface::class, DependencyCollector::class);
+
+        // Global context collectors (coupling metrics)
+        $container->register(CouplingCollector::class)
+            ->addTag(GlobalCollectorCompilerPass::TAG);
+
+        $container->register(AbstractnessCollector::class)
+            ->addTag(GlobalCollectorCompilerPass::TAG);
+
+        $container->register(DistanceCollector::class)
+            ->addTag(GlobalCollectorCompilerPass::TAG);
     }
 
     /**
@@ -345,6 +366,7 @@ final class ContainerFactory
         $container->setAlias(RuleExecutorInterface::class, RuleExecutor::class);
 
         // Analyzer uses RuleExecutor and ConfigurationHolder
+        // Global collectors will be injected by GlobalCollectorCompilerPass
         $container->register(Analyzer::class)
             ->setArguments([
                 '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),
@@ -352,6 +374,8 @@ final class ContainerFactory
                 '$compositeCollector' => new Reference(CompositeCollector::class),
                 '$ruleExecutor' => new Reference(RuleExecutorInterface::class),
                 '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
+                '$dependencyCollector' => new Reference(DependencyCollectorInterface::class),
+                '$globalCollectors' => [], // Will be set by GlobalCollectorCompilerPass
             ])
             ->setPublic(true);
 

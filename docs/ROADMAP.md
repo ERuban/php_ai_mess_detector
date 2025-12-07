@@ -155,28 +155,30 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 5: Orchestration (PLAN-002)
+## Phase 5: Orchestration (PLAN-002) ✅
 
 > Интеграция в pipeline. Зависимости: Phase 4.
 
-- [ ] **5.1** Создать `GlobalCollectorSorter`
+- [x] **5.1** Создать `GlobalCollectorSorter`
   - Файл: `src/Analysis/Collector/GlobalCollectorSorter.php`
   - Топологическая сортировка (Kahn's algorithm)
   - Детекция циклов
+  - Файл: `src/Analysis/Exception/CyclicDependencyException.php`
   - DoD: тесты на сортировку и циклы
 
-- [ ] **5.2** Модифицировать `Analyzer`
+- [x] **5.2** Модифицировать `Analyzer`
   - Добавить Phase 1.5 (build graph) после collection
-  - Добавить Phase 2 (global collectors) перед analysis
+  - Добавить Phase 2.5 (global collectors) после aggregation
   - Inject DependencyCollector + GlobalContextCollector[]
+  - Файл: `src/Core/Dependency/EmptyDependencyGraph.php` (для null case)
   - DoD: integration test end-to-end
 
-- [ ] **5.3** Обновить `ContainerFactory`
-  - Зарегистрировать новые сервисы
-  - Добавить CompilerPass для GlobalContextCollector
+- [x] **5.3** Обновить `ContainerFactory`
+  - Зарегистрировать DependencyCollector, CouplingCollector, AbstractnessCollector, DistanceCollector
+  - Добавить GlobalCollectorCompilerPass для GlobalContextCollector
   - DoD: DI работает
 
-**Checkpoint:** `composer check`
+**Checkpoint:** `composer check` ✅
 
 ---
 
