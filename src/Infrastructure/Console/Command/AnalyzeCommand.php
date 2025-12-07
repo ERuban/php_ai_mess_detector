@@ -7,20 +7,24 @@ namespace AiMessDetector\Infrastructure\Console\Command;
 use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
+use AiMessDetector\Configuration\Exception\ConfigLoadException;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
+use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
+use InvalidArgumentException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Throwable;
 
 #[AsCommand(
     name: 'analyze',
@@ -114,6 +118,51 @@ final class AnalyzeCommand extends Command
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        try {
+            return $this->doExecute($input, $output);
+        } catch (ConflictingCliAliasException $e) {
+            $output->writeln(\sprintf(
+                '<error>CLI alias conflict: "%s" is used by both "%s" and "%s" rules</error>',
+                $e->alias,
+                $e->firstRule,
+                $e->secondRule,
+            ));
+
+            return self::FAILURE;
+        } catch (ConfigLoadException $e) {
+            $output->writeln(\sprintf(
+                '<error>Configuration error: %s</error>',
+                $e->getMessage(),
+            ));
+
+            return self::FAILURE;
+        } catch (InvalidArgumentException $e) {
+            $output->writeln(\sprintf('<error>%s</error>', $e->getMessage()));
+
+            return self::FAILURE;
+        } catch (Throwable $e) {
+            $output->writeln(\sprintf(
+                '<error>Unexpected error: %s</error>',
+                $e->getMessage(),
+            ));
+
+            if ($output->isVerbose()) {
+                $output->writeln('');
+                $output->writeln('<comment>Stack trace:</comment>');
+                $output->writeln($e->getTraceAsString());
+            }
+
+            return self::FAILURE;
+        }
+    }
+
+    /**
+     * Executes the analysis.
+     *
+     * Separated from execute() to keep error handling at the top level.
+     */
+    private function doExecute(InputInterface $input, OutputInterface $output): int
     {
         // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();

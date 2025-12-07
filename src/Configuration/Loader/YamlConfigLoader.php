@@ -12,6 +12,24 @@ final class YamlConfigLoader implements ConfigLoaderInterface
 {
     private const array SUPPORTED_EXTENSIONS = ['yaml', 'yml'];
 
+    /**
+     * Allowed root keys in configuration file.
+     * Supports both snake_case and camelCase variants.
+     */
+    private const array ALLOWED_ROOT_KEYS = [
+        'rules',
+        'cache',
+        'format',
+        'namespace',
+        'aggregation',
+        'disabledRules',
+        'disabled_rules',
+        'onlyRules',
+        'only_rules',
+        'paths',
+        'exclude',
+    ];
+
     public function load(string $path): array
     {
         if (!file_exists($path)) {
@@ -35,6 +53,8 @@ final class YamlConfigLoader implements ConfigLoaderInterface
             }
             throw ConfigLoadException::invalidFormat($path, 'YAML');
         }
+
+        $this->validateStructure($content, $path);
 
         return $this->normalizeKeys($content);
     }
@@ -69,5 +89,77 @@ final class YamlConfigLoader implements ConfigLoaderInterface
     {
         // Convert snake_case and kebab-case to camelCase, but preserve already camelCase keys
         return lcfirst(str_replace(['_', '-'], '', ucwords($input, '_-')));
+    }
+
+    /**
+     * Validates the structure of the configuration.
+     *
+     * @param array<string, mixed> $config
+     */
+    private function validateStructure(array $config, string $path): void
+    {
+        // Check for unknown root keys
+        $unknownKeys = array_diff(array_keys($config), self::ALLOWED_ROOT_KEYS);
+
+        if ($unknownKeys !== []) {
+            throw ConfigLoadException::invalidStructure(
+                $path,
+                \sprintf('Unknown configuration keys: %s', implode(', ', $unknownKeys)),
+            );
+        }
+
+        // Validate 'rules' section structure
+        if (isset($config['rules'])) {
+            if (!\is_array($config['rules'])) {
+                throw ConfigLoadException::invalidStructure(
+                    $path,
+                    '"rules" must be an associative array',
+                );
+            }
+
+            foreach ($config['rules'] as $ruleName => $ruleConfig) {
+                if (!\is_array($ruleConfig) && !\is_bool($ruleConfig) && $ruleConfig !== null) {
+                    throw ConfigLoadException::invalidStructure(
+                        $path,
+                        \sprintf('Rule "%s" configuration must be an array, boolean, or null', $ruleName),
+                    );
+                }
+            }
+        }
+
+        // Validate 'cache' section structure
+        if (isset($config['cache']) && !\is_array($config['cache'])) {
+            throw ConfigLoadException::invalidStructure(
+                $path,
+                '"cache" must be an associative array',
+            );
+        }
+
+        // Validate 'namespace' section structure
+        if (isset($config['namespace']) && !\is_array($config['namespace'])) {
+            throw ConfigLoadException::invalidStructure(
+                $path,
+                '"namespace" must be an associative array',
+            );
+        }
+
+        // Validate 'aggregation' section structure
+        if (isset($config['aggregation']) && !\is_array($config['aggregation'])) {
+            throw ConfigLoadException::invalidStructure(
+                $path,
+                '"aggregation" must be an associative array',
+            );
+        }
+
+        // Validate list fields
+        $listFields = ['disabled_rules', 'disabledRules', 'only_rules', 'onlyRules', 'paths', 'exclude'];
+        foreach ($listFields as $field) {
+            if (isset($config[$field]) && !\is_array($config[$field])) {
+                throw ConfigLoadException::invalidStructure(
+                    $path,
+                    \sprintf('"%s" must be a list', $field),
+                );
+            }
+        }
     }
 }

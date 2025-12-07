@@ -274,20 +274,39 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 9: Enhancements (из IMPROVEMENT_PLAN)
+## Phase 9: Enhancements (из IMPROVEMENT_PLAN) — IN PROGRESS
 
 > Улучшения. Низкий приоритет, можно делать по мере возможности.
 
 ### Оптимизации
-- [ ] **#7** Оптимизировать CompositeCollector.applyDerivedCollectors()
+- [x] **#7** Оптимизировать CompositeCollector.applyDerivedCollectors()
+  - Создан индекс метрик по FQN за один проход O(M) вместо O(N × M)
+  - Добавлен `MetricBag::fromArray()` для эффективного создания
+  - DoD: тесты проходят, производительность улучшена ✅
 
 ### Форматтеры
-- [ ] **#8** Реализовать JsonFormatter
-- [ ] **#9** Реализовать CheckstyleFormatter
+- [x] **#8** Реализовать JsonFormatter
+  - Файл: `src/Reporting/Formatter/JsonFormatter.php`
+  - PHPMD-совместимый JSON с violations, summary, timestamp
+  - DoD: unit-тесты проходят ✅
+
+- [x] **#9** Реализовать CheckstyleFormatter
+  - Файл: `src/Reporting/Formatter/CheckstyleFormatter.php`
+  - Checkstyle XML формат для CI систем
+  - DoD: unit-тесты проходят ✅
 
 ### Error Handling
-- [ ] **#10** Добавить error handling в AnalyzeCommand
-- [ ] **#11** Добавить валидацию структуры YAML конфига
+- [x] **#10** Добавить error handling в AnalyzeCommand
+  - try-catch для ConfigLoadException, ConflictingCliAliasException, InvalidArgumentException
+  - Verbose mode показывает stack trace
+  - DoD: ошибки корректно обрабатываются ✅
+
+- [x] **#11** Добавить валидацию структуры YAML конфига
+  - Файл: `src/Configuration/Loader/YamlConfigLoader.php`
+  - Проверка корневых ключей, rules, cache, namespace, aggregation, list полей
+  - Добавлен `ConfigLoadException::invalidStructure()`
+  - DoD: unit-тесты проходят ✅
+
 - [ ] **#14** Добавить логирование ParseException в Analyzer
 - [ ] **#15** Заменить silent failure на exception в FileCache.set()
 
@@ -298,6 +317,8 @@ IMPROVEMENT #6 (MetricBag immutable)
 ### Polish
 - [ ] **#16-22** Валидации, рефакторинг, документация
 
+**Checkpoint:** `composer check` ✅ — Phase 9 частично завершена
+
 ---
 
 ## Метрики успеха
@@ -307,7 +328,7 @@ IMPROVEMENT #6 (MetricBag immutable)
 - [x] `composer check` проходит (tests + phpstan + deptrac)
 - [x] Coupling metrics работают end-to-end
 - [x] Все Rules имеют unit-тесты (ComplexityRule, SizeRule, MaintainabilityRule, InheritanceRule, LcomRule, CouplingRule, DistanceRule)
-- [ ] JSON и Checkstyle форматтеры работают
+- [x] JSON и Checkstyle форматтеры работают
 - [ ] Документация актуальна
 - [ ] Покрытие тестами > 80%
 

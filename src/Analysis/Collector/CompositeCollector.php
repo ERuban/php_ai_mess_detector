@@ -101,25 +101,26 @@ final class CompositeCollector
     /**
      * Applies derived collectors to compute derived metrics.
      *
-     * For each method found in the metrics, extracts base metrics,
-     * calculates derived metrics, and adds them to the result.
+     * Optimized: indexes metrics by FQN in a single pass (O(M)),
+     * then applies derived collectors for each FQN (O(N × K)).
+     * Total complexity: O(M + N × K) instead of O(N × M × K).
      */
     private function applyDerivedCollectors(MetricBag $baseBag): MetricBag
     {
+        // Index metrics by FQN in single pass — O(M)
+        $metricsByFqn = $this->indexMetricsByFqn($baseBag);
+
+        if ($metricsByFqn === []) {
+            return $baseBag;
+        }
+
         $result = $baseBag;
 
-        // Extract unique method FQNs from metrics
-        $methodFqns = $this->extractMethodFqns($baseBag);
-
-        foreach ($methodFqns as $fqn) {
-            // Extract base metrics for this method
-            $methodMetrics = $this->extractMethodMetrics($baseBag, $fqn);
-
-            // Apply each derived collector
+        // Apply derived collectors for each FQN — O(N × K)
+        foreach ($metricsByFqn as $fqn => $methodMetrics) {
             foreach ($this->derivedCollectors as $derivedCollector) {
                 $derivedMetrics = $derivedCollector->calculate($methodMetrics);
 
-                // Add derived metrics with FQN prefix
                 foreach ($derivedMetrics->all() as $name => $value) {
                     $result = $result->with($name . ':' . $fqn, $value);
                 }
@@ -130,47 +131,34 @@ final class CompositeCollector
     }
 
     /**
-     * Extracts unique method FQNs from metric keys.
+     * Indexes all metrics by FQN in a single pass.
      *
      * Metric keys are in format: metricName:fqn
-     * This extracts unique FQNs.
+     * Returns array of FQN => MetricBag with base metric names.
      *
-     * @return list<string>
+     * @return array<string, MetricBag>
      */
-    private function extractMethodFqns(MetricBag $bag): array
+    private function indexMetricsByFqn(MetricBag $bag): array
     {
-        $fqns = [];
+        /** @var array<string, array<string, int|float>> $byFqn */
+        $byFqn = [];
 
         foreach ($bag->all() as $key => $value) {
-            // Parse key format: metricName:fqn
             $colonPos = strpos($key, ':');
-            if ($colonPos !== false) {
-                $fqn = substr($key, $colonPos + 1);
-                $fqns[$fqn] = true;
+            if ($colonPos === false) {
+                continue;
             }
+
+            $metricName = substr($key, 0, $colonPos);
+            $fqn = substr($key, $colonPos + 1);
+
+            $byFqn[$fqn][$metricName] = $value;
         }
 
-        return array_keys($fqns);
-    }
-
-    /**
-     * Extracts metrics for a specific method.
-     *
-     * Returns a new MetricBag with metrics for the given FQN,
-     * with FQN suffix removed from keys.
-     */
-    private function extractMethodMetrics(MetricBag $bag, string $fqn): MetricBag
-    {
-        $result = new MetricBag();
-        $suffix = ':' . $fqn;
-        $suffixLen = \strlen($suffix);
-
-        foreach ($bag->all() as $key => $value) {
-            if (str_ends_with($key, $suffix)) {
-                // Remove FQN suffix to get base metric name
-                $baseName = substr($key, 0, -$suffixLen);
-                $result = $result->with($baseName, $value);
-            }
+        // Convert arrays to MetricBags
+        $result = [];
+        foreach ($byFqn as $fqn => $metrics) {
+            $result[$fqn] = MetricBag::fromArray($metrics);
         }
 
         return $result;
