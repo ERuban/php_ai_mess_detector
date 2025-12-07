@@ -109,23 +109,23 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 3: Dependency Graph (PLAN-002)
+## Phase 3: Dependency Graph (PLAN-002) ✅
 
 > Построение графа и предвычисление метрик. Зависимости: Phase 2.
 
-- [ ] **3.1** Создать `DependencyGraph`
+- [x] **3.1** Создать `DependencyGraph`
   - Файл: `src/Analysis/Dependency/DependencyGraph.php`
   - Implements `DependencyGraphInterface`
   - Индексы: bySource, byTarget
   - DoD: unit-тесты на запросы
 
-- [ ] **3.2** Создать `DependencyGraphBuilder`
+- [x] **3.2** Создать `DependencyGraphBuilder`
   - Файл: `src/Analysis/Dependency/DependencyGraphBuilder.php`
   - Строит граф из Dependency[]
   - Предвычисляет namespace Ce/Ca с StringSet
   - DoD: тест на namespace aggregation
 
-**Checkpoint:** `composer test -- --filter=Dependency`
+**Checkpoint:** `composer test -- --filter=Dependency` ✅
 
 ---
 
