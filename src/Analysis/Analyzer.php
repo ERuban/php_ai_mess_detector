@@ -6,12 +6,18 @@ namespace AiMessDetector\Analysis;
 
 use AiMessDetector\Analysis\Aggregator\MetricAggregator;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collector\GlobalCollectorSorter;
+use AiMessDetector\Analysis\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
+use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\DependencyGraphInterface;
+use AiMessDetector\Core\Dependency\EmptyDependencyGraph;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
+use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Rule\AnalysisContext;
@@ -21,15 +27,32 @@ final class Analyzer implements AnalyzerInterface
 {
     private readonly MetricAggregator $aggregator;
 
+    /** @var list<GlobalContextCollectorInterface> */
+    private readonly array $sortedGlobalCollectors;
+
+    private readonly DependencyGraphBuilder $graphBuilder;
+
+    /**
+     * @param iterable<GlobalContextCollectorInterface> $globalCollectors
+     */
     public function __construct(
         private readonly FileDiscoveryInterface $fileDiscovery,
         private readonly FileParserInterface $fileParser,
         private readonly CompositeCollector $compositeCollector,
         private readonly RuleExecutorInterface $ruleExecutor,
         private readonly ConfigurationProviderInterface $configurationProvider,
+        private readonly ?DependencyCollectorInterface $dependencyCollector = null,
+        iterable $globalCollectors = [],
+        ?DependencyGraphBuilder $graphBuilder = null,
     ) {
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
+
+        // Sort global collectors in topological order
+        $sorter = new GlobalCollectorSorter();
+        $this->sortedGlobalCollectors = $sorter->sort($globalCollectors);
+
+        $this->graphBuilder = $graphBuilder ?? new DependencyGraphBuilder();
     }
 
     public function analyze(string|array $paths): AnalysisResult
@@ -40,7 +63,10 @@ final class Analyzer implements AnalyzerInterface
         $filesAnalyzed = 0;
         $filesSkipped = 0;
 
-        // Phase 1: Collection
+        // Reset dependency collector before analysis run
+        $this->dependencyCollector?->reset();
+
+        // Phase 1: Collection (metrics + dependencies)
         foreach ($this->fileDiscovery->discover($paths) as $file) {
             try {
                 $ast = $this->fileParser->parse($file);
@@ -50,6 +76,9 @@ final class Analyzer implements AnalyzerInterface
 
                 // Collect metrics
                 $metrics = $this->compositeCollector->collect($file, $ast);
+
+                // Collect dependencies (same AST traversal not possible, separate pass)
+                $this->dependencyCollector?->collectFromFile($file, $ast);
 
                 // Store file-level metrics
                 $fileSymbol = SymbolPath::forFile($file->getPathname());
@@ -70,8 +99,14 @@ final class Analyzer implements AnalyzerInterface
             }
         }
 
+        // Phase 1.5: Build dependency graph
+        $graph = $this->buildDependencyGraph();
+
         // Phase 2: Aggregation
         $this->aggregator->aggregate($repository);
+
+        // Phase 2.5: Global context collectors (coupling metrics, etc.)
+        $this->runGlobalCollectors($graph, $repository);
 
         // Phase 3: Analysis
         $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
@@ -87,6 +122,32 @@ final class Analyzer implements AnalyzerInterface
             duration: $duration,
             metrics: $repository,
         );
+    }
+
+    /**
+     * Builds dependency graph from collected dependencies.
+     */
+    private function buildDependencyGraph(): DependencyGraphInterface
+    {
+        if ($this->dependencyCollector === null) {
+            return new EmptyDependencyGraph();
+        }
+
+        return $this->graphBuilder->build(
+            $this->dependencyCollector->getAllDependencies(),
+        );
+    }
+
+    /**
+     * Runs global context collectors in topological order.
+     */
+    private function runGlobalCollectors(
+        DependencyGraphInterface $graph,
+        InMemoryMetricRepository $repository,
+    ): void {
+        foreach ($this->sortedGlobalCollectors as $collector) {
+            $collector->calculate($graph, $repository);
+        }
     }
 
     /**
