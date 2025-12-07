@@ -18,6 +18,7 @@ use SplFileInfo;
  *
  * Metrics format:
  * - classCount:{path}
+ * - abstractClassCount:{path}
  * - interfaceCount:{path}
  * - traitCount:{path}
  * - enumCount:{path}
@@ -28,6 +29,7 @@ final class ClassCountCollector extends AbstractCollector
 {
     private const NAME = 'class-count';
     private const METRIC_CLASS_COUNT = 'classCount';
+    private const METRIC_ABSTRACT_CLASS_COUNT = 'abstractClassCount';
     private const METRIC_INTERFACE_COUNT = 'interfaceCount';
     private const METRIC_TRAIT_COUNT = 'traitCount';
     private const METRIC_ENUM_COUNT = 'enumCount';
@@ -49,6 +51,7 @@ final class ClassCountCollector extends AbstractCollector
     {
         return [
             self::METRIC_CLASS_COUNT,
+            self::METRIC_ABSTRACT_CLASS_COUNT,
             self::METRIC_INTERFACE_COUNT,
             self::METRIC_TRAIT_COUNT,
             self::METRIC_ENUM_COUNT,
@@ -64,6 +67,7 @@ final class ClassCountCollector extends AbstractCollector
 
         return (new MetricBag())
             ->with(self::METRIC_CLASS_COUNT, $this->visitor->getClassCount())
+            ->with(self::METRIC_ABSTRACT_CLASS_COUNT, $this->visitor->getAbstractClassCount())
             ->with(self::METRIC_INTERFACE_COUNT, $this->visitor->getInterfaceCount())
             ->with(self::METRIC_TRAIT_COUNT, $this->visitor->getTraitCount())
             ->with(self::METRIC_ENUM_COUNT, $this->visitor->getEnumCount());
@@ -87,6 +91,11 @@ final class ClassCountCollector extends AbstractCollector
         return [
             new MetricDefinition(
                 name: self::METRIC_CLASS_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_ABSTRACT_CLASS_COUNT,
                 collectedAt: SymbolLevel::File,
                 aggregations: $aggregations,
             ),
