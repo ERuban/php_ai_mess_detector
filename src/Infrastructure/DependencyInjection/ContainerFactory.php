@@ -39,6 +39,8 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryC
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
+use AiMessDetector\Metrics\Halstead\HalsteadCollector;
+use AiMessDetector\Metrics\Maintainability\MaintainabilityIndexCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
 use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
@@ -210,6 +212,7 @@ final class ContainerFactory
 
     private function registerCollectors(ContainerBuilder $container): void
     {
+        // Base collectors (require AST traversal)
         $container->register(CyclomaticComplexityCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
@@ -219,9 +222,16 @@ final class ContainerFactory
         $container->register(LocCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
+        $container->register(HalsteadCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
+        // Derived collectors (compute from base metrics)
+        $container->register(MaintainabilityIndexCollector::class)
+            ->addTag(CollectorCompilerPass::TAG_DERIVED);
+
         // CompositeCollector will be populated by compiler pass
         $container->register(CompositeCollector::class)
-            ->setArguments([[]]);
+            ->setArguments([[], []]);
     }
 
     /**
