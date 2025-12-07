@@ -45,23 +45,29 @@ final class FileCache implements CacheInterface
         }
     }
 
+    /**
+     * @throws CacheWriteException if write operation fails
+     */
     public function set(string $key, mixed $value): void
     {
         $path = $this->getPath($key);
         $dir = \dirname($path);
 
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            throw CacheWriteException::failedToCreateDirectory($dir);
         }
 
         // Atomic write: write to temp file, then rename
         $tmp = $path . '.tmp.' . getmypid();
 
         if (@file_put_contents($tmp, $this->serialize($value)) === false) {
-            return;
+            throw CacheWriteException::failedToWriteFile($tmp);
         }
 
-        @rename($tmp, $path);
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+            throw CacheWriteException::failedToRename($tmp, $path);
+        }
     }
 
     public function has(string $key): bool

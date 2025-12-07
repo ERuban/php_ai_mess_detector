@@ -7,6 +7,7 @@ namespace AiMessDetector\Infrastructure\Ast;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
+use AiMessDetector\Infrastructure\Cache\CacheWriteException;
 use PhpParser\Node;
 use SplFileInfo;
 
@@ -42,7 +43,13 @@ final class CachedFileParser implements FileParserInterface
 
         // Parse and cache
         $ast = $this->inner->parse($file);
-        $this->cache->set($key, $ast);
+
+        // Cache failure should not break parsing - caching is an optimization
+        try {
+            $this->cache->set($key, $ast);
+        } catch (CacheWriteException) {
+            // Silently ignore cache write failures
+        }
 
         return $ast;
     }

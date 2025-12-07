@@ -62,7 +62,20 @@ final class CacheKeyGenerator
 
     private function getPhpParserVersion(): string
     {
-        // Use PhpVersion class existence as indicator of php-parser 5.x
+        // Try to get exact version from Composer's installed.php
+        $installedPath = __DIR__ . '/../../../vendor/composer/installed.php';
+
+        if (file_exists($installedPath)) {
+            /** @var array{versions: array<string, array{version?: string}>} $installed */
+            $installed = require $installedPath;
+            $version = $installed['versions']['nikic/php-parser']['version'] ?? null;
+
+            if ($version !== null) {
+                return $version;
+            }
+        }
+
+        // Fallback: use PhpVersion class existence as indicator of php-parser 5.x
         if (class_exists(PhpVersion::class)) {
             return '5.x';
         }
