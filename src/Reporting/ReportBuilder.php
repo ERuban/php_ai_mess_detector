@@ -6,6 +6,7 @@ namespace AiMessDetector\Reporting;
 
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\Violation;
+use InvalidArgumentException;
 
 /**
  * Builder for creating Report instances.
@@ -55,9 +56,15 @@ final class ReportBuilder
 
     /**
      * Sets the number of analyzed files.
+     *
+     * @throws InvalidArgumentException if count is negative
      */
     public function filesAnalyzed(int $count): self
     {
+        if ($count < 0) {
+            throw new InvalidArgumentException('Files analyzed count must be non-negative');
+        }
+
         $this->filesAnalyzed = $count;
 
         return $this;
@@ -65,9 +72,15 @@ final class ReportBuilder
 
     /**
      * Sets the number of skipped files.
+     *
+     * @throws InvalidArgumentException if count is negative
      */
     public function filesSkipped(int $count): self
     {
+        if ($count < 0) {
+            throw new InvalidArgumentException('Files skipped count must be non-negative');
+        }
+
         $this->filesSkipped = $count;
 
         return $this;
@@ -75,9 +88,15 @@ final class ReportBuilder
 
     /**
      * Sets the analysis duration in seconds.
+     *
+     * @throws InvalidArgumentException if duration is negative
      */
     public function duration(float $seconds): self
     {
+        if ($seconds < 0.0) {
+            throw new InvalidArgumentException('Duration must be non-negative');
+        }
+
         $this->duration = $seconds;
 
         return $this;

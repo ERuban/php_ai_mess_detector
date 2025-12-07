@@ -238,8 +238,8 @@ final class Analyzer implements AnalyzerInterface
 
             $fqn = substr($key, $colonPos + 1);
 
-            // Parse FQN to determine if it's a method (contains ::)
-            if (!str_contains($fqn, '::')) {
+            // Validate FQN format (must be a valid method FQN)
+            if (!$this->isValidMethodFqn($fqn)) {
                 continue;
             }
 
@@ -281,5 +281,28 @@ final class Analyzer implements AnalyzerInterface
                 $repository->add($symbolPath, $derivedBag, $filePath, 0);
             }
         }
+    }
+
+    /**
+     * Validates method FQN format.
+     *
+     * Valid formats:
+     * - Namespace\Class::method
+     * - Class::method
+     */
+    private function isValidMethodFqn(string $fqn): bool
+    {
+        // Must contain ::
+        if (!str_contains($fqn, '::')) {
+            return false;
+        }
+
+        // Validate format: identifiers with optional namespace backslashes, then ::, then identifier
+        // PHP identifier: starts with letter or underscore, followed by letters/digits/underscores
+        // Also supports Unicode (0x7f-0xff range)
+        return (bool) preg_match(
+            '/^[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*$/',
+            $fqn,
+        );
     }
 }

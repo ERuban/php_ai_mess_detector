@@ -10,7 +10,7 @@ final readonly class SymbolPath
         public ?string $namespace,
         public ?string $type,
         public ?string $member,
-        private ?string $filePath = null,
+        public ?string $filePath = null,
     ) {}
 
     public static function forMethod(string $namespace, string $class, string $method): self

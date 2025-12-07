@@ -16,4 +16,15 @@ enum Severity: string
             self::Error => 2,
         };
     }
+
+    /**
+     * Returns human-readable display name.
+     */
+    public function displayName(): string
+    {
+        return match ($this) {
+            self::Warning => 'Warning',
+            self::Error => 'Error',
+        };
+    }
 }

@@ -25,10 +25,21 @@ final class FormatterRegistry implements FormatterRegistryInterface
 
     /**
      * Registers a formatter.
+     *
+     * @throws InvalidArgumentException if formatter name is empty
      */
     public function register(FormatterInterface $formatter): void
     {
-        $this->formatters[$formatter->getName()] = $formatter;
+        $name = $formatter->getName();
+
+        if (trim($name) === '') {
+            throw new InvalidArgumentException(\sprintf(
+                'Formatter %s has empty name',
+                $formatter::class,
+            ));
+        }
+
+        $this->formatters[$name] = $formatter;
     }
 
     public function get(string $name): FormatterInterface

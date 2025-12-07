@@ -277,7 +277,7 @@ PHP;
         self::assertSame(2, $metrics->get('lcom:App\MyInterface'));
     }
 
-    public function testTrait(): void
+    public function testTraitIsIgnored(): void
     {
         $code = <<<'PHP'
 <?php
@@ -302,8 +302,9 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // Trait methods share $data = LCOM 1
-        self::assertSame(1, $metrics->get('lcom:App\MyTrait'));
+        // Traits are intentionally ignored - LCOM is not meaningful for traits
+        // as they are not standalone classes and their cohesion depends on the using class
+        self::assertNull($metrics->get('lcom:App\MyTrait'));
     }
 
     public function testAnonymousClassIgnored(): void

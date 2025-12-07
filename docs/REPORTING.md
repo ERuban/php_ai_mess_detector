@@ -185,9 +185,96 @@ Files: 42 analyzed, 1 skipped | Errors: 2 | Warnings: 1 | Time: 0.23s
 - Разные severity отображаются по-разному
 - Показывается количество skipped файлов
 
-## Дополнительные форматы (PHPMD-совместимые)
+## Реализованные форматы
+
+| Формат | Имя | Описание |
+|--------|-----|----------|
+| Text | `text` | Человекочитаемый текстовый вывод |
+| JSON | `json` | PHPMD-совместимый JSON для CI/CD |
+| Checkstyle | `checkstyle` | Checkstyle XML для CI систем |
+
+## Добавление нового форматтера
+
+### 1. Реализуйте FormatterInterface
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Reporting\Formatter;
+
+use AiMessDetector\Reporting\Report;
+
+final class MyFormatter implements FormatterInterface
+{
+    public function format(Report $report): string
+    {
+        // Ваша логика форматирования
+        $output = '';
+
+        foreach ($report->violations as $violation) {
+            $output .= sprintf(
+                "%s: %s at %s:%d\n",
+                $violation->severity->displayName(),
+                $violation->message,
+                $violation->location->file,
+                $violation->location->line,
+            );
+        }
+
+        return $output;
+    }
+
+    public function getName(): string
+    {
+        return 'myformat';  // Имя для CLI: --format=myformat
+    }
+}
+```
+
+### 2. Зарегистрируйте в DI контейнере
+
+```php
+// src/Infrastructure/DependencyInjection/ContainerFactory.php
+private function registerFormatters(ContainerBuilder $container): void
+{
+    // ... existing formatters ...
+
+    $container->register(MyFormatter::class)
+        ->addTag(FormatterCompilerPass::TAG);
+}
+```
+
+### 3. Используйте
+
+```bash
+bin/aimd analyze src/ --format=myformat
+```
+
+FormatterCompilerPass автоматически добавит ваш форматтер в FormatterRegistry.
+
+### Доступные данные в Report
+
+```php
+// Violation содержит:
+$violation->severity      // Severity enum (Error, Warning)
+$violation->message       // Описание нарушения
+$violation->ruleName      // Имя правила
+$violation->symbolPath    // SymbolPath объект
+$violation->location      // Location объект (file, line)
+$violation->metricValue   // int|float|null - значение метрики
+
+// Report содержит:
+$report->violations       // list<Violation>
+$report->filesAnalyzed    // int
+$report->filesSkipped     // int
+$report->duration         // float (секунды)
+$report->errorCount       // int
+$report->warningCount     // int
+```
+
+## Дополнительные форматы (планируемые)
 
 - **XmlFormatter** — XML формат PHPMD для IDE интеграций
-- **JsonFormatter** — JSON формат PHPMD для CI/CD
-- **CheckstyleFormatter** — Checkstyle XML для CI систем
 - **GitLabCodeQualityFormatter** — для MR reports в GitLab

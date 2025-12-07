@@ -12,7 +12,7 @@ use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\Interface_;
-use PhpParser\Node\Stmt\Trait_;
+// Note: Trait_ is intentionally NOT imported - LCOM is not meaningful for traits
 use PhpParser\NodeVisitorAbstract;
 
 /**
@@ -170,28 +170,31 @@ final class LcomVisitor extends NodeVisitorAbstract implements ResettableVisitor
     }
 
     /**
-     * Extracts class name from class-like nodes (class, interface, trait, enum).
-     * Returns null for anonymous classes or non-class-like nodes.
+     * Extracts class name from class-like nodes (class, interface, enum).
+     * Returns null for anonymous classes, traits, or non-class-like nodes.
+     *
+     * Note: Traits are intentionally excluded - LCOM is not meaningful for traits
+     * as they are not standalone classes and their cohesion depends on the using class.
      */
     private function extractClassLikeName(Node $node): ?string
     {
         return match (true) {
             $node instanceof Class_ && $node->name !== null => $node->name->toString(),
             $node instanceof Interface_ && $node->name !== null => $node->name->toString(),
-            $node instanceof Trait_ && $node->name !== null => $node->name->toString(),
             $node instanceof Enum_ && $node->name !== null => $node->name->toString(),
             default => null,
         };
     }
 
     /**
-     * Checks if node is a class-like type (class, interface, trait, enum).
+     * Checks if node is a class-like type for LCOM calculation (class, interface, enum).
+     *
+     * Note: Traits are intentionally excluded - LCOM is not meaningful for traits.
      */
     private function isClassLikeNode(Node $node): bool
     {
         return $node instanceof Class_
             || $node instanceof Interface_
-            || $node instanceof Trait_
             || $node instanceof Enum_;
     }
 
