@@ -10,6 +10,19 @@ final class MetricBag
     private array $metrics = [];
 
     /**
+     * Creates a MetricBag from an array of metrics.
+     *
+     * @param array<string, int|float> $metrics
+     */
+    public static function fromArray(array $metrics): self
+    {
+        $result = new self();
+        $result->metrics = $metrics;
+
+        return $result;
+    }
+
+    /**
      * Returns a new MetricBag with the given metric set.
      */
     public function with(string $name, int|float $value): self

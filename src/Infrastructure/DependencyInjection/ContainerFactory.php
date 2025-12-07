@@ -52,8 +52,10 @@ use AiMessDetector\Metrics\Size\LocCollector;
 use AiMessDetector\Metrics\Structure\InheritanceDepthCollector;
 use AiMessDetector\Metrics\Structure\LcomCollector;
 use AiMessDetector\Metrics\Structure\MethodCountCollector;
+use AiMessDetector\Reporting\Formatter\CheckstyleFormatter;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
+use AiMessDetector\Reporting\Formatter\JsonFormatter;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
@@ -385,6 +387,12 @@ final class ContainerFactory
     private function registerFormatters(ContainerBuilder $container): void
     {
         $container->register(TextFormatter::class)
+            ->addTag(FormatterCompilerPass::TAG);
+
+        $container->register(JsonFormatter::class)
+            ->addTag(FormatterCompilerPass::TAG);
+
+        $container->register(CheckstyleFormatter::class)
             ->addTag(FormatterCompilerPass::TAG);
 
         // FormatterRegistry will be populated by compiler pass

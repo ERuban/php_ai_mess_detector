@@ -112,4 +112,26 @@ final class MetricBagTest extends TestCase
         self::assertSame(5, $unserialized->get('complexity'));
         self::assertSame(100.5, $unserialized->get('loc'));
     }
+
+    public function testFromArray(): void
+    {
+        $bag = MetricBag::fromArray([
+            'complexity' => 5,
+            'loc' => 100.5,
+        ]);
+
+        self::assertSame(5, $bag->get('complexity'));
+        self::assertSame(100.5, $bag->get('loc'));
+        self::assertSame(
+            ['complexity' => 5, 'loc' => 100.5],
+            $bag->all(),
+        );
+    }
+
+    public function testFromArrayWithEmptyArray(): void
+    {
+        $bag = MetricBag::fromArray([]);
+
+        self::assertSame([], $bag->all());
+    }
 }

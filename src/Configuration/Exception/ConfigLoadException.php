@@ -31,4 +31,9 @@ final class ConfigLoadException extends RuntimeException
     {
         return new self($path, \sprintf('Configuration file %s is not valid %s format', $path, $expectedFormat));
     }
+
+    public static function invalidStructure(string $path, string $reason): self
+    {
+        return new self($path, \sprintf('Invalid configuration in %s: %s', $path, $reason));
+    }
 }

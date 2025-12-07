@@ -153,6 +153,141 @@ YAML);
         self::assertSame(15, $config['rules']['cyclomaticComplexity']['warningThreshold']);
     }
 
+    public function testLoadRejectsUnknownRootKeys(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, <<<'YAML'
+rules:
+  complexity:
+    enabled: true
+unknown_key: some_value
+another_bad_key: true
+YAML);
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('Unknown configuration keys');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadRejectsNonArrayRules(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, 'rules: not_an_array');
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('"rules" must be an associative array');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadRejectsInvalidRuleConfig(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, <<<'YAML'
+rules:
+  complexity: "invalid string value"
+YAML);
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('Rule "complexity" configuration must be an array, boolean, or null');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadAcceptsBooleanRuleConfig(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, <<<'YAML'
+rules:
+  complexity: true
+  size: false
+YAML);
+
+        $config = $this->loader->load($path);
+
+        self::assertTrue($config['rules']['complexity']);
+        self::assertFalse($config['rules']['size']);
+    }
+
+    public function testLoadAcceptsNullRuleConfig(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, <<<'YAML'
+rules:
+  complexity: ~
+YAML);
+
+        $config = $this->loader->load($path);
+
+        self::assertNull($config['rules']['complexity']);
+    }
+
+    public function testLoadRejectsNonArrayCache(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, 'cache: not_an_array');
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('"cache" must be an associative array');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadRejectsNonArrayNamespace(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, 'namespace: not_an_array');
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('"namespace" must be an associative array');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadRejectsNonListDisabledRules(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, 'disabled_rules: not_a_list');
+
+        $this->expectException(ConfigLoadException::class);
+        $this->expectExceptionMessage('"disabled_rules" must be a list');
+
+        $this->loader->load($path);
+    }
+
+    public function testLoadAcceptsAllValidRootKeys(): void
+    {
+        $path = $this->tempDir . '/config.yaml';
+        file_put_contents($path, <<<'YAML'
+rules:
+  complexity:
+    enabled: true
+cache:
+  enabled: true
+format: json
+namespace:
+  strategy: psr4
+aggregation:
+  prefixes:
+    - App
+disabled_rules:
+  - size
+only_rules:
+  - complexity
+paths:
+  - src
+exclude:
+  - vendor
+YAML);
+
+        $config = $this->loader->load($path);
+
+        self::assertArrayHasKey('rules', $config);
+        self::assertArrayHasKey('cache', $config);
+        self::assertSame('json', $config['format']);
+    }
+
     private function removeDirectory(string $dir): void
     {
         if (!is_dir($dir)) {
