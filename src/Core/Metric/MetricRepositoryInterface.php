@@ -29,4 +29,16 @@ interface MetricRepositoryInterface
      * Checks if metrics exist for given symbol.
      */
     public function has(SymbolPath $symbol): bool;
+
+    /**
+     * Adds or merges metrics for a symbol.
+     *
+     * If the symbol already has metrics, new metrics are merged (new values override).
+     *
+     * @param SymbolPath $symbol The symbol to add metrics for
+     * @param MetricBag $metrics The metrics to add
+     * @param string $file The source file path
+     * @param int $line The line number (0 for aggregated metrics)
+     */
+    public function add(SymbolPath $symbol, MetricBag $metrics, string $file, int $line): void;
 }

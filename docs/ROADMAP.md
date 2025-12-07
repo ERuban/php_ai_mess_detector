@@ -129,29 +129,29 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 4: Global Collectors (PLAN-002)
+## Phase 4: Global Collectors (PLAN-002) ✅
 
 > Коллекторы метрик связанности. Зависимости: Phase 3.
 
-- [ ] **4.1** Создать `CouplingCollector`
+- [x] **4.1** Создать `CouplingCollector`
   - Файл: `src/Metrics/Coupling/CouplingCollector.php`
   - Метрики: ca, ce, instability (class + namespace)
   - requires(): [] (базовый коллектор)
   - DoD: unit-тесты на формулы
 
-- [ ] **4.2** Создать `AbstractnessCollector`
+- [x] **4.2** Создать `AbstractnessCollector`
   - Файл: `src/Metrics/Coupling/AbstractnessCollector.php`
   - Метрики: abstractness (namespace)
   - requires(): ['classCount.sum', 'abstractClassCount.sum', 'interfaceCount.sum']
   - DoD: unit-тесты
 
-- [ ] **4.3** Создать `DistanceCollector`
+- [x] **4.3** Создать `DistanceCollector`
   - Файл: `src/Metrics/Coupling/DistanceCollector.php`
   - Метрики: distance (namespace)
   - requires(): ['instability', 'abstractness']
   - DoD: unit-тесты
 
-**Checkpoint:** `composer test -- --filter=Coupling`
+**Checkpoint:** `composer test -- --filter=Coupling` ✅
 
 ---
 
