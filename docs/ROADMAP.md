@@ -182,28 +182,32 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 ---
 
-## Phase 6: Rules (PLAN-002)
+## Phase 6: Rules (PLAN-002) ✅
 
 > Правила на основе coupling metrics. Зависимости: Phase 5.
 
-- [ ] **6.1** Создать `CouplingRule`
+- [x] **6.1** Создать `CouplingRule`
   - Файл: `src/Rules/Coupling/CouplingRule.php`
-  - Проверяет instability thresholds
-  - Options: maxInstability, minInstability
+  - Проверяет instability thresholds (class + namespace levels)
+  - Options: ClassCouplingOptions, NamespaceCouplingOptions
   - DoD: unit-тесты
 
-- [ ] **6.2** Создать `DistanceRule`
+- [x] **6.2** Создать `DistanceRule`
   - Файл: `src/Rules/Coupling/DistanceRule.php`
-  - Проверяет distance from main sequence
-  - Options: maxDistance
+  - Проверяет distance from main sequence (namespace level)
+  - Options: DistanceOptions
   - DoD: unit-тесты
 
-- [ ] **6.3** Обновить документацию
+- [x] **6.3** Обновить документацию
   - Добавить coupling metrics в METRICS.md
   - Добавить coupling rules в RULES.md
   - DoD: документация актуальна
 
-**Checkpoint:** `composer check`
+- [x] **6.4** Расширить `Violation::$metricValue` до `int|float|null`
+  - Файл: `src/Core/Violation/Violation.php`
+  - Необходимо для float-метрик (instability, distance)
+
+**Checkpoint:** `composer check` ✅
 
 ---
 

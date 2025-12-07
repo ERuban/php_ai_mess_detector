@@ -29,6 +29,13 @@ Rules/
 │   ├── SizeOptions.php
 │   ├── ClassSizeOptions.php
 │   └── NamespaceLevelOptions.php
+├── Coupling/
+│   ├── CouplingRule.php                # Hierarchical: class + namespace (instability)
+│   ├── CouplingOptions.php
+│   ├── ClassCouplingOptions.php
+│   ├── NamespaceCouplingOptions.php
+│   ├── DistanceRule.php                # Simple: namespace (distance from main sequence)
+│   └── DistanceOptions.php
 └── Module/                              # [PLANNED]
     └── ModuleComplexityRule.php         # [PLANNED]
 ```
@@ -271,6 +278,153 @@ rules:
     warningThreshold: 10    # → namespace.warning
     errorThreshold: 15      # → namespace.error
 ```
+
+---
+
+## Правило: Coupling (Hierarchical)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `coupling` |
+| Category | `Coupling` |
+| Requires | `instability`, `ca`, `ce` |
+| Levels | Class, Namespace |
+
+### Class-level
+
+Проверяет instability отдельных классов.
+
+**Алгоритм:**
+1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
+2. Получение метрики `instability` для каждого класса
+3. Сравнение с порогами `maxInstabilityWarning` / `maxInstabilityError`
+4. Генерация `Violation` с `level: RuleLevel::Class_`
+
+**Options (ClassCouplingOptions):**
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включён ли уровень |
+| `maxInstabilityWarning` | float | 0.8 | Порог instability для warning |
+| `maxInstabilityError` | float | 0.95 | Порог instability для error |
+
+**Violation:**
+- **Location:** файл + строка класса
+- **SymbolPath:** `forClass(namespace, class)`
+- **Message:** `"Class has instability of {value} (Ca={ca}, Ce={ce})"`
+- **Level:** `RuleLevel::Class_`
+
+### Namespace-level
+
+Проверяет instability namespace.
+
+**Алгоритм:**
+1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
+2. Получение метрики `instability` для каждого namespace
+3. Сравнение с порогами `maxInstabilityWarning` / `maxInstabilityError`
+4. Генерация `Violation` с `level: RuleLevel::Namespace_`
+
+**Options (NamespaceCouplingOptions):**
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включён ли уровень |
+| `maxInstabilityWarning` | float | 0.8 | Порог instability для warning |
+| `maxInstabilityError` | float | 0.95 | Порог instability для error |
+
+**Violation:**
+- **Location:** первый файл namespace
+- **SymbolPath:** `forNamespace(namespace)`
+- **Message:** `"Namespace has instability of {value} (Ca={ca}, Ce={ce})"`
+- **Level:** `RuleLevel::Namespace_`
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `coupling-class-warning` | `class.max_instability_warning` |
+| `coupling-class-error` | `class.max_instability_error` |
+| `coupling-ns-warning` | `namespace.max_instability_warning` |
+| `coupling-ns-error` | `namespace.max_instability_error` |
+
+### Конфигурация
+
+```yaml
+rules:
+  coupling:
+    class:
+      max_instability_warning: 0.8
+      max_instability_error: 0.95
+    namespace:
+      max_instability_warning: 0.8
+      max_instability_error: 0.95
+```
+
+---
+
+## Правило: Distance
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `distance` |
+| Category | `Coupling` |
+| Requires | `distance`, `abstractness`, `instability` |
+| Levels | Namespace (simple rule) |
+
+### Алгоритм
+
+Проверяет distance from main sequence на уровне namespace.
+
+1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
+2. Получение метрики `distance` для каждого namespace
+3. Сравнение с порогами `maxDistanceWarning` / `maxDistanceError`
+4. Генерация `Violation`
+
+### Options (DistanceOptions)
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включено ли правило |
+| `maxDistanceWarning` | float | 0.3 | Порог distance для warning |
+| `maxDistanceError` | float | 0.5 | Порог distance для error |
+
+### Violation
+
+- **Location:** первый файл namespace
+- **SymbolPath:** `forNamespace(namespace)`
+- **Message:** `"Namespace has distance from main sequence of {value} (A={a}, I={i})"`
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `distance-warning` | `max_distance_warning` |
+| `distance-error` | `max_distance_error` |
+
+### Конфигурация
+
+```yaml
+rules:
+  distance:
+    max_distance_warning: 0.3
+    max_distance_error: 0.5
+```
+
+### Интерпретация
+
+Distance = |A + I - 1|, где A = abstractness, I = instability.
+
+Главная последовательность — линия A + I = 1. Пакеты близко к этой линии сбалансированы:
+- Стабильные пакеты должны быть абстрактными
+- Нестабильные пакеты должны быть конкретными
+
+Зоны проблем:
+- **Zone of Pain** (D высокий, A≈0, I≈0): сложно изменить из-за зависимостей
+- **Zone of Uselessness** (D высокий, A≈1, I≈1): бесполезные абстракции
 
 ---
 
