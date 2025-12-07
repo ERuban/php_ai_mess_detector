@@ -22,11 +22,8 @@ final class CompositeCollectorTest extends TestCase
     #[Test]
     public function itMergesMetricsFromAllCollectors(): void
     {
-        $metrics1 = new MetricBag();
-        $metrics1->set('loc', 100);
-
-        $metrics2 = new MetricBag();
-        $metrics2->set('ccn', 5);
+        $metrics1 = (new MetricBag())->with('loc', 100);
+        $metrics2 = (new MetricBag())->with('ccn', 5);
 
         $collector1 = $this->createCollector('loc', $metrics1);
         $collector2 = $this->createCollector('ccn', $metrics2);
@@ -76,8 +73,7 @@ final class CompositeCollectorTest extends TestCase
     #[Test]
     public function itAcceptsIterableOfCollectors(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('from_generator', 42);
+        $metrics = (new MetricBag())->with('from_generator', 42);
 
         $collector = $this->createCollector('gen', $metrics);
 

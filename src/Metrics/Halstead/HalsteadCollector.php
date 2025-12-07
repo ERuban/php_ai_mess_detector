@@ -68,11 +68,12 @@ final class HalsteadCollector extends AbstractCollector implements MethodMetrics
         \assert($this->visitor instanceof HalsteadVisitor);
 
         foreach ($this->visitor->getMetrics() as $fqn => $halstead) {
-            $bag->set(self::METRIC_VOLUME . ':' . $fqn, $halstead->volume());
-            $bag->set(self::METRIC_DIFFICULTY . ':' . $fqn, $halstead->difficulty());
-            $bag->set(self::METRIC_EFFORT . ':' . $fqn, $halstead->effort());
-            $bag->set(self::METRIC_BUGS . ':' . $fqn, $halstead->bugs());
-            $bag->set(self::METRIC_TIME . ':' . $fqn, $halstead->time());
+            $bag = $bag
+                ->with(self::METRIC_VOLUME . ':' . $fqn, $halstead->volume())
+                ->with(self::METRIC_DIFFICULTY . ':' . $fqn, $halstead->difficulty())
+                ->with(self::METRIC_EFFORT . ':' . $fqn, $halstead->effort())
+                ->with(self::METRIC_BUGS . ':' . $fqn, $halstead->bugs())
+                ->with(self::METRIC_TIME . ':' . $fqn, $halstead->time());
         }
 
         return $bag;

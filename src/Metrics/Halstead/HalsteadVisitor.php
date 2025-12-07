@@ -79,12 +79,12 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
         foreach ($this->methodInfos as $fqn => $info) {
             $halstead = $this->metrics[$fqn] ?? HalsteadMetrics::empty();
 
-            $bag = new MetricBag();
-            $bag->set('halstead.volume', $halstead->volume());
-            $bag->set('halstead.difficulty', $halstead->difficulty());
-            $bag->set('halstead.effort', $halstead->effort());
-            $bag->set('halstead.bugs', $halstead->bugs());
-            $bag->set('halstead.time', $halstead->time());
+            $bag = (new MetricBag())
+                ->with('halstead.volume', $halstead->volume())
+                ->with('halstead.difficulty', $halstead->difficulty())
+                ->with('halstead.effort', $halstead->effort())
+                ->with('halstead.bugs', $halstead->bugs())
+                ->with('halstead.time', $halstead->time());
 
             $result[] = new MethodWithMetrics(
                 namespace: $info['namespace'],

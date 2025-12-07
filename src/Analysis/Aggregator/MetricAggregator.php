@@ -116,7 +116,7 @@ final class MetricAggregator
             $classBag = $this->applyAggregations($metricValues, $methodDefinitions, SymbolLevel::Class_);
 
             // Add method symbol count for class-level rules (distinct from methodCount quality metric)
-            $classBag->set('symbolMethodCount', \count($methodInfos));
+            $classBag = $classBag->with('symbolMethodCount', \count($methodInfos));
 
             // Store aggregated metrics for class
             $repository->add($classPath, $classBag, $firstInfo->file, 0);
@@ -167,7 +167,7 @@ final class MetricAggregator
             $namespaceBag = $this->applyAggregations($metricValues, $namespaceDefinitions, SymbolLevel::Namespace_);
 
             // Add method/class counts
-            $this->addSymbolCounts($namespaceBag, $symbolInfos);
+            $namespaceBag = $this->addSymbolCounts($namespaceBag, $symbolInfos);
 
             // Store aggregated metrics for namespace
             $firstFile = $symbolInfos[0]->file;
@@ -222,7 +222,7 @@ final class MetricAggregator
         $projectBag = $this->applyAggregations($metricValues, $projectDefinitions, SymbolLevel::Project);
 
         // Add counts
-        $this->addSymbolCounts($projectBag, $allSymbolInfos);
+        $projectBag = $this->addSymbolCounts($projectBag, $allSymbolInfos);
 
         // Store aggregated metrics for project (empty namespace = project level)
         $firstFile = $allSymbolInfos[0]->file;
@@ -446,7 +446,7 @@ final class MetricAggregator
             foreach ($definition->getStrategiesForLevel($targetLevel) as $strategy) {
                 $aggregatedValue = $this->applyStrategy($strategy, $values);
                 $aggregatedName = $definition->aggregatedName($strategy);
-                $bag->set($aggregatedName, $aggregatedValue);
+                $bag = $bag->with($aggregatedName, $aggregatedValue);
             }
         }
 
@@ -478,7 +478,7 @@ final class MetricAggregator
      *
      * @param list<SymbolInfo> $symbolInfos
      */
-    private function addSymbolCounts(MetricBag $bag, array $symbolInfos): void
+    private function addSymbolCounts(MetricBag $bag, array $symbolInfos): MetricBag
     {
         $methodCount = 0;
         $classCount = 0;
@@ -493,7 +493,8 @@ final class MetricAggregator
             }
         }
 
-        $bag->set('symbolMethodCount', $methodCount);
-        $bag->set('symbolClassCount', $classCount);
+        return $bag
+            ->with('symbolMethodCount', $methodCount)
+            ->with('symbolClassCount', $classCount);
     }
 }

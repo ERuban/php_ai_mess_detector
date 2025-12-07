@@ -43,9 +43,9 @@ final class MaintainabilityIndexCollectorTest extends TestCase
 
     public function testCalculateWithValidMetrics(): void
     {
-        $sourceBag = new MetricBag();
-        $sourceBag->set('halstead.volume', 100.0);
-        $sourceBag->set('ccn', 5);
+        $sourceBag = (new MetricBag())
+            ->with('halstead.volume', 100.0)
+            ->with('ccn', 5);
 
         $result = $this->collector->calculate($sourceBag);
 
@@ -58,9 +58,9 @@ final class MaintainabilityIndexCollectorTest extends TestCase
 
     public function testCalculateWithZeroVolume(): void
     {
-        $sourceBag = new MetricBag();
-        $sourceBag->set('halstead.volume', 0.0);
-        $sourceBag->set('ccn', 1);
+        $sourceBag = (new MetricBag())
+            ->with('halstead.volume', 0.0)
+            ->with('ccn', 1);
 
         $result = $this->collector->calculate($sourceBag);
 
@@ -82,9 +82,9 @@ final class MaintainabilityIndexCollectorTest extends TestCase
 
     public function testCalculateWithHighComplexity(): void
     {
-        $sourceBag = new MetricBag();
-        $sourceBag->set('halstead.volume', 500.0);
-        $sourceBag->set('ccn', 20);
+        $sourceBag = (new MetricBag())
+            ->with('halstead.volume', 500.0)
+            ->with('ccn', 20);
 
         $result = $this->collector->calculate($sourceBag);
 

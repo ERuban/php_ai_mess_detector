@@ -11,14 +11,24 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(MetricBag::class)]
 final class MetricBagTest extends TestCase
 {
-    public function testSetAndGet(): void
+    public function testWithAndGet(): void
     {
-        $bag = new MetricBag();
-        $bag->set('complexity', 5);
-        $bag->set('loc', 100.5);
+        $bag = (new MetricBag())
+            ->with('complexity', 5)
+            ->with('loc', 100.5);
 
         self::assertSame(5, $bag->get('complexity'));
         self::assertSame(100.5, $bag->get('loc'));
+    }
+
+    public function testWithReturnsNewInstance(): void
+    {
+        $original = new MetricBag();
+        $modified = $original->with('complexity', 5);
+
+        self::assertNotSame($original, $modified);
+        self::assertNull($original->get('complexity'));
+        self::assertSame(5, $modified->get('complexity'));
     }
 
     public function testGetReturnsNullForNonexistentMetric(): void
@@ -30,8 +40,7 @@ final class MetricBagTest extends TestCase
 
     public function testHas(): void
     {
-        $bag = new MetricBag();
-        $bag->set('complexity', 5);
+        $bag = (new MetricBag())->with('complexity', 5);
 
         self::assertTrue($bag->has('complexity'));
         self::assertFalse($bag->has('nonexistent'));
@@ -39,9 +48,9 @@ final class MetricBagTest extends TestCase
 
     public function testAll(): void
     {
-        $bag = new MetricBag();
-        $bag->set('complexity', 5);
-        $bag->set('loc', 100);
+        $bag = (new MetricBag())
+            ->with('complexity', 5)
+            ->with('loc', 100);
 
         self::assertSame(
             ['complexity' => 5, 'loc' => 100],
@@ -51,13 +60,13 @@ final class MetricBagTest extends TestCase
 
     public function testMerge(): void
     {
-        $bag1 = new MetricBag();
-        $bag1->set('complexity', 5);
-        $bag1->set('loc', 100);
+        $bag1 = (new MetricBag())
+            ->with('complexity', 5)
+            ->with('loc', 100);
 
-        $bag2 = new MetricBag();
-        $bag2->set('npath', 10);
-        $bag2->set('loc', 200); // Override
+        $bag2 = (new MetricBag())
+            ->with('npath', 10)
+            ->with('loc', 200); // Override
 
         $merged = $bag1->merge($bag2);
 
@@ -68,11 +77,8 @@ final class MetricBagTest extends TestCase
 
     public function testMergeDoesNotModifyOriginalBags(): void
     {
-        $bag1 = new MetricBag();
-        $bag1->set('complexity', 5);
-
-        $bag2 = new MetricBag();
-        $bag2->set('loc', 100);
+        $bag1 = (new MetricBag())->with('complexity', 5);
+        $bag2 = (new MetricBag())->with('loc', 100);
 
         $bag1->merge($bag2);
 
@@ -82,9 +88,9 @@ final class MetricBagTest extends TestCase
 
     public function testWithPrefix(): void
     {
-        $bag = new MetricBag();
-        $bag->set('complexity', 5);
-        $bag->set('loc', 100);
+        $bag = (new MetricBag())
+            ->with('complexity', 5)
+            ->with('loc', 100);
 
         $prefixed = $bag->withPrefix('method.');
 
@@ -95,9 +101,9 @@ final class MetricBagTest extends TestCase
 
     public function testSerializeAndUnserialize(): void
     {
-        $bag = new MetricBag();
-        $bag->set('complexity', 5);
-        $bag->set('loc', 100.5);
+        $bag = (new MetricBag())
+            ->with('complexity', 5)
+            ->with('loc', 100.5);
 
         $serialized = serialize($bag);
         /** @var MetricBag $unserialized */

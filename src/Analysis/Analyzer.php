@@ -186,7 +186,7 @@ final class Analyzer implements AnalyzerInterface
                 $methodMetrics[$fqn] = new MetricBag();
             }
 
-            $methodMetrics[$fqn]->set($metricName, $value);
+            $methodMetrics[$fqn] = $methodMetrics[$fqn]->with($metricName, $value);
         }
 
         // Add derived metrics to existing method symbols

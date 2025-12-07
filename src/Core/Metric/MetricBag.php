@@ -9,9 +9,16 @@ final class MetricBag
     /** @var array<string, int|float> */
     private array $metrics = [];
 
-    public function set(string $name, int|float $value): void
+    /**
+     * Returns a new MetricBag with the given metric set.
+     */
+    public function with(string $name, int|float $value): self
     {
-        $this->metrics[$name] = $value;
+        $result = new self();
+        $result->metrics = $this->metrics;
+        $result->metrics[$name] = $value;
+
+        return $result;
     }
 
     public function get(string $name): int|float|null

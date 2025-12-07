@@ -77,13 +77,14 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
         \assert($this->visitor instanceof MethodCountVisitor);
 
         foreach ($this->visitor->getClassMetrics() as $classFqn => $metrics) {
-            $bag->set(self::METRIC_METHOD_COUNT . ':' . $classFqn, $metrics->methodCount());
-            $bag->set(self::METRIC_METHOD_COUNT_TOTAL . ':' . $classFqn, $metrics->methodCountTotal);
-            $bag->set(self::METRIC_METHOD_COUNT_PUBLIC . ':' . $classFqn, $metrics->methodCountPublic);
-            $bag->set(self::METRIC_METHOD_COUNT_PROTECTED . ':' . $classFqn, $metrics->methodCountProtected);
-            $bag->set(self::METRIC_METHOD_COUNT_PRIVATE . ':' . $classFqn, $metrics->methodCountPrivate);
-            $bag->set(self::METRIC_GETTER_COUNT . ':' . $classFqn, $metrics->getterCount);
-            $bag->set(self::METRIC_SETTER_COUNT . ':' . $classFqn, $metrics->setterCount);
+            $bag = $bag
+                ->with(self::METRIC_METHOD_COUNT . ':' . $classFqn, $metrics->methodCount())
+                ->with(self::METRIC_METHOD_COUNT_TOTAL . ':' . $classFqn, $metrics->methodCountTotal)
+                ->with(self::METRIC_METHOD_COUNT_PUBLIC . ':' . $classFqn, $metrics->methodCountPublic)
+                ->with(self::METRIC_METHOD_COUNT_PROTECTED . ':' . $classFqn, $metrics->methodCountProtected)
+                ->with(self::METRIC_METHOD_COUNT_PRIVATE . ':' . $classFqn, $metrics->methodCountPrivate)
+                ->with(self::METRIC_GETTER_COUNT . ':' . $classFqn, $metrics->getterCount)
+                ->with(self::METRIC_SETTER_COUNT . ':' . $classFqn, $metrics->setterCount);
         }
 
         return $bag;
@@ -99,14 +100,14 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
         $result = [];
 
         foreach ($this->visitor->getClassMetrics() as $metrics) {
-            $bag = new MetricBag();
-            $bag->set(self::METRIC_METHOD_COUNT, $metrics->methodCount());
-            $bag->set(self::METRIC_METHOD_COUNT_TOTAL, $metrics->methodCountTotal);
-            $bag->set(self::METRIC_METHOD_COUNT_PUBLIC, $metrics->methodCountPublic);
-            $bag->set(self::METRIC_METHOD_COUNT_PROTECTED, $metrics->methodCountProtected);
-            $bag->set(self::METRIC_METHOD_COUNT_PRIVATE, $metrics->methodCountPrivate);
-            $bag->set(self::METRIC_GETTER_COUNT, $metrics->getterCount);
-            $bag->set(self::METRIC_SETTER_COUNT, $metrics->setterCount);
+            $bag = (new MetricBag())
+                ->with(self::METRIC_METHOD_COUNT, $metrics->methodCount())
+                ->with(self::METRIC_METHOD_COUNT_TOTAL, $metrics->methodCountTotal)
+                ->with(self::METRIC_METHOD_COUNT_PUBLIC, $metrics->methodCountPublic)
+                ->with(self::METRIC_METHOD_COUNT_PROTECTED, $metrics->methodCountProtected)
+                ->with(self::METRIC_METHOD_COUNT_PRIVATE, $metrics->methodCountPrivate)
+                ->with(self::METRIC_GETTER_COUNT, $metrics->getterCount)
+                ->with(self::METRIC_SETTER_COUNT, $metrics->setterCount);
 
             $result[] = new ClassWithMetrics(
                 namespace: $metrics->namespace,

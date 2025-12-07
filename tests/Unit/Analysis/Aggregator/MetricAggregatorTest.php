@@ -24,8 +24,7 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Add methods with CCN
-        $method1Metrics = new MetricBag();
-        $method1Metrics->set('ccn', 5);
+        $method1Metrics = (new MetricBag())->with('ccn', 5);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'UserService', 'find'),
             $method1Metrics,
@@ -33,8 +32,7 @@ final class MetricAggregatorTest extends TestCase
             10,
         );
 
-        $method2Metrics = new MetricBag();
-        $method2Metrics->set('ccn', 3);
+        $method2Metrics = (new MetricBag())->with('ccn', 3);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'UserService', 'save'),
             $method2Metrics,
@@ -67,8 +65,7 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Class with 3 methods
-        $method1 = new MetricBag();
-        $method1->set('ccn', 2);
+        $method1 = (new MetricBag())->with('ccn', 2);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'OrderService', 'create'),
             $method1,
@@ -76,8 +73,7 @@ final class MetricAggregatorTest extends TestCase
             10,
         );
 
-        $method2 = new MetricBag();
-        $method2->set('ccn', 5);
+        $method2 = (new MetricBag())->with('ccn', 5);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'OrderService', 'update'),
             $method2,
@@ -85,8 +81,7 @@ final class MetricAggregatorTest extends TestCase
             30,
         );
 
-        $method3 = new MetricBag();
-        $method3->set('ccn', 8);
+        $method3 = (new MetricBag())->with('ccn', 8);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'OrderService', 'delete'),
             $method3,
@@ -115,8 +110,7 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Namespace 1
-        $method1 = new MetricBag();
-        $method1->set('ccn', 4);
+        $method1 = (new MetricBag())->with('ccn', 4);
         $repository->add(
             SymbolPath::forMethod('App\\Service', 'ServiceA', 'execute'),
             $method1,
@@ -125,8 +119,7 @@ final class MetricAggregatorTest extends TestCase
         );
 
         // Namespace 2
-        $method2 = new MetricBag();
-        $method2->set('ccn', 6);
+        $method2 = (new MetricBag())->with('ccn', 6);
         $repository->add(
             SymbolPath::forMethod('App\\Repository', 'RepoA', 'find'),
             $method2,
@@ -168,9 +161,9 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Add file-level metrics only (no methods)
-        $fileMetrics = new MetricBag();
-        $fileMetrics->set('loc', 50);
-        $fileMetrics->set('classCount', 1);
+        $fileMetrics = (new MetricBag())
+            ->with('loc', 50)
+            ->with('classCount', 1);
         $repository->add(
             SymbolPath::forFile('src/Entity/User.php'),
             $fileMetrics,
@@ -204,10 +197,10 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Add file with LOC metrics
-        $file1Metrics = new MetricBag();
-        $file1Metrics->set('loc', 100);
-        $file1Metrics->set('lloc', 80);
-        $file1Metrics->set('cloc', 10);
+        $file1Metrics = (new MetricBag())
+            ->with('loc', 100)
+            ->with('lloc', 80)
+            ->with('cloc', 10);
         $repository->add(
             SymbolPath::forFile('src/Service/ServiceA.php'),
             $file1Metrics,
@@ -241,9 +234,9 @@ final class MetricAggregatorTest extends TestCase
         $repository = new InMemoryMetricRepository();
 
         // Add files with class counts
-        $file1Metrics = new MetricBag();
-        $file1Metrics->set('classCount', 2);
-        $file1Metrics->set('interfaceCount', 1);
+        $file1Metrics = (new MetricBag())
+            ->with('classCount', 2)
+            ->with('interfaceCount', 1);
         $repository->add(
             SymbolPath::forFile('src/Service/Services.php'),
             $file1Metrics,

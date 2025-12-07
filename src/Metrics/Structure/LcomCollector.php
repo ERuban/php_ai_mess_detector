@@ -63,7 +63,7 @@ final class LcomCollector extends AbstractCollector implements ClassMetricsProvi
 
         foreach ($this->visitor->getClassData() as $classFqn => $classData) {
             $lcom = $classData->calculateLcom();
-            $bag->set(self::METRIC_LCOM . ':' . $classFqn, $lcom);
+            $bag = $bag->with(self::METRIC_LCOM . ':' . $classFqn, $lcom);
         }
 
         return $bag;
@@ -79,8 +79,7 @@ final class LcomCollector extends AbstractCollector implements ClassMetricsProvi
         $result = [];
 
         foreach ($this->visitor->getClassData() as $classData) {
-            $bag = new MetricBag();
-            $bag->set(self::METRIC_LCOM, $classData->calculateLcom());
+            $bag = (new MetricBag())->with(self::METRIC_LCOM, $classData->calculateLcom());
 
             $result[] = new ClassWithMetrics(
                 namespace: $classData->namespace,

@@ -14,8 +14,7 @@ final class MethodWithMetricsTest extends TestCase
 {
     public function testGetSymbolPathForClassMethod(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 5);
+        $metrics = (new MetricBag())->with('ccn', 5);
 
         $method = new MethodWithMetrics(
             namespace: 'App\\Service',
@@ -33,8 +32,7 @@ final class MethodWithMetricsTest extends TestCase
 
     public function testGetSymbolPathForGlobalFunction(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 2);
+        $metrics = (new MetricBag())->with('ccn', 2);
 
         $method = new MethodWithMetrics(
             namespace: 'App\\Utils',
@@ -52,8 +50,7 @@ final class MethodWithMetricsTest extends TestCase
 
     public function testGetSymbolPathForGlobalFunctionWithoutNamespace(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 1);
+        $metrics = (new MetricBag())->with('ccn', 1);
 
         $method = new MethodWithMetrics(
             namespace: null,
@@ -71,8 +68,7 @@ final class MethodWithMetricsTest extends TestCase
 
     public function testGetSymbolPathReturnsNullForClosure(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 3);
+        $metrics = (new MetricBag())->with('ccn', 3);
 
         $method = new MethodWithMetrics(
             namespace: 'App\\Service',
@@ -102,8 +98,7 @@ final class MethodWithMetricsTest extends TestCase
 
     public function testPropertiesAreAccessible(): void
     {
-        $metrics = new MetricBag();
-        $metrics->set('ccn', 7);
+        $metrics = (new MetricBag())->with('ccn', 7);
 
         $method = new MethodWithMetrics(
             namespace: 'App\\Domain',
