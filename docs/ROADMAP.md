@@ -244,9 +244,10 @@ IMPROVEMENT #6 (MetricBag immutable)
 
 > Критические исправления. Можно делать параллельно с Phase 7.
 
-- [ ] **#1** Заменить `\assert()` на instanceof в Rules
+- [x] **#1** Заменить `\assert()` на instanceof в Rules
   - Файлы: ComplexityRule, SizeRule, MaintainabilityRule, InheritanceRule, LcomRule
-  - DoD: нет assert() в Rules
+  - Заменено на: throw InvalidArgumentException в конструкторе, instanceof check в analyze методах
+  - DoD: нет assert() в Rules ✅
 
 - [ ] **#2** Добавить unit-тесты для MaintainabilityRule
   - Файл: `tests/Unit/Rules/Maintainability/MaintainabilityRuleTest.php`

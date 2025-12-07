@@ -11,6 +11,7 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
+use InvalidArgumentException;
 
 /**
  * Rule that checks LCOM (Lack of Cohesion of Methods) at class level.
@@ -27,7 +28,11 @@ final class LcomRule extends AbstractRule
     public function __construct(
         RuleOptionsInterface $options,
     ) {
-        \assert($options instanceof LcomOptions);
+        if (!$options instanceof LcomOptions) {
+            throw new InvalidArgumentException(
+                \sprintf('Expected %s, got %s', LcomOptions::class, $options::class),
+            );
+        }
         parent::__construct($options);
     }
 
@@ -59,9 +64,7 @@ final class LcomRule extends AbstractRule
      */
     public function analyze(AnalysisContext $context): array
     {
-        \assert($this->options instanceof LcomOptions);
-
-        if (!$this->options->isEnabled()) {
+        if (!$this->options instanceof LcomOptions || !$this->options->isEnabled()) {
             return [];
         }
 

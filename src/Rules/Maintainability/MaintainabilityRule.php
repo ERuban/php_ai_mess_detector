@@ -11,6 +11,7 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
+use InvalidArgumentException;
 
 /**
  * Rule that checks Maintainability Index at method level.
@@ -28,7 +29,11 @@ final class MaintainabilityRule extends AbstractRule
     public function __construct(
         RuleOptionsInterface $options,
     ) {
-        \assert($options instanceof MaintainabilityOptions);
+        if (!$options instanceof MaintainabilityOptions) {
+            throw new InvalidArgumentException(
+                \sprintf('Expected %s, got %s', MaintainabilityOptions::class, $options::class),
+            );
+        }
         parent::__construct($options);
     }
 
@@ -60,9 +65,7 @@ final class MaintainabilityRule extends AbstractRule
      */
     public function analyze(AnalysisContext $context): array
     {
-        \assert($this->options instanceof MaintainabilityOptions);
-
-        if (!$this->options->isEnabled()) {
+        if (!$this->options instanceof MaintainabilityOptions || !$this->options->isEnabled()) {
             return [];
         }
 
