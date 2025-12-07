@@ -1,0 +1,147 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Metrics\Structure;
+
+use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricDefinition;
+use AiMessDetector\Core\Metric\SymbolLevel;
+use AiMessDetector\Metrics\AbstractCollector;
+use Override;
+use PhpParser\Node;
+use SplFileInfo;
+
+/**
+ * Collects method count metrics for classes.
+ *
+ * Metrics per class:
+ * - methodCount: methods excluding getters/setters
+ * - methodCountTotal: all methods
+ * - methodCountPublic: public methods (excluding getters/setters)
+ * - methodCountProtected: protected methods (excluding getters/setters)
+ * - methodCountPrivate: private methods (excluding getters/setters)
+ * - getterCount: getter methods (get*, is*, has*)
+ * - setterCount: setter methods (set*)
+ *
+ * Anonymous classes are ignored.
+ */
+final class MethodCountCollector extends AbstractCollector
+{
+    private const NAME = 'method-count';
+
+    private const METRIC_METHOD_COUNT = 'methodCount';
+    private const METRIC_METHOD_COUNT_TOTAL = 'methodCountTotal';
+    private const METRIC_METHOD_COUNT_PUBLIC = 'methodCountPublic';
+    private const METRIC_METHOD_COUNT_PROTECTED = 'methodCountProtected';
+    private const METRIC_METHOD_COUNT_PRIVATE = 'methodCountPrivate';
+    private const METRIC_GETTER_COUNT = 'getterCount';
+    private const METRIC_SETTER_COUNT = 'setterCount';
+
+    public function __construct()
+    {
+        $this->visitor = new MethodCountVisitor();
+    }
+
+    public function getName(): string
+    {
+        return self::NAME;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function provides(): array
+    {
+        return [
+            self::METRIC_METHOD_COUNT,
+            self::METRIC_METHOD_COUNT_TOTAL,
+            self::METRIC_METHOD_COUNT_PUBLIC,
+            self::METRIC_METHOD_COUNT_PROTECTED,
+            self::METRIC_METHOD_COUNT_PRIVATE,
+            self::METRIC_GETTER_COUNT,
+            self::METRIC_SETTER_COUNT,
+        ];
+    }
+
+    /**
+     * @param Node[] $ast
+     */
+    public function collect(SplFileInfo $file, array $ast): MetricBag
+    {
+        $bag = new MetricBag();
+
+        \assert($this->visitor instanceof MethodCountVisitor);
+
+        foreach ($this->visitor->getClassMetrics() as $classFqn => $metrics) {
+            $bag->set(self::METRIC_METHOD_COUNT . ':' . $classFqn, $metrics->methodCount());
+            $bag->set(self::METRIC_METHOD_COUNT_TOTAL . ':' . $classFqn, $metrics->methodCountTotal);
+            $bag->set(self::METRIC_METHOD_COUNT_PUBLIC . ':' . $classFqn, $metrics->methodCountPublic);
+            $bag->set(self::METRIC_METHOD_COUNT_PROTECTED . ':' . $classFqn, $metrics->methodCountProtected);
+            $bag->set(self::METRIC_METHOD_COUNT_PRIVATE . ':' . $classFqn, $metrics->methodCountPrivate);
+            $bag->set(self::METRIC_GETTER_COUNT . ':' . $classFqn, $metrics->getterCount);
+            $bag->set(self::METRIC_SETTER_COUNT . ':' . $classFqn, $metrics->setterCount);
+        }
+
+        return $bag;
+    }
+
+    /**
+     * @return list<MetricDefinition>
+     */
+    #[Override]
+    public function getMetricDefinitions(): array
+    {
+        $aggregations = [
+            SymbolLevel::Namespace_->value => [
+                AggregationStrategy::Sum,
+                AggregationStrategy::Average,
+                AggregationStrategy::Max,
+            ],
+            SymbolLevel::Project->value => [
+                AggregationStrategy::Sum,
+                AggregationStrategy::Average,
+                AggregationStrategy::Max,
+            ],
+        ];
+
+        return [
+            new MetricDefinition(
+                name: self::METRIC_METHOD_COUNT,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_METHOD_COUNT_TOTAL,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_METHOD_COUNT_PUBLIC,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_METHOD_COUNT_PROTECTED,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_METHOD_COUNT_PRIVATE,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_GETTER_COUNT,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_SETTER_COUNT,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+        ];
+    }
+}

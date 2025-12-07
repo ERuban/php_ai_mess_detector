@@ -43,13 +43,22 @@ use AiMessDetector\Metrics\Halstead\HalsteadCollector;
 use AiMessDetector\Metrics\Maintainability\MaintainabilityIndexCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
 use AiMessDetector\Metrics\Size\LocCollector;
+use AiMessDetector\Metrics\Structure\InheritanceDepthCollector;
+use AiMessDetector\Metrics\Structure\LcomCollector;
+use AiMessDetector\Metrics\Structure\MethodCountCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
+use AiMessDetector\Rules\Maintainability\MaintainabilityOptions;
+use AiMessDetector\Rules\Maintainability\MaintainabilityRule;
 use AiMessDetector\Rules\Size\SizeOptions;
 use AiMessDetector\Rules\Size\SizeRule;
+use AiMessDetector\Rules\Structure\InheritanceOptions;
+use AiMessDetector\Rules\Structure\InheritanceRule;
+use AiMessDetector\Rules\Structure\LcomOptions;
+use AiMessDetector\Rules\Structure\LcomRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -225,6 +234,15 @@ final class ContainerFactory
         $container->register(HalsteadCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
+        $container->register(MethodCountCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
+        $container->register(LcomCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
+        $container->register(InheritanceDepthCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
         // Derived collectors (compute from base metrics)
         $container->register(MaintainabilityIndexCollector::class)
             ->addTag(CollectorCompilerPass::TAG_DERIVED);
@@ -262,6 +280,39 @@ final class ContainerFactory
 
         $container->register(SizeRule::class)
             ->setArguments([new Reference('aimd.rule.size.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // MaintainabilityRule (method level)
+        $container->register('aimd.rule.maintainability.options', MaintainabilityOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([MaintainabilityRule::NAME, MaintainabilityOptions::class])
+            ->setLazy(true);
+
+        $container->register(MaintainabilityRule::class)
+            ->setArguments([new Reference('aimd.rule.maintainability.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // LcomRule (class level)
+        $container->register('aimd.rule.lcom.options', LcomOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([LcomRule::NAME, LcomOptions::class])
+            ->setLazy(true);
+
+        $container->register(LcomRule::class)
+            ->setArguments([new Reference('aimd.rule.lcom.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // InheritanceRule (class level)
+        $container->register('aimd.rule.inheritance.options', InheritanceOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([InheritanceRule::NAME, InheritanceOptions::class])
+            ->setLazy(true);
+
+        $container->register(InheritanceRule::class)
+            ->setArguments([new Reference('aimd.rule.inheritance.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
     }
