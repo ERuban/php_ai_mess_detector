@@ -12,7 +12,7 @@ use RuntimeException;
  * Stores configuration in memory, allowing it to be set at runtime
  * (e.g., after CLI parsing) and accessed by services.
  */
-final class ConfigurationProvider implements ConfigurationProviderInterface
+final class ConfigurationHolder implements ConfigurationProviderInterface
 {
     private ?AnalysisConfiguration $configuration = null;
 

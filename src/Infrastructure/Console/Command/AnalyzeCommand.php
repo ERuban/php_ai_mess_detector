@@ -6,7 +6,6 @@ namespace AiMessDetector\Infrastructure\Console\Command;
 
 use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
@@ -177,11 +176,9 @@ final class AnalyzeCommand extends Command
      */
     private function configureRuntime(AnalysisConfiguration $config, array $ruleOptions): void
     {
-        // Update ConfigurationProvider with merged config
-        if ($this->configurationProvider instanceof ConfigurationProvider) {
-            $this->configurationProvider->setConfiguration($config);
-            $this->configurationProvider->setRuleOptions($ruleOptions);
-        }
+        // Update ConfigurationHolder with merged config
+        $this->configurationProvider->setConfiguration($config);
+        $this->configurationProvider->setRuleOptions($ruleOptions);
 
         // Update RuleOptionsFactory with CLI options
         foreach ($ruleOptions as $ruleName => $options) {

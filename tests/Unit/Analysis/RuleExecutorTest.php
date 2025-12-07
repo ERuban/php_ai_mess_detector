@@ -6,7 +6,7 @@ namespace AiMessDetector\Tests\Unit\Analysis;
 
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\HierarchicalRuleInterface;
 use AiMessDetector\Core\Rule\RuleInterface;
@@ -160,9 +160,9 @@ final class RuleExecutorTest extends TestCase
         self::assertSame([], $executor->getActiveRules());
     }
 
-    private function createConfiguredProvider(?AnalysisConfiguration $config = null): ConfigurationProvider
+    private function createConfiguredProvider(?AnalysisConfiguration $config = null): ConfigurationHolder
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
         $provider->setConfiguration($config ?? new AnalysisConfiguration());
 
         return $provider;

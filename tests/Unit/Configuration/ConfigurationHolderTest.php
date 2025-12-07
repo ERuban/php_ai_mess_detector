@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Configuration;
 
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationHolder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-#[CoversClass(ConfigurationProvider::class)]
-final class ConfigurationProviderTest extends TestCase
+#[CoversClass(ConfigurationHolder::class)]
+final class ConfigurationHolderTest extends TestCase
 {
     public function testInitiallyHasNoConfiguration(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
 
         self::assertFalse($provider->hasConfiguration());
     }
 
     public function testGetConfigurationThrowsWhenNotSet(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Configuration not set');
@@ -32,7 +32,7 @@ final class ConfigurationProviderTest extends TestCase
 
     public function testSetAndGetConfiguration(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
         $config = new AnalysisConfiguration(
             cacheDir: '/custom/cache',
             format: 'json',
@@ -46,14 +46,14 @@ final class ConfigurationProviderTest extends TestCase
 
     public function testRuleOptionsInitiallyEmpty(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
 
         self::assertSame([], $provider->getRuleOptions());
     }
 
     public function testSetAndGetRuleOptions(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
         $options = [
             'cyclomatic-complexity' => ['threshold' => 15],
             'namespace-size' => ['max_classes' => 20],
@@ -66,7 +66,7 @@ final class ConfigurationProviderTest extends TestCase
 
     public function testConfigurationCanBeReplaced(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
         $config1 = new AnalysisConfiguration(format: 'text');
         $config2 = new AnalysisConfiguration(format: 'json');
 
@@ -78,7 +78,7 @@ final class ConfigurationProviderTest extends TestCase
 
     public function testRuleOptionsCanBeReplaced(): void
     {
-        $provider = new ConfigurationProvider();
+        $provider = new ConfigurationHolder();
 
         $provider->setRuleOptions(['rule1' => ['a' => 1]]);
         $provider->setRuleOptions(['rule2' => ['b' => 2]]);

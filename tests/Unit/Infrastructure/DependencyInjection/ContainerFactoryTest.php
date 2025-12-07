@@ -6,7 +6,7 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\DependencyInjection;
 
 use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
@@ -144,13 +144,13 @@ final class ContainerFactoryTest extends TestCase
         self::assertTrue($container->isCompiled());
     }
 
-    public function testConfigurationProviderCanBeConfiguredAtRuntime(): void
+    public function testConfigurationHolderCanBeConfiguredAtRuntime(): void
     {
         $container = $this->factory->create();
 
-        // Get ConfigurationProvider and configure it
+        // Get ConfigurationHolder and configure it
         $configProvider = $container->get(ConfigurationProviderInterface::class);
-        self::assertInstanceOf(ConfigurationProvider::class, $configProvider);
+        self::assertInstanceOf(ConfigurationHolder::class, $configProvider);
 
         $config = new AnalysisConfiguration(
             cacheDir: $this->tempDir . '/cache',

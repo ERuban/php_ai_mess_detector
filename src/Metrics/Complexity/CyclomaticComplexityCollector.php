@@ -51,9 +51,7 @@ final class CyclomaticComplexityCollector extends AbstractCollector implements M
     {
         $bag = new MetricBag();
 
-        if (!$this->visitor instanceof CyclomaticComplexityVisitor) {
-            return $bag;
-        }
+        \assert($this->visitor instanceof CyclomaticComplexityVisitor);
 
         foreach ($this->visitor->getComplexities() as $fqn => $complexity) {
             $bag->set(self::METRIC_CCN . ':' . $fqn, $complexity);
@@ -67,9 +65,7 @@ final class CyclomaticComplexityCollector extends AbstractCollector implements M
      */
     public function getMethodsWithMetrics(): array
     {
-        if (!$this->visitor instanceof CyclomaticComplexityVisitor) {
-            return [];
-        }
+        \assert($this->visitor instanceof CyclomaticComplexityVisitor);
 
         return $this->visitor->getMethodsWithMetrics();
     }

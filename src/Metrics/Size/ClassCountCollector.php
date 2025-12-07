@@ -62,9 +62,7 @@ final class ClassCountCollector extends AbstractCollector
     {
         $bag = new MetricBag();
 
-        if (!$this->visitor instanceof ClassCountVisitor) {
-            return $bag;
-        }
+        \assert($this->visitor instanceof ClassCountVisitor);
 
         $bag->set(self::METRIC_CLASS_COUNT, $this->visitor->getClassCount());
         $bag->set(self::METRIC_INTERFACE_COUNT, $this->visitor->getInterfaceCount());

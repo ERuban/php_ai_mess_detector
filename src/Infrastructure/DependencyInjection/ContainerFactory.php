@@ -16,7 +16,7 @@ use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Analysis\RuleExecutorInterface;
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\Loader\YamlConfigLoader;
@@ -86,7 +86,7 @@ final class ContainerFactory
             ->setLazy(true);
 
         // Register configuration provider (runtime-configurable)
-        $this->registerConfigurationProvider($container);
+        $this->registerConfigurationHolder($container);
 
         // Register cache infrastructure
         $this->registerCache($container);
@@ -133,7 +133,7 @@ final class ContainerFactory
      * These are initialized with defaults and can be reconfigured at runtime
      * through setConfiguration()/setCliOptions() before rules are instantiated.
      */
-    private function registerConfigurationProvider(ContainerBuilder $container): void
+    private function registerConfigurationHolder(ContainerBuilder $container): void
     {
         // RuleOptionsFactory - mutable, can be configured with CLI options at runtime
         $container->register(RuleOptionsFactory::class)
@@ -141,8 +141,8 @@ final class ContainerFactory
             ->setPublic(true);
         $container->set(RuleOptionsFactory::class, new RuleOptionsFactory());
 
-        // ConfigurationProvider - mutable, configured at runtime with merged config
-        $configProvider = new ConfigurationProvider();
+        // ConfigurationHolder - mutable, configured at runtime with merged config
+        $configProvider = new ConfigurationHolder();
         $configProvider->setConfiguration(new AnalysisConfiguration());
 
         $container->register(ConfigurationProviderInterface::class)
@@ -283,7 +283,7 @@ final class ContainerFactory
             ]);
         $container->setAlias(RuleExecutorInterface::class, RuleExecutor::class);
 
-        // Analyzer uses RuleExecutor and ConfigurationProvider
+        // Analyzer uses RuleExecutor and ConfigurationHolder
         $container->register(Analyzer::class)
             ->setArguments([
                 '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),

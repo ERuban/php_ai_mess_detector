@@ -10,7 +10,7 @@ use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
-use AiMessDetector\Configuration\ConfigurationProvider;
+use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
@@ -248,7 +248,7 @@ PHP
      */
     private function createAnalyzer(array $rules): Analyzer
     {
-        $configurationProvider = new ConfigurationProvider();
+        $configurationProvider = new ConfigurationHolder();
         $configurationProvider->setConfiguration(new AnalysisConfiguration());
         $configurationProvider->setRuleOptions([]);
 

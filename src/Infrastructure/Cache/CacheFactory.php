@@ -10,7 +10,7 @@ use AiMessDetector\Configuration\ConfigurationProviderInterface;
  * Factory for creating cache instance based on runtime configuration.
  *
  * This enables lazy cache creation — the cache directory is determined
- * from ConfigurationProvider at the moment of first cache access.
+ * from ConfigurationHolder at the moment of first cache access.
  */
 final class CacheFactory
 {
