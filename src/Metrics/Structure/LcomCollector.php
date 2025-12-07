@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AiMessDetector\Metrics\Structure;
 
 use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
+use AiMessDetector\Core\Metric\ClassWithMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricDefinition;
 use AiMessDetector\Core\Metric\SymbolLevel;
@@ -27,7 +29,7 @@ use SplFileInfo;
  *
  * Anonymous classes are ignored.
  */
-final class LcomCollector extends AbstractCollector
+final class LcomCollector extends AbstractCollector implements ClassMetricsProviderInterface
 {
     private const NAME = 'lcom';
     private const METRIC_LCOM = 'lcom';
@@ -65,6 +67,30 @@ final class LcomCollector extends AbstractCollector
         }
 
         return $bag;
+    }
+
+    /**
+     * @return list<ClassWithMetrics>
+     */
+    public function getClassesWithMetrics(): array
+    {
+        \assert($this->visitor instanceof LcomVisitor);
+
+        $result = [];
+
+        foreach ($this->visitor->getClassData() as $classData) {
+            $bag = new MetricBag();
+            $bag->set(self::METRIC_LCOM, $classData->calculateLcom());
+
+            $result[] = new ClassWithMetrics(
+                namespace: $classData->namespace,
+                class: $classData->className,
+                line: $classData->line,
+                metrics: $bag,
+            );
+        }
+
+        return $result;
     }
 
     /**

@@ -115,8 +115,8 @@ final class MetricAggregator
             // Apply aggregation strategies and create MetricBag for class
             $classBag = $this->applyAggregations($metricValues, $methodDefinitions, SymbolLevel::Class_);
 
-            // Add method count for class-level rules
-            $classBag->set('methodCount', \count($methodInfos));
+            // Add method symbol count for class-level rules (distinct from methodCount quality metric)
+            $classBag->set('symbolMethodCount', \count($methodInfos));
 
             // Store aggregated metrics for class
             $repository->add($classPath, $classBag, $firstInfo->file, 0);
@@ -350,6 +350,7 @@ final class MetricAggregator
      * Collects metric values for namespace/project aggregation.
      *
      * For Method-collected metrics, reads from Class level (ccn.sum, ccn.avg, etc.)
+     * For Class-collected metrics, reads directly from Class level.
      * For File-collected metrics, reads directly from File level.
      *
      * @param list<SymbolInfo> $symbolInfos Class/Method symbols
@@ -376,21 +377,27 @@ final class MetricAggregator
             $bag = $repository->get($path);
 
             foreach ($definitions as $definition) {
-                // Only read from Class symbols for Method-collected metrics
-                if ($definition->collectedAt !== SymbolLevel::Method) {
-                    continue;
-                }
-
-                // Must be a class symbol (not method)
+                // Must be a class symbol (not method) for class/method-level metrics
                 if ($path->type === null || $path->member !== null) {
                     continue;
                 }
 
-                // Read aggregated value from class
-                $sumValue = $bag->get($definition->aggregatedName(AggregationStrategy::Sum));
+                // For Method-collected metrics, read aggregated sum from class
+                if ($definition->collectedAt === SymbolLevel::Method) {
+                    $sumValue = $bag->get($definition->aggregatedName(AggregationStrategy::Sum));
 
-                if ($sumValue !== null) {
-                    $values[$definition->name][] = $sumValue;
+                    if ($sumValue !== null) {
+                        $values[$definition->name][] = $sumValue;
+                    }
+                }
+
+                // For Class-collected metrics, read directly from class
+                if ($definition->collectedAt === SymbolLevel::Class_) {
+                    $value = $bag->get($definition->name);
+
+                    if ($value !== null) {
+                        $values[$definition->name][] = $value;
+                    }
                 }
             }
         }
@@ -486,7 +493,7 @@ final class MetricAggregator
             }
         }
 
-        $bag->set('methodCount', $methodCount);
-        $bag->set('classCount.counted', $classCount);
+        $bag->set('symbolMethodCount', $methodCount);
+        $bag->set('symbolClassCount', $classCount);
     }
 }

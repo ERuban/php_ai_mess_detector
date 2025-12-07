@@ -76,7 +76,11 @@ final class LcomVisitor extends NodeVisitorAbstract implements ResettableVisitor
             // Only create data for named classes
             if ($className !== null) {
                 $fqn = $this->buildClassFqn($className);
-                $this->classData[$fqn] = new LcomClassData();
+                $this->classData[$fqn] = new LcomClassData(
+                    namespace: $this->currentNamespace,
+                    className: $className,
+                    line: $node->getStartLine(),
+                );
             }
 
             return null;

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AiMessDetector\Metrics\Structure;
 
 use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
+use AiMessDetector\Core\Metric\ClassWithMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricDefinition;
 use AiMessDetector\Core\Metric\SymbolLevel;
@@ -28,7 +30,7 @@ use SplFileInfo;
  *
  * Anonymous classes are ignored.
  */
-final class InheritanceDepthCollector extends AbstractCollector
+final class InheritanceDepthCollector extends AbstractCollector implements ClassMetricsProviderInterface
 {
     private const NAME = 'inheritance-depth';
     private const METRIC_DIT = 'dit';
@@ -134,6 +136,33 @@ final class InheritanceDepthCollector extends AbstractCollector
         }
 
         return $bag;
+    }
+
+    /**
+     * @return list<ClassWithMetrics>
+     */
+    public function getClassesWithMetrics(): array
+    {
+        \assert($this->visitor instanceof InheritanceDepthVisitor);
+
+        $result = [];
+        $classParents = $this->visitor->getClassParents();
+
+        foreach ($this->visitor->getClassInfo() as $classFqn => $info) {
+            $dit = $this->calculateDit($classFqn, $classParents);
+
+            $bag = new MetricBag();
+            $bag->set(self::METRIC_DIT, $dit);
+
+            $result[] = new ClassWithMetrics(
+                namespace: $info->namespace,
+                class: $info->className,
+                line: $info->line,
+                metrics: $bag,
+            );
+        }
+
+        return $result;
     }
 
     /**

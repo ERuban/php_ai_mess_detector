@@ -14,6 +14,7 @@ Metrics — коллекторы, которые собирают метрики
 ```
 Metrics/
 ├── AbstractCollector.php                # Базовый класс
+├── ResettableVisitorInterface.php       # Интерфейс для сброса visitor'ов
 ├── Complexity/
 │   ├── CyclomaticComplexityCollector.php
 │   └── CyclomaticComplexityVisitor.php
@@ -22,8 +23,22 @@ Metrics/
 │   ├── LocVisitor.php
 │   ├── ClassCountCollector.php          # Подсчёт классов
 │   └── ClassCountVisitor.php
-└── Halstead/                            # [PLANNED]
-    └── HalsteadCollector.php            # [PLANNED]
+├── Halstead/
+│   ├── HalsteadCollector.php            # Halstead метрики
+│   └── HalsteadVisitor.php
+├── Maintainability/
+│   ├── MaintainabilityIndexCollector.php  # Maintainability Index (derived)
+│   └── MaintainabilityIndexCalculator.php
+└── Structure/
+    ├── MethodCountCollector.php         # Подсчёт методов
+    ├── MethodCountVisitor.php
+    ├── MethodCountMetrics.php
+    ├── LcomCollector.php                # LCOM4 (Lack of Cohesion of Methods)
+    ├── LcomVisitor.php
+    ├── LcomClassData.php
+    ├── InheritanceDepthCollector.php    # DIT (Depth of Inheritance Tree)
+    ├── InheritanceDepthVisitor.php
+    └── InheritanceClassInfo.php
 ```
 
 ---
@@ -37,6 +52,10 @@ Metrics/
 - `getVisitor(): NodeVisitorAbstract` — visitor для AST
 - `collect(SplFileInfo $file, array $ast): MetricBag` — сбор после обхода
 - `reset(): void` — сброс состояния между файлами
+
+**Опциональные интерфейсы:**
+- `MethodMetricsProviderInterface` — предоставляет метрики на уровне методов
+- `ClassMetricsProviderInterface` — предоставляет метрики на уровне классов
 
 **Теги DI:** `aimd.collector`
 
@@ -55,8 +74,8 @@ Metrics/
 | `Sum` | Сумма значений | `loc.sum`, `ccn.sum` |
 | `Average` | Среднее арифметическое | `ccn.avg`, `loc.avg` |
 | `Max` | Максимум | `ccn.max` |
-| `Min` | Минимум | `ccn.min` |
-| `Count` | Количество элементов | `methodCount` |
+| `Min` | Минимум | `mi.min` |
+| `Count` | Количество элементов | — |
 
 ### SymbolLevel (Enum)
 
@@ -73,7 +92,7 @@ Project
 
 | Уровень | Описание |
 |---------|----------|
-| `Method` | Метод или функция (leaf-level для CCN) |
+| `Method` | Метод или функция (leaf-level для CCN, Halstead, MI) |
 | `Class_` | Класс, интерфейс, трейт, enum |
 | `File` | Файл (для LOC, classCount) |
 | `Namespace_` | Namespace (агрегация) |
@@ -102,6 +121,10 @@ Project
 | `ccn` (Method) | `ccn.sum`, `ccn.avg`, `ccn.max` |
 | `loc` (File) | `loc.sum`, `loc.avg` |
 | `classCount` (File) | `classCount.sum` |
+| `methodCount` (Class) | `methodCount.sum`, `methodCount.avg`, `methodCount.max` |
+| `lcom` (Class) | `lcom.avg`, `lcom.max` |
+| `dit` (Class) | `dit.avg`, `dit.max` |
+| `mi` (Method) | `mi.avg`, `mi.min` |
 
 ---
 
@@ -132,17 +155,6 @@ CC = 1 + количество точек ветвления:
 | `?:` (тернарный) | +1 |
 | `??` (null coalescing) | +1 (опционально) |
 | `?->` (nullsafe) | +1 (опционально) |
-
-### Visitor
-
-Обрабатывает:
-- `ClassMethod`, `Function_` — начало/конец метода
-- Точки ветвления согласно таблице
-
-### MetricBag
-
-Для каждого метода:
-- `ccn` — значение CC (хранится в MetricBag метода)
 
 ### MetricDefinition
 
@@ -177,21 +189,9 @@ new MetricDefinition(
 | `lloc` | Логические строки (без пустых и комментариев) |
 | `cloc` | Строки комментариев |
 
-### Алгоритм
-
-1. Подсчёт общих строк файла
-2. Анализ токенов для CLOC (`T_COMMENT`, `T_DOC_COMMENT`)
-3. LLOC = LOC - пустые строки - CLOC
-
-### MetricBag
-
-Для файла:
-- `loc`, `lloc`, `cloc` — хранятся в MetricBag файла
-
 ### MetricDefinition
 
 ```php
-// Для каждой метрики (loc, lloc, cloc):
 new MetricDefinition(
     name: 'loc', // аналогично для 'lloc', 'cloc'
     collectedAt: SymbolLevel::File,
@@ -221,15 +221,9 @@ new MetricDefinition(
 - `Trait_`
 - `Enum_`
 
-### MetricBag
-
-Для файла:
-- `classCount`, `interfaceCount`, `traitCount`, `enumCount` — хранятся в MetricBag файла
-
 ### MetricDefinition
 
 ```php
-// Для каждой метрики (classCount, interfaceCount, traitCount, enumCount):
 new MetricDefinition(
     name: 'classCount', // аналогично для остальных
     collectedAt: SymbolLevel::File,
@@ -242,16 +236,14 @@ new MetricDefinition(
 
 ---
 
-## Коллектор: Halstead [PLANNED]
-
-> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
+## Коллектор: Halstead
 
 ### Характеристики
 
 | Атрибут | Значение |
 |---------|----------|
 | Name | `halstead` |
-| Provides | `halsteadVolume`, `halsteadDifficulty`, `halsteadEffort`, `halsteadBugs`, `halsteadTime` |
+| Provides | `halstead.volume`, `halstead.difficulty`, `halstead.effort`, `halstead.bugs`, `halstead.time` |
 
 ### Метрики
 
@@ -284,6 +276,203 @@ new MetricDefinition(
 - Константы: `true`, `false`, `null`, числа, строки
 - Имена: классы, функции, методы
 
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'halstead.volume',
+    collectedAt: SymbolLevel::Method,
+    aggregations: [
+        SymbolLevel::Class_->value => [Average, Max],
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: Maintainability Index (Derived)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `maintainability-index` |
+| Type | `DerivedCollectorInterface` |
+| Requires | `halstead`, `cyclomatic-complexity` |
+| Provides | `mi` |
+
+### Формула
+
+```
+MI = 171 - 5.2×ln(V) - 0.23×CCN - 16.2×ln(LOC)
+```
+
+Где:
+- V — Halstead Volume
+- CCN — Cyclomatic Complexity
+- LOC — Lines of Code (estimated from volume)
+
+Нормализуется к 0-100.
+
+### Интерпретация
+
+| Значение MI | Качество |
+|-------------|----------|
+| 85-100 | Отличная поддерживаемость |
+| 65-84 | Хорошая поддерживаемость |
+| 20-64 | Средняя поддерживаемость |
+| 0-19 | Плохая поддерживаемость |
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'mi',
+    collectedAt: SymbolLevel::Method,
+    aggregations: [
+        SymbolLevel::Class_->value => [Average, Min],
+        SymbolLevel::Namespace_->value => [Average, Min],
+        SymbolLevel::Project->value => [Average, Min],
+    ],
+)
+```
+
+---
+
+## Коллектор: Method Count
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `method-count` |
+| Provides | `methodCount`, `methodCountTotal`, `methodCountPublic`, `methodCountProtected`, `methodCountPrivate`, `getterCount`, `setterCount` |
+
+### Метрики
+
+| Метрика | Описание |
+|---------|----------|
+| `methodCount` | Методы без геттеров/сеттеров |
+| `methodCountTotal` | Все методы |
+| `methodCountPublic` | Public методы (без геттеров/сеттеров) |
+| `methodCountProtected` | Protected методы (без геттеров/сеттеров) |
+| `methodCountPrivate` | Private методы (без геттеров/сеттеров) |
+| `getterCount` | Геттеры (get*, is*, has*) |
+| `setterCount` | Сеттеры (set*) |
+
+### Определение геттеров/сеттеров
+
+- **Геттеры**: методы, начинающиеся с `get`, `is`, `has` (case-insensitive)
+- **Сеттеры**: методы, начинающиеся с `set` (case-insensitive)
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'methodCount',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Sum, Average, Max],
+        SymbolLevel::Project->value => [Sum, Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: LCOM (Lack of Cohesion of Methods)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `lcom` |
+| Provides | `lcom` |
+
+### Алгоритм LCOM4
+
+LCOM4 — количество связных компонентов в графе, где:
+- **Вершины** = методы класса
+- **Рёбра** = связи между методами, использующими общие свойства
+
+Граф строится так:
+1. Для каждого метода собираются обращения к `$this->property`
+2. Два метода связаны, если оба обращаются хотя бы к одному общему свойству
+3. Подсчитывается количество связных компонентов (BFS)
+
+### Интерпретация
+
+| LCOM | Описание |
+|------|----------|
+| 0 | Класс без методов |
+| 1 | Идеально связный класс |
+| 2+ | Класс можно разбить на N частей |
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'lcom',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: Inheritance Depth (DIT)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `inheritance-depth` |
+| Provides | `dit` |
+
+### Алгоритм
+
+DIT (Depth of Inheritance Tree) — глубина класса в иерархии наследования:
+- Классы без родителей: DIT = 0
+- Классы со стандартным PHP родителем (Exception и т.д.): DIT = 1
+- Для других: рекурсивный подсчёт через цепочку наследования
+
+### Стандартные PHP классы
+
+Считаются корневыми (DIT = 0 при наследовании от них):
+- `Exception`, `Error` и их подклассы
+- `stdClass`
+- `DateTime`, `DateTimeImmutable`
+- `SplFileInfo`, `ArrayObject`, `ArrayIterator`
+- Reflection-классы
+- PDO-классы
+- И другие встроенные классы PHP
+
+### Интерпретация
+
+| DIT | Описание |
+|-----|----------|
+| 0-2 | Нормально |
+| 3-4 | Внимание |
+| 5+ | Слишком глубокая иерархия |
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'dit',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
 ---
 
 ## Создание нового коллектора
@@ -291,12 +480,14 @@ new MetricDefinition(
 ### Чеклист
 
 1. [ ] Создать класс `{Name}Collector` в соответствующей категории
-2. [ ] Создать `{Name}Visitor` для обхода AST
+2. [ ] Создать `{Name}Visitor` для обхода AST (с ResettableVisitorInterface)
 3. [ ] Реализовать `provides(): array` — список метрик
 4. [ ] Реализовать `getMetricDefinitions(): array` — описание агрегаций
 5. [ ] Реализовать `collect()` — сбор метрик из visitor
-6. [ ] Добавить тег `aimd.collector` в DI
-7. [ ] Написать unit-тесты (включая тест на getMetricDefinitions)
+6. [ ] Для class-level метрик: реализовать `ClassMetricsProviderInterface`
+7. [ ] Для method-level метрик: реализовать `MethodMetricsProviderInterface`
+8. [ ] Добавить тег `aimd.collector` в DI
+9. [ ] Написать unit-тесты (включая тест на getMetricDefinitions)
 
 ### Соглашения по именам метрик
 
@@ -304,48 +495,20 @@ new MetricDefinition(
 
 | Уровень | Примеры ключей |
 |---------|----------------|
-| Method | `ccn` |
-| Class | `ccn.sum`, `ccn.avg`, `ccn.max` |
+| Method | `ccn`, `mi`, `halstead.volume` |
+| Class | `methodCount`, `lcom`, `dit`, `ccn.sum`, `ccn.avg`, `ccn.max` |
 | File | `loc`, `lloc`, `cloc`, `classCount` |
-| Namespace | `loc.sum`, `loc.avg`, `ccn.sum`, `classCount.sum` |
+| Namespace | `loc.sum`, `loc.avg`, `ccn.sum`, `methodCount.sum`, `lcom.max` |
 | Project | аналогично Namespace |
-
----
-
-## Этапы реализации
-
-### Этап 1: Cyclomatic Complexity
-
-1. [ ] CyclomaticComplexityVisitor
-2. [ ] CyclomaticComplexityCollector
-3. [ ] Unit-тесты
-
-**DoD:** Корректно считает CC для методов и функций
-
-### Этап 2: Class Count
-
-1. [ ] ClassCountCollector (без отдельного visitor — простой)
-2. [ ] Unit-тесты
-
-**DoD:** Считает классы/интерфейсы/трейты/enum. Анонимные классы игнорируются.
-
-### Этап 3: LOC
-
-1. [ ] LocCollector
-2. [ ] Unit-тесты
-
-### Этап 4: Halstead
-
-1. [ ] HalsteadVisitor
-2. [ ] HalsteadCollector
-3. [ ] Unit-тесты
 
 ---
 
 ## Граничные случаи
 
-- Анонимные классы → не учитывать в classCount
+- Анонимные классы → не учитывать в classCount, LCOM, DIT
 - Вложенные функции → отдельные метрики
 - Closure → учитывать как отдельный метод с generated именем
 - Файл без классов → только file-level метрики
 - Пустой файл → `loc = 0`, `classCount = 0`
+- Класс без методов → `lcom = 0`, `methodCount = 0`
+- Класс без свойств → все методы изолированы, `lcom = methodCount`

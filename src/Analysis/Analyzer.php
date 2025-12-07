@@ -11,7 +11,9 @@ use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Exception\ParseException;
+use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
+use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
 
@@ -55,6 +57,12 @@ final class Analyzer implements AnalyzerInterface
 
                 // Extract and register method-level metrics from specialized collectors
                 $this->registerMethodMetrics($repository, $file->getPathname());
+
+                // Extract and register class-level metrics from specialized collectors
+                $this->registerClassMetrics($repository, $file->getPathname());
+
+                // Extract derived metrics (like MI) from file bag and add to method symbols
+                $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
 
                 $filesAnalyzed++;
             } catch (ParseException) {
@@ -103,6 +111,113 @@ final class Analyzer implements AnalyzerInterface
                         $methodWithMetrics->line,
                     );
                 }
+            }
+        }
+    }
+
+    /**
+     * Extracts class-level metrics from collectors and registers them in repository.
+     */
+    private function registerClassMetrics(InMemoryMetricRepository $repository, string $filePath): void
+    {
+        foreach ($this->compositeCollector->getCollectors() as $collector) {
+            if ($collector instanceof ClassMetricsProviderInterface) {
+                foreach ($collector->getClassesWithMetrics() as $classWithMetrics) {
+                    $repository->add(
+                        $classWithMetrics->getSymbolPath(),
+                        $classWithMetrics->metrics,
+                        $filePath,
+                        $classWithMetrics->line,
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Extracts derived metrics from file bag and adds them to method symbols.
+     *
+     * Derived collectors store metrics with FQN suffix (e.g., "mi:Namespace\Class::method").
+     * This method extracts those metrics and adds them to the corresponding method symbols.
+     */
+    private function registerDerivedMethodMetrics(
+        InMemoryMetricRepository $repository,
+        MetricBag $fileBag,
+        string $filePath,
+    ): void {
+        // Get metric names provided by derived collectors
+        $derivedMetricNames = [];
+        foreach ($this->compositeCollector->getDerivedCollectors() as $derivedCollector) {
+            foreach ($derivedCollector->provides() as $metricName) {
+                $derivedMetricNames[$metricName] = true;
+            }
+        }
+
+        if ($derivedMetricNames === []) {
+            return;
+        }
+
+        // Group derived metrics by method FQN
+        $methodMetrics = [];
+
+        foreach ($fileBag->all() as $key => $value) {
+            // Parse key format: metricName:fqn
+            $colonPos = strpos($key, ':');
+
+            if ($colonPos === false) {
+                continue;
+            }
+
+            $metricName = substr($key, 0, $colonPos);
+
+            // Only process derived metrics
+            if (!isset($derivedMetricNames[$metricName])) {
+                continue;
+            }
+
+            $fqn = substr($key, $colonPos + 1);
+
+            // Parse FQN to determine if it's a method (contains ::)
+            if (!str_contains($fqn, '::')) {
+                continue;
+            }
+
+            if (!isset($methodMetrics[$fqn])) {
+                $methodMetrics[$fqn] = new MetricBag();
+            }
+
+            $methodMetrics[$fqn]->set($metricName, $value);
+        }
+
+        // Add derived metrics to existing method symbols
+        foreach ($methodMetrics as $fqn => $derivedBag) {
+            // Parse FQN: Namespace\Class::method
+            $doubleColonPos = strrpos($fqn, '::');
+
+            if ($doubleColonPos === false) {
+                continue;
+            }
+
+            $classPath = substr($fqn, 0, $doubleColonPos);
+            $methodName = substr($fqn, $doubleColonPos + 2);
+
+            // Extract namespace and class from class path
+            $lastBackslashPos = strrpos($classPath, '\\');
+
+            if ($lastBackslashPos === false) {
+                // No namespace
+                $namespace = '';
+                $className = $classPath;
+            } else {
+                $namespace = substr($classPath, 0, $lastBackslashPos);
+                $className = substr($classPath, $lastBackslashPos + 1);
+            }
+
+            $symbolPath = SymbolPath::forMethod($namespace, $className, $methodName);
+
+            // Only add if method symbol exists (don't create new symbols)
+            if ($repository->has($symbolPath)) {
+                $repository->add($symbolPath, $derivedBag, $filePath, 0);
             }
         }
     }

@@ -327,7 +327,7 @@ PHP
         self::assertSame(5, (int) $userServiceMetrics->get('ccn.sum'));
         self::assertSame(3, (int) $userServiceMetrics->get('ccn.max'));
         self::assertEquals(2.5, $userServiceMetrics->get('ccn.avg'));
-        self::assertSame(2, $userServiceMetrics->get('methodCount'));
+        self::assertSame(2, $userServiceMetrics->get('symbolMethodCount'));
 
         // Check class-level aggregation for OrderService
         $orderServiceMetrics = $result->metrics->get(
@@ -335,7 +335,7 @@ PHP
         );
         self::assertSame(2, (int) $orderServiceMetrics->get('ccn.sum'));
         self::assertSame(2, (int) $orderServiceMetrics->get('ccn.max'));
-        self::assertSame(1, $orderServiceMetrics->get('methodCount'));
+        self::assertSame(1, $orderServiceMetrics->get('symbolMethodCount'));
 
         // Check namespace-level aggregation for App\Service
         // Should sum class ccn.sum values: 5 + 2 = 7
@@ -343,13 +343,13 @@ PHP
 
         self::assertSame(7, (int) $nsServiceMetrics->get('ccn.sum'));
         self::assertSame(5, (int) $nsServiceMetrics->get('ccn.max')); // max of class sums
-        self::assertSame(3, $nsServiceMetrics->get('methodCount')); // 2 + 1
+        self::assertSame(3, $nsServiceMetrics->get('symbolMethodCount')); // 2 + 1
         self::assertSame(2, (int) $nsServiceMetrics->get('classCount.sum'));
 
         // Check namespace-level for App\Repository
         $nsRepoMetrics = $result->metrics->get(SymbolPath::forNamespace('App\Repository'));
         self::assertSame(1, (int) $nsRepoMetrics->get('ccn.sum'));
-        self::assertSame(1, $nsRepoMetrics->get('methodCount'));
+        self::assertSame(1, $nsRepoMetrics->get('symbolMethodCount'));
         self::assertSame(1, (int) $nsRepoMetrics->get('classCount.sum'));
 
         // Check project-level aggregation (empty namespace = project)
@@ -359,7 +359,7 @@ PHP
         $projectMetrics = $result->metrics->get(SymbolPath::forNamespace(''));
         self::assertSame(8, (int) $projectMetrics->get('ccn.sum'));
         self::assertSame(5, (int) $projectMetrics->get('ccn.max')); // max of class ccn.sum
-        self::assertSame(4, $projectMetrics->get('methodCount')); // 3 + 1
+        self::assertSame(4, $projectMetrics->get('symbolMethodCount')); // 3 + 1
     }
 
     /**

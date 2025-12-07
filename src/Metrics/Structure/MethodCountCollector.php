@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace AiMessDetector\Metrics\Structure;
 
 use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
+use AiMessDetector\Core\Metric\ClassWithMetrics;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricDefinition;
 use AiMessDetector\Core\Metric\SymbolLevel;
@@ -27,7 +29,7 @@ use SplFileInfo;
  *
  * Anonymous classes are ignored.
  */
-final class MethodCountCollector extends AbstractCollector
+final class MethodCountCollector extends AbstractCollector implements ClassMetricsProviderInterface
 {
     private const NAME = 'method-count';
 
@@ -85,6 +87,36 @@ final class MethodCountCollector extends AbstractCollector
         }
 
         return $bag;
+    }
+
+    /**
+     * @return list<ClassWithMetrics>
+     */
+    public function getClassesWithMetrics(): array
+    {
+        \assert($this->visitor instanceof MethodCountVisitor);
+
+        $result = [];
+
+        foreach ($this->visitor->getClassMetrics() as $metrics) {
+            $bag = new MetricBag();
+            $bag->set(self::METRIC_METHOD_COUNT, $metrics->methodCount());
+            $bag->set(self::METRIC_METHOD_COUNT_TOTAL, $metrics->methodCountTotal);
+            $bag->set(self::METRIC_METHOD_COUNT_PUBLIC, $metrics->methodCountPublic);
+            $bag->set(self::METRIC_METHOD_COUNT_PROTECTED, $metrics->methodCountProtected);
+            $bag->set(self::METRIC_METHOD_COUNT_PRIVATE, $metrics->methodCountPrivate);
+            $bag->set(self::METRIC_GETTER_COUNT, $metrics->getterCount);
+            $bag->set(self::METRIC_SETTER_COUNT, $metrics->setterCount);
+
+            $result[] = new ClassWithMetrics(
+                namespace: $metrics->namespace,
+                class: $metrics->className,
+                line: $metrics->line,
+                metrics: $bag,
+            );
+        }
+
+        return $result;
     }
 
     /**
