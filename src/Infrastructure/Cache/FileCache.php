@@ -133,7 +133,15 @@ final class FileCache implements CacheInterface
     {
         // Use igbinary if available
         if (\function_exists('igbinary_unserialize')) {
-            return @igbinary_unserialize($data);
+            $result = @igbinary_unserialize($data);
+
+            // igbinary_unserialize returns null on failure
+            // but null is also a valid cached value, so check if data could be valid null
+            if ($result === null && $data !== igbinary_serialize(null)) {
+                throw new RuntimeException('Failed to unserialize data with igbinary');
+            }
+
+            return $result;
         }
 
         // Suppress warnings and use error handler to detect failures

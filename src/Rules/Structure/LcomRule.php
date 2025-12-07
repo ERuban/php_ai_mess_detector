@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Rules\Structure;
+
+use AiMessDetector\Core\Rule\AnalysisContext;
+use AiMessDetector\Core\Rule\RuleCategory;
+use AiMessDetector\Core\Rule\RuleOptionsInterface;
+use AiMessDetector\Core\Symbol\SymbolType;
+use AiMessDetector\Core\Violation\Location;
+use AiMessDetector\Core\Violation\Violation;
+use AiMessDetector\Rules\AbstractRule;
+
+/**
+ * Rule that checks LCOM (Lack of Cohesion of Methods) at class level.
+ *
+ * LCOM measures how well methods in a class work together:
+ * - LCOM = 1: all methods share at least one property (cohesive)
+ * - LCOM > 1: class could potentially be split into multiple classes
+ */
+final class LcomRule extends AbstractRule
+{
+    public const string NAME = 'lcom';
+    private const string METRIC_LCOM = 'lcom';
+
+    public function __construct(
+        RuleOptionsInterface $options,
+    ) {
+        \assert($options instanceof LcomOptions);
+        parent::__construct($options);
+    }
+
+    public function getName(): string
+    {
+        return self::NAME;
+    }
+
+    public function getDescription(): string
+    {
+        return 'Checks Lack of Cohesion of Methods (high values indicate class should be split)';
+    }
+
+    public function getCategory(): RuleCategory
+    {
+        return RuleCategory::Design;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function requires(): array
+    {
+        return [self::METRIC_LCOM];
+    }
+
+    /**
+     * @return list<Violation>
+     */
+    public function analyze(AnalysisContext $context): array
+    {
+        \assert($this->options instanceof LcomOptions);
+
+        if (!$this->options->isEnabled()) {
+            return [];
+        }
+
+        $violations = [];
+
+        foreach ($context->metrics->all(SymbolType::Class_) as $classInfo) {
+            $metrics = $context->metrics->get($classInfo->symbolPath);
+            $lcom = $metrics->get(self::METRIC_LCOM);
+
+            if ($lcom === null) {
+                continue;
+            }
+
+            $lcomValue = (int) $lcom;
+            $severity = $this->options->getSeverity($lcomValue);
+
+            if ($severity !== null) {
+                $violations[] = new Violation(
+                    location: new Location($classInfo->file, $classInfo->line),
+                    symbolPath: $classInfo->symbolPath,
+                    ruleName: $this->getName(),
+                    message: \sprintf('LCOM is %d (class could be split into %d parts)', $lcomValue, $lcomValue),
+                    severity: $severity,
+                    metricValue: $lcomValue,
+                );
+            }
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @return class-string<LcomOptions>
+     */
+    public static function getOptionsClass(): string
+    {
+        return LcomOptions::class;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getCliAliases(): array
+    {
+        return [
+            'lcom-warning' => 'warning',
+            'lcom-error' => 'error',
+        ];
+    }
+}

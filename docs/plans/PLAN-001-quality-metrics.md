@@ -364,29 +364,29 @@ final class MaintainabilityRule implements HierarchicalRuleInterface
 - [x] Добавлен в ContainerFactory
 
 ### Method Counts Collector:
-- [ ] Реализован collector + visitor
-- [ ] Unit-тесты
-- [ ] Добавлен в ContainerFactory
+- [x] Реализован collector + visitor (`MethodCountCollector`, `MethodCountVisitor`, `MethodCountMetrics` VO)
+- [x] Unit-тесты (20 тестов)
+- [x] Добавлен в ContainerFactory
 
 ### LCOM Collector:
-- [ ] Реализован collector + visitor
-- [ ] Алгоритм связных компонент
-- [ ] Unit-тесты
-- [ ] Добавлен в ContainerFactory
+- [x] Реализован collector + visitor (`LcomCollector`, `LcomVisitor`, `LcomClassData` VO)
+- [x] Алгоритм связных компонент (BFS)
+- [x] Unit-тесты (18 тестов)
+- [x] Добавлен в ContainerFactory
 
 ### Inheritance Depth Collector:
-- [ ] Реализован collector + visitor
-- [ ] Unit-тесты
-- [ ] Добавлен в ContainerFactory
+- [x] Реализован collector + visitor (`InheritanceDepthCollector`, `InheritanceDepthVisitor`)
+- [x] Unit-тесты (19 тестов)
+- [x] Добавлен в ContainerFactory
 
 ### Правила:
-- [ ] `MaintainabilityRule` реализовано
-- [ ] `LcomRule` реализовано
-- [ ] `InheritanceRule` реализовано
-- [ ] Поддержка CLI-опций для настройки
+- [x] `MaintainabilityRule` реализовано (с `MaintainabilityOptions`)
+- [x] `LcomRule` реализовано (с `LcomOptions`)
+- [x] `InheritanceRule` реализовано (с `InheritanceOptions`)
+- [x] Поддержка CLI-опций для настройки (через RuleOptionsFactory)
 
 ### Общее:
-- [x] `composer check` проходит (480 тестов, 0 ошибок PHPStan, 0 violations deptrac)
+- [x] `composer check` проходит (536 тестов, 0 ошибок PHPStan, 0 violations deptrac)
 - [ ] E2E тест с реальным кодом
 - [ ] Документация в docs/METRICS.md обновлена
 
