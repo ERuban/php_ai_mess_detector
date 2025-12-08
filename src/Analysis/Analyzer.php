@@ -23,6 +23,8 @@ use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 final class Analyzer implements AnalyzerInterface
 {
@@ -46,6 +48,7 @@ final class Analyzer implements AnalyzerInterface
         iterable $globalCollectors = [],
         ?DependencyGraphBuilder $graphBuilder = null,
         private readonly ?ParallelCollector $parallelCollector = null,
+        private readonly LoggerInterface $logger = new NullLogger(),
     ) {
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
@@ -61,6 +64,10 @@ final class Analyzer implements AnalyzerInterface
     {
         $startTime = microtime(true);
 
+        $this->logger->info('Starting analysis', [
+            'paths' => \is_array($paths) ? $paths : [$paths],
+        ]);
+
         $repository = new InMemoryMetricRepository();
         $filesAnalyzed = 0;
         $filesSkipped = 0;
@@ -74,7 +81,17 @@ final class Analyzer implements AnalyzerInterface
         // Convert iterator to array for parallel processing
         $files = iterator_to_array($discovery->discover($paths), false);
 
+        $this->logger->info('Discovered files', [
+            'count' => \count($files),
+        ]);
+
         // Phase 1: Collection (metrics + dependencies)
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting collection phase', [
+            'files' => \count($files),
+            'parallel' => $this->parallelCollector !== null && \count($files) >= 10,
+        ]);
+
         // Use parallel collector if available and beneficial
         if ($this->parallelCollector !== null && \count($files) >= 10 && $this->dependencyCollector === null) {
             // Parallel collection (without dependency tracking)
@@ -89,6 +106,10 @@ final class Analyzer implements AnalyzerInterface
             // Sequential collection (with optional dependency tracking)
             foreach ($files as $file) {
                 try {
+                    $this->logger->debug('Parsing file', [
+                        'file' => $file->getPathname(),
+                    ]);
+
                     $ast = $this->fileParser->parse($file);
 
                     // Reset collectors before processing new file
@@ -114,27 +135,64 @@ final class Analyzer implements AnalyzerInterface
                     $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
 
                     $filesAnalyzed++;
-                } catch (ParseException) {
+                } catch (ParseException $e) {
+                    $this->logger->warning('Failed to parse file', [
+                        'file' => $file->getPathname(),
+                        'error' => $e->getMessage(),
+                    ]);
                     $filesSkipped++;
                 }
             }
         }
 
+        $collectionTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Collection completed', [
+            'processed' => $filesAnalyzed,
+            'errors' => $filesSkipped,
+            'duration' => \sprintf('%.2fs', $collectionTime),
+        ]);
+
         // Phase 1.5: Build dependency graph
+        $this->logger->debug('Building dependency graph');
         $graph = $this->buildDependencyGraph();
 
         // Phase 2: Aggregation
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting aggregation phase');
         $this->aggregator->aggregate($repository);
+        $aggregationTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Aggregation completed', [
+            'duration' => \sprintf('%.2fs', $aggregationTime),
+        ]);
 
         // Phase 2.5: Global context collectors (coupling metrics, etc.)
+        if ($this->sortedGlobalCollectors !== []) {
+            $this->logger->debug('Running global collectors', [
+                'count' => \count($this->sortedGlobalCollectors),
+            ]);
+        }
         $this->runGlobalCollectors($graph, $repository);
 
         // Phase 3: Analysis
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting analysis phase');
         $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
         $violations = $this->ruleExecutor->execute($context);
+        $analysisTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Analysis completed', [
+            'violations' => \count($violations),
+            'duration' => \sprintf('%.2fs', $analysisTime),
+        ]);
 
         // Phase 4: Return result
         $duration = microtime(true) - $startTime;
+
+        $this->logger->info('Analysis complete', [
+            'total_duration' => \sprintf('%.2fs', $duration),
+            'violations' => \count($violations),
+            'files_analyzed' => $filesAnalyzed,
+            'files_skipped' => $filesSkipped,
+        ]);
 
         return new AnalysisResult(
             violations: $violations,

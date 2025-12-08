@@ -51,6 +51,9 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterComp
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
+use AiMessDetector\Infrastructure\Logging\DelegatingLogger;
+use AiMessDetector\Infrastructure\Logging\LoggerFactory;
+use AiMessDetector\Infrastructure\Logging\LoggerHolder;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector;
@@ -122,6 +125,9 @@ final class ContainerFactory
         // Register configuration provider (runtime-configurable)
         $this->registerConfigurationHolder($container);
 
+        // Register logging infrastructure (runtime-configurable)
+        $this->registerLogging($container);
+
         // Register cache infrastructure
         $this->registerCache($container);
 
@@ -192,6 +198,33 @@ final class ContainerFactory
         $container->set(ConfigurationProviderInterface::class, $configProvider);
     }
 
+    /**
+     * Registers logging infrastructure.
+     *
+     * LoggerHolder is a mutable singleton that holds the current logger.
+     * It's initialized with NullLogger and can be reconfigured at runtime
+     * in AnalyzeCommand based on CLI options (-v, --log-file, etc.).
+     *
+     * DelegatingLogger proxies all log calls to LoggerHolder::getLogger(),
+     * allowing runtime logger configuration while services are created at compile time.
+     */
+    private function registerLogging(ContainerBuilder $container): void
+    {
+        // LoggerFactory for creating loggers
+        $container->register(LoggerFactory::class)
+            ->setPublic(true);
+
+        // LoggerHolder - mutable, holds current logger
+        $container->register(LoggerHolder::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(LoggerHolder::class, new LoggerHolder());
+
+        // DelegatingLogger - proxies to LoggerHolder
+        $container->register(DelegatingLogger::class)
+            ->setArguments([new Reference(LoggerHolder::class)]);
+    }
+
     private function registerCache(ContainerBuilder $container): void
     {
         $container->register(CacheKeyGenerator::class);
@@ -209,7 +242,11 @@ final class ContainerFactory
 
     private function registerParsers(ContainerBuilder $container): void
     {
-        $container->register(PhpFileParser::class);
+        $container->register(PhpFileParser::class)
+            ->setArguments([
+                '$parser' => null,
+                '$logger' => new Reference(DelegatingLogger::class),
+            ]);
 
         $container->register(CachedFileParser::class)
             ->setArguments([
@@ -438,6 +475,7 @@ final class ContainerFactory
                 '$globalCollectors' => [], // Will be set by GlobalCollectorCompilerPass
                 '$graphBuilder' => null,
                 '$parallelCollector' => new Reference(ParallelCollector::class),
+                '$logger' => new Reference(DelegatingLogger::class),
             ])
             ->setPublic(true);
 
@@ -509,6 +547,8 @@ final class ContainerFactory
                 new Reference(BaselineGenerator::class),
                 new Reference(ViolationHasher::class),
                 new Reference(SuppressionFilter::class),
+                new Reference(LoggerFactory::class),
+                new Reference(LoggerHolder::class),
             ])
             ->setPublic(true);
 

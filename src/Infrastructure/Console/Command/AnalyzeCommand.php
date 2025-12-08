@@ -24,11 +24,14 @@ use AiMessDetector\Infrastructure\Git\GitFileDiscovery;
 use AiMessDetector\Infrastructure\Git\GitScope;
 use AiMessDetector\Infrastructure\Git\GitScopeFilter;
 use AiMessDetector\Infrastructure\Git\GitScopeParser;
+use AiMessDetector\Infrastructure\Logging\LoggerFactory;
+use AiMessDetector\Infrastructure\Logging\LoggerHolder;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
 use InvalidArgumentException;
+use Psr\Log\LogLevel;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -56,6 +59,8 @@ final class AnalyzeCommand extends Command
         private readonly BaselineGenerator $baselineGenerator,
         private readonly ViolationHasher $violationHasher,
         private readonly SuppressionFilter $suppressionFilter,
+        private readonly LoggerFactory $loggerFactory,
+        private readonly LoggerHolder $loggerHolder,
     ) {
         parent::__construct();
     }
@@ -171,6 +176,19 @@ final class AnalyzeCommand extends Command
                 'w',
                 InputOption::VALUE_REQUIRED,
                 'Number of parallel workers (0 to disable, default: auto-detect)',
+            )
+            ->addOption(
+                'log-file',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Write debug log to file',
+            )
+            ->addOption(
+                'log-level',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Minimum log level (debug, info, warning, error)',
+                'info',
             );
 
         // Dynamic rule options from registry
@@ -252,6 +270,9 @@ final class AnalyzeCommand extends Command
      */
     private function doExecute(InputInterface $input, OutputInterface $output): int
     {
+        // Configure logger based on CLI options
+        $this->configureLogger($input, $output);
+
         // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
         $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
@@ -563,5 +584,41 @@ final class AnalyzeCommand extends Command
 
         // Implicit: if analyze scope is set, report scope equals analyze scope
         return $analyzeScope;
+    }
+
+    /**
+     * Configures logger based on CLI options.
+     *
+     * Creates appropriate logger using LoggerFactory and sets it in LoggerHolder
+     * so that all components (Analyzer, PhpFileParser) can use it.
+     */
+    private function configureLogger(InputInterface $input, OutputInterface $output): void
+    {
+        // Get log file path and level from CLI options
+        $logFile = $input->getOption('log-file');
+        $logLevel = $input->getOption('log-level');
+
+        // Validate log file path
+        if (!\is_string($logFile) && $logFile !== null) {
+            $logFile = null;
+        }
+
+        // Validate log level
+        if (!\is_string($logLevel)) {
+            $logLevel = LogLevel::INFO;
+        }
+
+        // Normalize log level
+        $logLevel = strtolower($logLevel);
+        $validLevels = ['debug', 'info', 'warning', 'error'];
+        if (!\in_array($logLevel, $validLevels, true)) {
+            $logLevel = LogLevel::INFO;
+        }
+
+        // Create logger
+        $logger = $this->loggerFactory->create($output, $logFile, $logLevel);
+
+        // Set logger in holder so all components can use it
+        $this->loggerHolder->setLogger($logger);
     }
 }
