@@ -47,6 +47,7 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerP
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
+use AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Coupling\AbstractnessCollector;
 use AiMessDetector\Metrics\Coupling\CouplingCollector;
@@ -241,6 +242,9 @@ final class ContainerFactory
     {
         // Base collectors (require AST traversal)
         $container->register(CyclomaticComplexityCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
+        $container->register(CognitiveComplexityCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
         $container->register(ClassCountCollector::class)
