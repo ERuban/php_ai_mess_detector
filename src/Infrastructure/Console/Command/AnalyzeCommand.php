@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\Console\Command;
 
 use AiMessDetector\Analysis\AnalyzerInterface;
+use AiMessDetector\Baseline\BaselineGenerator;
+use AiMessDetector\Baseline\BaselineLoader;
+use AiMessDetector\Baseline\BaselineWriter;
+use AiMessDetector\Baseline\Suppression\SuppressionFilter;
+use AiMessDetector\Baseline\ViolationHasher;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Exception\ConfigLoadException;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
+use AiMessDetector\Core\Violation\Filter\BaselineFilter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
@@ -40,6 +46,11 @@ final class AnalyzeCommand extends Command
         private readonly CacheFactory $cacheFactory,
         private readonly ConfigurationProviderInterface $configurationProvider,
         private readonly RuleOptionsFactory $ruleOptionsFactory,
+        private readonly BaselineLoader $baselineLoader,
+        private readonly BaselineWriter $baselineWriter,
+        private readonly BaselineGenerator $baselineGenerator,
+        private readonly ViolationHasher $violationHasher,
+        private readonly SuppressionFilter $suppressionFilter,
     ) {
         parent::__construct();
     }
@@ -83,6 +94,42 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Clear cache before analysis',
+            )
+            ->addOption(
+                'baseline',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Path to baseline file for filtering known violations',
+            )
+            ->addOption(
+                'generate-baseline',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Generate baseline file with current violations',
+            )
+            ->addOption(
+                'show-resolved',
+                null,
+                InputOption::VALUE_NONE,
+                'Show count of violations resolved since baseline',
+            )
+            ->addOption(
+                'baseline-ignore-stale',
+                null,
+                InputOption::VALUE_NONE,
+                'Ignore stale baseline entries instead of failing',
+            )
+            ->addOption(
+                'show-suppressed',
+                null,
+                InputOption::VALUE_NONE,
+                'Show suppressed violations',
+            )
+            ->addOption(
+                'no-suppression',
+                null,
+                InputOption::VALUE_NONE,
+                'Ignore suppression tags',
             );
 
         // Dynamic rule options from registry
@@ -199,21 +246,142 @@ final class AnalyzeCommand extends Command
         // Run analysis (rules are instantiated here with configured options)
         $result = $this->analyzer->analyze($paths);
 
+        // Store original violations for baseline/suppression handling
+        $violations = $result->violations;
+        $suppressedCount = 0;
+        $resolvedCount = 0;
+
+        // Handle baseline filtering
+        $baselinePath = $input->getOption('baseline');
+        if (\is_string($baselinePath) && $baselinePath !== '') {
+            $baseline = $this->baselineLoader->load($baselinePath);
+
+            // Check for stale entries (files that no longer exist)
+            $analyzedFiles = array_map(
+                fn($v) => $v->location->file,
+                $violations,
+            );
+            $staleFiles = $baseline->getStaleFiles(array_values(array_unique($analyzedFiles)));
+
+            if ($staleFiles !== []) {
+                $staleCount = 0;
+                foreach ($staleFiles as $file) {
+                    $staleCount += \count($baseline->entries[$file] ?? []);
+                }
+
+                if ($input->getOption('baseline-ignore-stale')) {
+                    $output->writeln(\sprintf(
+                        '<comment>Warning: Baseline contains %d stale entries (files no longer exist)</comment>',
+                        $staleCount,
+                    ));
+                    $output->writeln(\sprintf(
+                        '<comment>Run `bin/aimd baseline:cleanup %s` to remove them.</comment>',
+                        $baselinePath,
+                    ));
+                } else {
+                    $output->writeln(\sprintf(
+                        '<error>Error: Baseline contains %d stale entries (files no longer exist):</error>',
+                        $staleCount,
+                    ));
+                    foreach ($staleFiles as $file) {
+                        $count = \count($baseline->entries[$file] ?? []);
+                        $output->writeln(\sprintf('  - %s (%d entries)', $file, $count));
+                    }
+                    $output->writeln('');
+                    $output->writeln(\sprintf('Run `bin/aimd baseline:cleanup %s` to remove stale entries.', $baselinePath));
+                    $output->writeln('Or use --baseline-ignore-stale to continue anyway.');
+
+                    return self::FAILURE;
+                }
+            }
+
+            // Apply baseline filter
+            $baselineFilter = new BaselineFilter($baseline, $this->violationHasher);
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $baselineFilter->shouldInclude($v),
+            ));
+
+            // Show resolved violations if requested
+            if ($input->getOption('show-resolved')) {
+                $resolved = $baselineFilter->getResolvedFromBaseline($result->violations);
+                $resolvedCount = array_sum(array_map(count(...), $resolved));
+
+                if ($resolvedCount > 0) {
+                    $output->writeln(\sprintf(
+                        '<info>%d violations from baseline have been resolved!</info>',
+                        $resolvedCount,
+                    ));
+                }
+            }
+        }
+
+        // Handle suppression filtering (if not disabled)
+        if (!$input->getOption('no-suppression')) {
+            $beforeSuppression = \count($violations);
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $this->suppressionFilter->shouldInclude($v),
+            ));
+            $suppressedCount = $beforeSuppression - \count($violations);
+
+            if ($input->getOption('show-suppressed') && $suppressedCount > 0) {
+                $output->writeln(\sprintf(
+                    '<info>%d violations were suppressed by @aimd-ignore tags</info>',
+                    $suppressedCount,
+                ));
+            }
+        }
+
+        // Generate baseline if requested
+        $generateBaselinePath = $input->getOption('generate-baseline');
+        if (\is_string($generateBaselinePath) && $generateBaselinePath !== '') {
+            $baseline = $this->baselineGenerator->generate($result->violations);
+            $this->baselineWriter->write($baseline, $generateBaselinePath);
+
+            $output->writeln(\sprintf(
+                '<info>Baseline with %d violations written to %s</info>',
+                \count($result->violations),
+                $generateBaselinePath,
+            ));
+        }
+
         // Format output
         /** @var string $format */
         $format = $input->getOption('format') ?? AnalysisConfiguration::DEFAULT_FORMAT;
         $formatter = $this->formatterRegistry->get($format);
 
-        // Build and output report
+        // Build and output report with filtered violations
         $report = ReportBuilder::create()
-            ->addViolations($result->violations)
+            ->addViolations($violations)
             ->filesAnalyzed($result->filesAnalyzed)
             ->filesSkipped($result->filesSkipped)
             ->duration($result->duration)
             ->build();
         $output->write($formatter->format($report));
 
-        return $result->getExitCode();
+        // Determine exit code based on filtered violations
+        $hasErrors = false;
+        $hasWarnings = false;
+        foreach ($violations as $violation) {
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Error) {
+                $hasErrors = true;
+                break;
+            }
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Warning) {
+                $hasWarnings = true;
+            }
+        }
+
+        if ($hasErrors) {
+            return 2;
+        }
+
+        if ($hasWarnings) {
+            return 1;
+        }
+
+        return 0;
     }
 
     /**

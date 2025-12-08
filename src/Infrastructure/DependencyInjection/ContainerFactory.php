@@ -16,6 +16,11 @@ use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Analysis\RuleExecutorInterface;
+use AiMessDetector\Baseline\BaselineGenerator;
+use AiMessDetector\Baseline\BaselineLoader;
+use AiMessDetector\Baseline\BaselineWriter;
+use AiMessDetector\Baseline\Suppression\SuppressionFilter;
+use AiMessDetector\Baseline\ViolationHasher;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
@@ -34,6 +39,7 @@ use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
+use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
@@ -130,6 +136,9 @@ final class ContainerFactory
 
         // Register formatters
         $this->registerFormatters($container);
+
+        // Register baseline components
+        $this->registerBaseline($container);
 
         // Register CLI infrastructure
         $this->registerCli($container);
@@ -403,6 +412,25 @@ final class ContainerFactory
             ->setPublic(true);
     }
 
+    private function registerBaseline(ContainerBuilder $container): void
+    {
+        // ViolationHasher - generates stable hashes for violations
+        $container->register(ViolationHasher::class);
+
+        // BaselineLoader - loads baseline from JSON file
+        $container->register(BaselineLoader::class);
+
+        // BaselineWriter - writes baseline to JSON file
+        $container->register(BaselineWriter::class);
+
+        // BaselineGenerator - generates baseline from violations
+        $container->register(BaselineGenerator::class)
+            ->setArguments([new Reference(ViolationHasher::class)]);
+
+        // SuppressionFilter - filters violations based on @aimd-ignore tags
+        $container->register(SuppressionFilter::class);
+    }
+
     private function registerCli(ContainerBuilder $container): void
     {
         // ConfigLoader
@@ -419,6 +447,19 @@ final class ContainerFactory
                 new Reference(CacheFactory::class),
                 new Reference(ConfigurationProviderInterface::class),
                 new Reference(RuleOptionsFactory::class),
+                new Reference(BaselineLoader::class),
+                new Reference(BaselineWriter::class),
+                new Reference(BaselineGenerator::class),
+                new Reference(ViolationHasher::class),
+                new Reference(SuppressionFilter::class),
+            ])
+            ->setPublic(true);
+
+        // BaselineCleanupCommand
+        $container->register(BaselineCleanupCommand::class)
+            ->setArguments([
+                new Reference(BaselineLoader::class),
+                new Reference(BaselineWriter::class),
             ])
             ->setPublic(true);
     }
