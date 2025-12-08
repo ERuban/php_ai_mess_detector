@@ -19,6 +19,11 @@ use AiMessDetector\Configuration\RuleOptionsParserFactory;
 use AiMessDetector\Core\Violation\Filter\BaselineFilter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
+use AiMessDetector\Infrastructure\Git\GitClient;
+use AiMessDetector\Infrastructure\Git\GitFileDiscovery;
+use AiMessDetector\Infrastructure\Git\GitScope;
+use AiMessDetector\Infrastructure\Git\GitScopeFilter;
+use AiMessDetector\Infrastructure\Git\GitScopeParser;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
@@ -130,6 +135,36 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Ignore suppression tags',
+            )
+            ->addOption(
+                'analyze',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Scope of files to analyze (e.g., git:staged, git:main..HEAD)',
+            )
+            ->addOption(
+                'report',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Scope of violations to report (e.g., git:main..HEAD)',
+            )
+            ->addOption(
+                'report-strict',
+                null,
+                InputOption::VALUE_NONE,
+                'Only show violations exactly in changed files (exclude parent namespaces)',
+            )
+            ->addOption(
+                'staged',
+                null,
+                InputOption::VALUE_NONE,
+                'Shortcut for --analyze=git:staged (analyze only staged files)',
+            )
+            ->addOption(
+                'diff',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Shortcut for --report=git:<ref>..HEAD (show only violations in changed files)',
             );
 
         // Dynamic rule options from registry
@@ -243,8 +278,24 @@ final class AnalyzeCommand extends Command
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
 
+        // Resolve Git scopes
+        $analyzeScope = $this->resolveAnalyzeScope($input);
+        $reportScope = $this->resolveReportScope($input, $analyzeScope);
+
+        // Create GitClient if needed
+        $gitClient = null;
+        if ($analyzeScope !== null || $reportScope !== null) {
+            $gitClient = new GitClient(getcwd() ?: '.');
+        }
+
+        // Create file discovery for git scope if needed
+        $fileDiscovery = null;
+        if ($analyzeScope !== null && $gitClient !== null) {
+            $fileDiscovery = new GitFileDiscovery($gitClient, $analyzeScope);
+        }
+
         // Run analysis (rules are instantiated here with configured options)
-        $result = $this->analyzer->analyze($paths);
+        $result = $this->analyzer->analyze($paths, $fileDiscovery);
 
         // Store original violations for baseline/suppression handling
         $violations = $result->violations;
@@ -330,6 +381,24 @@ final class AnalyzeCommand extends Command
                     '<info>%d violations were suppressed by @aimd-ignore tags</info>',
                     $suppressedCount,
                 ));
+            }
+        }
+
+        // Apply Git scope filter for reporting
+        if ($reportScope !== null && $gitClient !== null) {
+            $strictMode = $input->getOption('report-strict');
+            $gitFilter = new GitScopeFilter($gitClient, $reportScope, !$strictMode);
+
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $gitFilter->shouldInclude($v),
+            ));
+
+            // Show warning about partial analysis if analyze scope was used
+            if ($analyzeScope !== null && $violations !== []) {
+                $output->writeln(
+                    '<comment>Note: Aggregated metrics not available in partial analysis mode.</comment>',
+                );
             }
         }
 
@@ -425,5 +494,68 @@ final class AnalyzeCommand extends Command
         }
 
         return new AnalysisConfiguration();
+    }
+
+    /**
+     * Resolves the analyze scope from CLI options.
+     *
+     * Returns null if no analyze scope is specified (full analysis).
+     */
+    private function resolveAnalyzeScope(InputInterface $input): ?GitScope
+    {
+        // Check --staged shortcut first
+        if ($input->getOption('staged')) {
+            return new GitScope('staged');
+        }
+
+        // Check --analyze option
+        $analyze = $input->getOption('analyze');
+        if (\is_string($analyze) && $analyze !== '') {
+            $parser = new GitScopeParser();
+            $scope = $parser->parse($analyze);
+
+            if ($scope === null) {
+                throw new InvalidArgumentException(
+                    \sprintf('Invalid analyze scope: %s. Expected format: git:<ref>', $analyze),
+                );
+            }
+
+            return $scope;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolves the report scope from CLI options.
+     *
+     * Returns null if no report scope is specified.
+     * If analyze scope is set but report scope is not, report scope equals analyze scope (implicit).
+     */
+    private function resolveReportScope(InputInterface $input, ?GitScope $analyzeScope): ?GitScope
+    {
+        // Check --diff shortcut first
+        $diff = $input->getOption('diff');
+        if (\is_string($diff) && $diff !== '') {
+            return new GitScope(\sprintf('%s..HEAD', $diff));
+        }
+
+        // Check --report option
+        $report = $input->getOption('report');
+        if (\is_string($report) && $report !== '') {
+            $parser = new GitScopeParser();
+            $scope = $parser->parse($report);
+
+            if ($scope === null) {
+                throw new InvalidArgumentException(
+                    \sprintf('Invalid report scope: %s. Expected format: git:<ref>', $report),
+                );
+            }
+
+            return $scope;
+        }
+
+        // Implicit: if analyze scope is set, report scope equals analyze scope
+        return $analyzeScope;
     }
 }

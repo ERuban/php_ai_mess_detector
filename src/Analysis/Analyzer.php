@@ -55,7 +55,7 @@ final class Analyzer implements AnalyzerInterface
         $this->graphBuilder = $graphBuilder ?? new DependencyGraphBuilder();
     }
 
-    public function analyze(string|array $paths): AnalysisResult
+    public function analyze(string|array $paths, ?FileDiscoveryInterface $fileDiscovery = null): AnalysisResult
     {
         $startTime = microtime(true);
 
@@ -63,11 +63,14 @@ final class Analyzer implements AnalyzerInterface
         $filesAnalyzed = 0;
         $filesSkipped = 0;
 
+        // Use provided file discovery or fall back to default
+        $discovery = $fileDiscovery ?? $this->fileDiscovery;
+
         // Reset dependency collector before analysis run
         $this->dependencyCollector?->reset();
 
         // Phase 1: Collection (metrics + dependencies)
-        foreach ($this->fileDiscovery->discover($paths) as $file) {
+        foreach ($discovery->discover($paths) as $file) {
             try {
                 $ast = $this->fileParser->parse($file);
 
