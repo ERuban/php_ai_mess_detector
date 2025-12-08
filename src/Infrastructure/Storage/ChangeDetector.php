@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Storage;
 
+use RuntimeException;
 use SplFileInfo;
 
 /**
@@ -24,7 +25,7 @@ final class ChangeDetector
             $hash = hash_file('sha256', $file->getPathname());
 
             if ($hash === false) {
-                throw new \RuntimeException("Failed to compute hash for file: {$file->getPathname()}");
+                throw new RuntimeException("Failed to compute hash for file: {$file->getPathname()}");
             }
         }
 

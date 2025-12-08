@@ -45,7 +45,7 @@ final class StorageFactoryTest extends TestCase
         $storage = $this->factory->create(
             fileCount: 100,
             configuredType: 'sqlite',
-            cacheDir: sys_get_temp_dir()
+            cacheDir: sys_get_temp_dir(),
         );
 
         $this->assertInstanceOf(SqliteStorage::class, $storage);

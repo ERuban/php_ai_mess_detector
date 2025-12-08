@@ -21,7 +21,7 @@ final class StorageFactory
     public function create(
         int $fileCount,
         ?string $configuredType = null,
-        string $cacheDir = '.aimd-cache'
+        string $cacheDir = '.aimd-cache',
     ): StorageInterface {
         // Explicit configuration
         if ($configuredType === 'sqlite') {

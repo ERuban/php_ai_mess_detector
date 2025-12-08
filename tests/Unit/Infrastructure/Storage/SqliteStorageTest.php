@@ -96,7 +96,7 @@ final class SqliteStorageTest extends TestCase
         $this->storage->storeMetrics(
             SymbolPath::forFile('/src/Foo.php'),
             $metrics,
-            $fileId
+            $fileId,
         );
 
         $retrieved = $this->storage->getMetrics(SymbolPath::forFile('/src/Foo.php'));

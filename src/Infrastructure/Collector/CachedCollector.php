@@ -58,7 +58,7 @@ final class CachedCollector
         $this->storage->storeMetrics(
             SymbolPath::forFile($path),
             $metrics->all(),
-            $fileId
+            $fileId,
         );
 
         return $metrics;

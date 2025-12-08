@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Infrastructure\Collector;
 
 use AiMessDetector\Analysis\Collector\CompositeCollector;
-use AiMessDetector\Infrastructure\Collector\CachedCollector;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Violation\SymbolPath;
+use AiMessDetector\Infrastructure\Collector\CachedCollector;
 use AiMessDetector\Infrastructure\Storage\ChangeDetector;
 use AiMessDetector\Infrastructure\Storage\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
@@ -30,7 +30,7 @@ final class CachedCollectorTest extends TestCase
         $this->collector = new CachedCollector(
             $this->innerCollector,
             $this->storage,
-            $this->changeDetector
+            $this->changeDetector,
         );
     }
 
@@ -66,7 +66,7 @@ final class CachedCollectorTest extends TestCase
         $this->storage->storeMetrics(
             SymbolPath::forFile($file->getRealPath()),
             ['test' => 123],
-            $fileId
+            $fileId,
         );
 
         // Second collection - cache hit

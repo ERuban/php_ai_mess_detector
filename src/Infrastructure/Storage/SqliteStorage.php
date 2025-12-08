@@ -8,7 +8,6 @@ use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
 use Generator;
 use PDO;
-use PDOException;
 use RuntimeException;
 
 /**
@@ -143,7 +142,7 @@ final class SqliteStorage implements StorageInterface
     {
         $stmt = $this->pdo->prepare(
             'SELECT path, content_hash, mtime, size, namespace, collected_at
-             FROM files WHERE path = :path'
+             FROM files WHERE path = :path',
         );
         $stmt->execute(['path' => $path]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -168,7 +167,7 @@ final class SqliteStorage implements StorageInterface
 
         $stmt = $this->pdo->prepare(
             'INSERT OR REPLACE INTO files (path, content_hash, mtime, size, namespace, collected_at)
-             VALUES (:path, :content_hash, :mtime, :size, :namespace, :collected_at)'
+             VALUES (:path, :content_hash, :mtime, :size, :namespace, :collected_at)',
         );
 
         $stmt->execute([
@@ -197,7 +196,7 @@ final class SqliteStorage implements StorageInterface
     public function hasFileChanged(string $path, string $contentHash): bool
     {
         $stmt = $this->pdo->prepare(
-            'SELECT content_hash FROM files WHERE path = :path'
+            'SELECT content_hash FROM files WHERE path = :path',
         );
         $stmt->execute(['path' => $path]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -218,7 +217,7 @@ final class SqliteStorage implements StorageInterface
         $key = $this->getStorageKey($path);
 
         $stmt = $this->pdo->prepare(
-            "SELECT metrics FROM {$table} WHERE {$column} = :key"
+            "SELECT metrics FROM {$table} WHERE {$column} = :key",
         );
         $stmt->execute(['key' => $key]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -237,7 +236,7 @@ final class SqliteStorage implements StorageInterface
         if ($path->filePath !== null) {
             // File-level metrics
             $stmt = $this->pdo->prepare(
-                'INSERT OR REPLACE INTO file_metrics (file_id, metrics) VALUES (:file_id, :metrics)'
+                'INSERT OR REPLACE INTO file_metrics (file_id, metrics) VALUES (:file_id, :metrics)',
             );
             $stmt->execute(['file_id' => $fileId, 'metrics' => $serialized]);
         } elseif ($path->member !== null && $path->type !== null) {
@@ -247,7 +246,7 @@ final class SqliteStorage implements StorageInterface
             $stmt = $this->pdo->prepare(
                 'INSERT OR REPLACE INTO method_metrics
                  (file_id, class_id, symbol_path, method_name, metrics, line)
-                 VALUES (:file_id, :class_id, :symbol_path, :method_name, :metrics, :line)'
+                 VALUES (:file_id, :class_id, :symbol_path, :method_name, :metrics, :line)',
             );
             $stmt->execute([
                 'file_id' => $fileId,
@@ -262,7 +261,7 @@ final class SqliteStorage implements StorageInterface
             $stmt = $this->pdo->prepare(
                 'INSERT OR REPLACE INTO class_metrics
                  (file_id, symbol_path, class_name, namespace, metrics, line)
-                 VALUES (:file_id, :symbol_path, :class_name, :namespace, :metrics, :line)'
+                 VALUES (:file_id, :symbol_path, :class_name, :namespace, :metrics, :line)',
             );
             $stmt->execute([
                 'file_id' => $fileId,
@@ -296,7 +295,7 @@ final class SqliteStorage implements StorageInterface
     {
         $stmt = $this->pdo->prepare(
             'INSERT OR IGNORE INTO dependencies (from_class, to_class, type)
-             VALUES (:from, :to, :type)'
+             VALUES (:from, :to, :type)',
         );
         $stmt->execute(['from' => $from, 'to' => $to, 'type' => $type]);
     }
@@ -304,7 +303,7 @@ final class SqliteStorage implements StorageInterface
     public function getDependencies(string $class): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT to_class as to, type FROM dependencies WHERE from_class = :class'
+            'SELECT to_class as to, type FROM dependencies WHERE from_class = :class',
         );
         $stmt->execute(['class' => $class]);
 
@@ -315,7 +314,7 @@ final class SqliteStorage implements StorageInterface
     public function getDependents(string $class): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT from_class as from, type FROM dependencies WHERE to_class = :class'
+            'SELECT from_class as from, type FROM dependencies WHERE to_class = :class',
         );
         $stmt->execute(['class' => $class]);
 
@@ -350,7 +349,7 @@ final class SqliteStorage implements StorageInterface
     {
         $stmt = $this->pdo->prepare(
             'INSERT OR REPLACE INTO aggregated_metrics (scope, metrics, aggregated_at)
-             VALUES (:scope, :metrics, :aggregated_at)'
+             VALUES (:scope, :metrics, :aggregated_at)',
         );
         $stmt->execute([
             'scope' => $scope,
@@ -362,7 +361,7 @@ final class SqliteStorage implements StorageInterface
     public function getAggregated(string $scope): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT metrics FROM aggregated_metrics WHERE scope = :scope'
+            'SELECT metrics FROM aggregated_metrics WHERE scope = :scope',
         );
         $stmt->execute(['scope' => $scope]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -516,7 +515,7 @@ final class SqliteStorage implements StorageInterface
         $stmt = $this->pdo->prepare(
             'INSERT OR IGNORE INTO class_metrics
              (file_id, symbol_path, class_name, namespace, metrics, line)
-             VALUES (:file_id, :symbol_path, :class_name, :namespace, :metrics, 0)'
+             VALUES (:file_id, :symbol_path, :class_name, :namespace, :metrics, 0)',
         );
         $stmt->execute([
             'file_id' => $fileId,

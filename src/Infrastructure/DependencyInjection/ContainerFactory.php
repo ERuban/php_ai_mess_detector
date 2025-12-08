@@ -13,6 +13,12 @@ use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\Psr4NamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
+use AiMessDetector\Analysis\Parallel\ParallelCollector;
+use AiMessDetector\Analysis\Parallel\Strategy\ParallelStrategyInterface;
+use AiMessDetector\Analysis\Parallel\Strategy\PcntlForkStrategy;
+use AiMessDetector\Analysis\Parallel\Strategy\SequentialStrategy;
+use AiMessDetector\Analysis\Parallel\Strategy\StrategySelector;
+use AiMessDetector\Analysis\Parallel\WorkerCountDetector;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Analysis\RuleExecutorInterface;
@@ -127,6 +133,9 @@ final class ContainerFactory
 
         // Register collectors
         $this->registerCollectors($container);
+
+        // Register parallel collection infrastructure
+        $this->registerParallel($container);
 
         // Register rules statically
         $this->registerRules($container);
@@ -290,6 +299,40 @@ final class ContainerFactory
             ->addTag(GlobalCollectorCompilerPass::TAG);
     }
 
+    private function registerParallel(ContainerBuilder $container): void
+    {
+        // WorkerCountDetector for auto-detecting CPU cores
+        $container->register(WorkerCountDetector::class);
+
+        // PcntlForkStrategy for Unix systems
+        $container->register(PcntlForkStrategy::class);
+
+        // SequentialStrategy as fallback
+        $container->register(SequentialStrategy::class);
+
+        // StrategySelector chooses best available strategy
+        $container->register(StrategySelector::class)
+            ->setArguments([
+                new Reference(PcntlForkStrategy::class),
+                new Reference(SequentialStrategy::class),
+            ]);
+
+        // ParallelStrategyInterface uses selector factory
+        $container->register(ParallelStrategyInterface::class)
+            ->setFactory([new Reference(StrategySelector::class), 'select']);
+
+        // ParallelCollector is optional and will be null if workers=0
+        // Workers count will be determined at runtime from CLI options or config
+        // For now, register it as null and it will be set via factory if needed
+        $container->register(ParallelCollector::class)
+            ->setArguments([
+                new Reference(CompositeCollector::class),
+                new Reference(FileParserInterface::class),
+                new Reference(ParallelStrategyInterface::class),
+                4, // Default workers - will be overridden from config/CLI
+            ]);
+    }
+
     /**
      * Registers all rules statically with their options factories.
      *
@@ -393,6 +436,8 @@ final class ContainerFactory
                 '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
                 '$dependencyCollector' => new Reference(DependencyCollectorInterface::class),
                 '$globalCollectors' => [], // Will be set by GlobalCollectorCompilerPass
+                '$graphBuilder' => null,
+                '$parallelCollector' => new Reference(ParallelCollector::class),
             ])
             ->setPublic(true);
 

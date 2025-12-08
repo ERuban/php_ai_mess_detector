@@ -46,7 +46,7 @@ final class ChangeDetectorTest extends TestCase
         $result = $this->detector->quickCheck(
             $file,
             $file->getMTime(),
-            $file->getSize()
+            $file->getSize(),
         );
 
         $this->assertTrue($result);
@@ -59,7 +59,7 @@ final class ChangeDetectorTest extends TestCase
         $result = $this->detector->quickCheck(
             $file,
             $file->getMTime() - 1,
-            $file->getSize()
+            $file->getSize(),
         );
 
         $this->assertFalse($result);
@@ -72,7 +72,7 @@ final class ChangeDetectorTest extends TestCase
         $result = $this->detector->quickCheck(
             $file,
             $file->getMTime(),
-            $file->getSize() + 1
+            $file->getSize() + 1,
         );
 
         $this->assertFalse($result);

@@ -165,6 +165,12 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_REQUIRED,
                 'Shortcut for --report=git:<ref>..HEAD (show only violations in changed files)',
+            )
+            ->addOption(
+                'workers',
+                'w',
+                InputOption::VALUE_REQUIRED,
+                'Number of parallel workers (0 to disable, default: auto-detect)',
             );
 
         // Dynamic rule options from registry
