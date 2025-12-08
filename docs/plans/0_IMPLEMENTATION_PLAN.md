@@ -47,16 +47,18 @@
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
 | 2.1 | Parallel Collection | [2.1_PARALLEL.md](2.1_PARALLEL.md) | Высокая | — |
-| 2.2 | Incremental Analysis | [2.2_INCREMENTAL.md](2.2_INCREMENTAL.md) | Высокая | 2.1 (опционально) |
+| 2.2 | Metrics Caching | [2.2_CACHING.md](2.2_CACHING.md) | Средняя | — |
 | 2.3 | SQLite Repository | [2.3_SQLITE_REPOSITORY.md](2.3_SQLITE_REPOSITORY.md) | Средняя | — |
 
 ### Порядок реализации
 
 ```
-2.1 Parallel Collection ──→ 2.2 Incremental (использует parallel)
-         │
-2.3 SQLite Repository ────→ (независимо)
+2.1 Parallel Collection ─┬─→ можно параллельно
+2.2 Metrics Caching ─────┤
+2.3 SQLite Repository ───┘
 ```
+
+Все три фичи независимы. Кеширование ортогонально к параллелизации.
 
 ---
 
@@ -66,7 +68,7 @@
 
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
-| 3.1 | Git Diff Integration | [3.1_GIT_INTEGRATION.md](3.1_GIT_INTEGRATION.md) | Средняя | — |
+| 3.1 | Git Integration (--analyze/--report) | [3.1_GIT_INTEGRATION.md](3.1_GIT_INTEGRATION.md) | Средняя | — |
 | 3.2 | TCC/LCC Metrics | [3.2_TCC_LCC.md](3.2_TCC_LCC.md) | Средняя | — |
 | 3.3 | RFC Metric | [3.3_RFC.md](3.3_RFC.md) | Низкая | DependencyGraph |
 | 3.4 | Dead Code Detection | [3.4_DEAD_CODE.md](3.4_DEAD_CODE.md) | Высокая | DependencyGraph |
@@ -123,7 +125,7 @@
 
 ### Этап 2
 - [2.1_PARALLEL.md](2.1_PARALLEL.md) — Параллельный сбор метрик
-- [2.2_INCREMENTAL.md](2.2_INCREMENTAL.md) — Инкрементальный анализ
+- [2.2_CACHING.md](2.2_CACHING.md) — Кеширование метрик
 - [2.3_SQLITE_REPOSITORY.md](2.3_SQLITE_REPOSITORY.md) — SQLite хранилище метрик
 
 ### Этап 3
