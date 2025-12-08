@@ -63,6 +63,7 @@ use AiMessDetector\Reporting\Formatter\CheckstyleFormatter;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\Formatter\JsonFormatter;
+use AiMessDetector\Reporting\Formatter\SarifFormatter;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
@@ -406,6 +407,9 @@ final class ContainerFactory
             ->addTag(FormatterCompilerPass::TAG);
 
         $container->register(CheckstyleFormatter::class)
+            ->addTag(FormatterCompilerPass::TAG);
+
+        $container->register(SarifFormatter::class)
             ->addTag(FormatterCompilerPass::TAG);
 
         // FormatterRegistry will be populated by compiler pass
