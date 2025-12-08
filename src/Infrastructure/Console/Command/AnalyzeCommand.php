@@ -16,9 +16,12 @@ use AiMessDetector\Configuration\Exception\ConfigLoadException;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
+use AiMessDetector\Core\Progress\NullProgressReporter;
 use AiMessDetector\Core\Violation\Filter\BaselineFilter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
+use AiMessDetector\Infrastructure\Console\Progress\ConsoleProgressBar;
+use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\Git\GitClient;
 use AiMessDetector\Infrastructure\Git\GitFileDiscovery;
 use AiMessDetector\Infrastructure\Git\GitScope;
@@ -61,6 +64,7 @@ final class AnalyzeCommand extends Command
         private readonly SuppressionFilter $suppressionFilter,
         private readonly LoggerFactory $loggerFactory,
         private readonly LoggerHolder $loggerHolder,
+        private readonly ProgressReporterHolder $progressReporterHolder,
     ) {
         parent::__construct();
     }
@@ -189,6 +193,12 @@ final class AnalyzeCommand extends Command
                 InputOption::VALUE_REQUIRED,
                 'Minimum log level (debug, info, warning, error)',
                 'info',
+            )
+            ->addOption(
+                'no-progress',
+                null,
+                InputOption::VALUE_NONE,
+                'Disable progress bar',
             );
 
         // Dynamic rule options from registry
@@ -272,6 +282,9 @@ final class AnalyzeCommand extends Command
     {
         // Configure logger based on CLI options
         $this->configureLogger($input, $output);
+
+        // Configure progress reporter based on CLI options
+        $this->configureProgressReporter($input, $output);
 
         // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
@@ -620,5 +633,38 @@ final class AnalyzeCommand extends Command
 
         // Set logger in holder so all components can use it
         $this->loggerHolder->setLogger($logger);
+    }
+
+    /**
+     * Configures progress reporter based on CLI options.
+     *
+     * Creates appropriate progress reporter and sets it in ProgressReporterHolder
+     * so that Analyzer can report progress during analysis.
+     */
+    private function configureProgressReporter(InputInterface $input, OutputInterface $output): void
+    {
+        // Disable for non-TTY (CI, pipes)
+        if (!$output->isDecorated()) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Explicit disable
+        if ($input->getOption('no-progress')) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Disable for quiet mode
+        if ($output->getVerbosity() === OutputInterface::VERBOSITY_QUIET) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Use console progress bar
+        $this->progressReporterHolder->setReporter(new ConsoleProgressBar($output));
     }
 }

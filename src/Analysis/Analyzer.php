@@ -21,6 +21,8 @@ use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
 use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Progress\NullProgressReporter;
+use AiMessDetector\Core\Progress\ProgressReporter;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
 use Psr\Log\LoggerInterface;
@@ -49,6 +51,7 @@ final class Analyzer implements AnalyzerInterface
         ?DependencyGraphBuilder $graphBuilder = null,
         private readonly ?ParallelCollector $parallelCollector = null,
         private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly ProgressReporter $progress = new NullProgressReporter(),
     ) {
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
@@ -85,6 +88,9 @@ final class Analyzer implements AnalyzerInterface
             'count' => \count($files),
         ]);
 
+        // Start progress tracking
+        $this->progress->start(\count($files));
+
         // Phase 1: Collection (metrics + dependencies)
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting collection phase', [
@@ -99,12 +105,16 @@ final class Analyzer implements AnalyzerInterface
 
             // Register all collected metrics
             foreach ($results as $result) {
+                $this->progress->setMessage('Analyzing ' . basename($result->filePath));
                 $this->registerFileResult($result, $repository);
                 $filesAnalyzed++;
+                $this->progress->advance();
             }
         } else {
             // Sequential collection (with optional dependency tracking)
             foreach ($files as $file) {
+                $this->progress->setMessage('Analyzing ' . basename($file->getPathname()));
+
                 try {
                     $this->logger->debug('Parsing file', [
                         'file' => $file->getPathname(),
@@ -142,8 +152,13 @@ final class Analyzer implements AnalyzerInterface
                     ]);
                     $filesSkipped++;
                 }
+
+                $this->progress->advance();
             }
         }
+
+        // Finish progress tracking
+        $this->progress->finish();
 
         $collectionTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Collection completed', [

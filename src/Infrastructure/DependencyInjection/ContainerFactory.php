@@ -46,6 +46,8 @@ use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Progress\DelegatingProgressReporter;
+use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
@@ -127,6 +129,9 @@ final class ContainerFactory
 
         // Register logging infrastructure (runtime-configurable)
         $this->registerLogging($container);
+
+        // Register progress reporting (runtime-configurable)
+        $this->registerProgress($container);
 
         // Register cache infrastructure
         $this->registerCache($container);
@@ -223,6 +228,29 @@ final class ContainerFactory
         // DelegatingLogger - proxies to LoggerHolder
         $container->register(DelegatingLogger::class)
             ->setArguments([new Reference(LoggerHolder::class)]);
+    }
+
+    /**
+     * Registers progress reporting infrastructure.
+     *
+     * ProgressReporterHolder is a mutable singleton that holds the current progress reporter.
+     * It's initialized with NullProgressReporter and can be reconfigured at runtime
+     * in AnalyzeCommand based on CLI options (--no-progress, -q, TTY detection).
+     *
+     * DelegatingProgressReporter proxies all progress calls to ProgressReporterHolder::getReporter(),
+     * allowing runtime progress reporter configuration while services are created at compile time.
+     */
+    private function registerProgress(ContainerBuilder $container): void
+    {
+        // ProgressReporterHolder - mutable, holds current progress reporter
+        $container->register(ProgressReporterHolder::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(ProgressReporterHolder::class, new ProgressReporterHolder());
+
+        // DelegatingProgressReporter - proxies to ProgressReporterHolder
+        $container->register(DelegatingProgressReporter::class)
+            ->setArguments([new Reference(ProgressReporterHolder::class)]);
     }
 
     private function registerCache(ContainerBuilder $container): void
@@ -476,6 +504,7 @@ final class ContainerFactory
                 '$graphBuilder' => null,
                 '$parallelCollector' => new Reference(ParallelCollector::class),
                 '$logger' => new Reference(DelegatingLogger::class),
+                '$progress' => new Reference(DelegatingProgressReporter::class),
             ])
             ->setPublic(true);
 
@@ -549,6 +578,7 @@ final class ContainerFactory
                 new Reference(SuppressionFilter::class),
                 new Reference(LoggerFactory::class),
                 new Reference(LoggerHolder::class),
+                new Reference(ProgressReporterHolder::class),
             ])
             ->setPublic(true);
 
