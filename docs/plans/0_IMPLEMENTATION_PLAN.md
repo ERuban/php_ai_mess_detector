@@ -24,9 +24,9 @@
 
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
-| 1.1 | Cognitive Complexity | [COGNITIVE_COMPLEXITY.md](COGNITIVE_COMPLEXITY.md) | Средняя | — |
-| 1.2 | Baseline Support | [BASELINE.md](BASELINE.md) | Средняя | — |
-| 1.3 | Circular Dependency Detection | [CIRCULAR_DEPS.md](CIRCULAR_DEPS.md) | Низкая | DependencyGraph (готов) |
+| 1.1 | Cognitive Complexity | [1.1_COGNITIVE_COMPLEXITY.md](1.1_COGNITIVE_COMPLEXITY.md) | Средняя | — |
+| 1.2 | Baseline Support | [1.2_BASELINE.md](1.2_BASELINE.md) | Средняя | — |
+| 1.3 | Circular Dependency Detection | [1.3_CIRCULAR_DEPS.md](1.3_CIRCULAR_DEPS.md) | Низкая | DependencyGraph (готов) |
 
 ### Порядок реализации
 
@@ -46,9 +46,9 @@
 
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
-| 2.1 | Parallel Collection | [PARALLEL.md](PARALLEL.md) | Высокая | — |
-| 2.2 | Incremental Analysis | [INCREMENTAL.md](INCREMENTAL.md) | Высокая | 2.1 (опционально) |
-| 2.3 | SQLite Repository | [SQLITE_REPOSITORY.md](SQLITE_REPOSITORY.md) | Средняя | — |
+| 2.1 | Parallel Collection | [2.1_PARALLEL.md](2.1_PARALLEL.md) | Высокая | — |
+| 2.2 | Incremental Analysis | [2.2_INCREMENTAL.md](2.2_INCREMENTAL.md) | Высокая | 2.1 (опционально) |
+| 2.3 | SQLite Repository | [2.3_SQLITE_REPOSITORY.md](2.3_SQLITE_REPOSITORY.md) | Средняя | — |
 
 ### Порядок реализации
 
@@ -66,10 +66,10 @@
 
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
-| 3.1 | Git Diff Integration | [GIT_INTEGRATION.md](GIT_INTEGRATION.md) | Средняя | — |
-| 3.2 | TCC/LCC Metrics | [TCC_LCC.md](TCC_LCC.md) | Средняя | — |
-| 3.3 | RFC Metric | [RFC.md](RFC.md) | Низкая | DependencyGraph |
-| 3.4 | Dead Code Detection | [DEAD_CODE.md](DEAD_CODE.md) | Высокая | DependencyGraph |
+| 3.1 | Git Diff Integration | [3.1_GIT_INTEGRATION.md](3.1_GIT_INTEGRATION.md) | Средняя | — |
+| 3.2 | TCC/LCC Metrics | [3.2_TCC_LCC.md](3.2_TCC_LCC.md) | Средняя | — |
+| 3.3 | RFC Metric | [3.3_RFC.md](3.3_RFC.md) | Низкая | DependencyGraph |
+| 3.4 | Dead Code Detection | [3.4_DEAD_CODE.md](3.4_DEAD_CODE.md) | Высокая | DependencyGraph |
 
 ### Порядок реализации
 
@@ -88,12 +88,12 @@
 
 | ID | Фича | Документ | Сложность | Зависимости |
 |----|------|----------|-----------|-------------|
-| 4.1 | GitLab Code Quality Formatter | [FORMATTERS.md](FORMATTERS.md) | Низкая | — |
-| 4.2 | SARIF Formatter | [FORMATTERS.md](FORMATTERS.md) | Средняя | — |
-| 4.3 | XML Formatter (PHPMD) | [FORMATTERS.md](FORMATTERS.md) | Низкая | — |
-| 4.4 | PSR-3 Logger | [LOGGER.md](LOGGER.md) | Низкая | — |
-| 4.5 | Progress Bar | [PROGRESS.md](PROGRESS.md) | Низкая | — |
-| 4.6 | Dependency Graph Export (DOT) | [DOT_EXPORT.md](DOT_EXPORT.md) | Низкая | DependencyGraph |
+| 4.1 | GitLab Code Quality Formatter | [4.1_FORMATTERS.md](4.1_FORMATTERS.md) | Низкая | — |
+| 4.2 | SARIF Formatter | [4.1_FORMATTERS.md](4.1_FORMATTERS.md) | Средняя | — |
+| 4.3 | XML Formatter (PHPMD) | [4.1_FORMATTERS.md](4.1_FORMATTERS.md) | Низкая | — |
+| 4.4 | PSR-3 Logger | [4.4_LOGGER.md](4.4_LOGGER.md) | Низкая | — |
+| 4.5 | Progress Bar | [4.5_PROGRESS.md](4.5_PROGRESS.md) | Низкая | — |
+| 4.6 | Dependency Graph Export (DOT) | [4.6_DOT_EXPORT.md](4.6_DOT_EXPORT.md) | Низкая | DependencyGraph |
 
 ### Порядок реализации
 
@@ -117,23 +117,23 @@
 ## Навигация по документам
 
 ### Этап 1
-- [COGNITIVE_COMPLEXITY.md](COGNITIVE_COMPLEXITY.md) — Cognitive Complexity метрика
-- [BASELINE.md](BASELINE.md) — Baseline support для legacy проектов
-- [CIRCULAR_DEPS.md](CIRCULAR_DEPS.md) — Детекция циклических зависимостей
+- [1.1_COGNITIVE_COMPLEXITY.md](1.1_COGNITIVE_COMPLEXITY.md) — Cognitive Complexity метрика
+- [1.2_BASELINE.md](1.2_BASELINE.md) — Baseline support для legacy проектов
+- [1.3_CIRCULAR_DEPS.md](1.3_CIRCULAR_DEPS.md) — Детекция циклических зависимостей
 
 ### Этап 2
-- [PARALLEL.md](PARALLEL.md) — Параллельный сбор метрик
-- [INCREMENTAL.md](INCREMENTAL.md) — Инкрементальный анализ
-- [SQLITE_REPOSITORY.md](SQLITE_REPOSITORY.md) — SQLite хранилище метрик
+- [2.1_PARALLEL.md](2.1_PARALLEL.md) — Параллельный сбор метрик
+- [2.2_INCREMENTAL.md](2.2_INCREMENTAL.md) — Инкрементальный анализ
+- [2.3_SQLITE_REPOSITORY.md](2.3_SQLITE_REPOSITORY.md) — SQLite хранилище метрик
 
 ### Этап 3
-- [GIT_INTEGRATION.md](GIT_INTEGRATION.md) — Интеграция с Git
-- [TCC_LCC.md](TCC_LCC.md) — Tight/Loose Class Cohesion
-- [RFC.md](RFC.md) — Response for a Class
-- [DEAD_CODE.md](DEAD_CODE.md) — Детекция мёртвого кода
+- [3.1_GIT_INTEGRATION.md](3.1_GIT_INTEGRATION.md) — Интеграция с Git
+- [3.2_TCC_LCC.md](3.2_TCC_LCC.md) — Tight/Loose Class Cohesion
+- [3.3_RFC.md](3.3_RFC.md) — Response for a Class
+- [3.4_DEAD_CODE.md](3.4_DEAD_CODE.md) — Детекция мёртвого кода
 
 ### Этап 4
-- [FORMATTERS.md](FORMATTERS.md) — Новые форматтеры (GitLab, SARIF, XML)
-- [LOGGER.md](LOGGER.md) — PSR-3 логирование
-- [PROGRESS.md](PROGRESS.md) — Progress bar
-- [DOT_EXPORT.md](DOT_EXPORT.md) — Экспорт графа зависимостей
+- [4.1_FORMATTERS.md](4.1_FORMATTERS.md) — Новые форматтеры (GitLab, SARIF, XML)
+- [4.4_LOGGER.md](4.4_LOGGER.md) — PSR-3 логирование
+- [4.5_PROGRESS.md](4.5_PROGRESS.md) — Progress bar
+- [4.6_DOT_EXPORT.md](4.6_DOT_EXPORT.md) — Экспорт графа зависимостей
