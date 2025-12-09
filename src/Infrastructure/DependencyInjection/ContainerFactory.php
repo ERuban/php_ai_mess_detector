@@ -80,6 +80,8 @@ use AiMessDetector\Reporting\Formatter\GitLabCodeQualityFormatter;
 use AiMessDetector\Reporting\Formatter\JsonFormatter;
 use AiMessDetector\Reporting\Formatter\SarifFormatter;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
+use AiMessDetector\Rules\Complexity\CognitiveComplexityOptions;
+use AiMessDetector\Rules\Complexity\CognitiveComplexityRule;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
 use AiMessDetector\Rules\Maintainability\MaintainabilityOptions;
@@ -418,6 +420,17 @@ final class ContainerFactory
 
         $container->register(ComplexityRule::class)
             ->setArguments([new Reference('aimd.rule.complexity.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // CognitiveComplexityRule (hierarchical: method + class levels)
+        $container->register('aimd.rule.cognitive.options', CognitiveComplexityOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([CognitiveComplexityRule::NAME, CognitiveComplexityOptions::class])
+            ->setLazy(true);
+
+        $container->register(CognitiveComplexityRule::class)
+            ->setArguments([new Reference('aimd.rule.cognitive.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
 
