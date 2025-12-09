@@ -7,8 +7,48 @@ on:
     branches: [main, master, develop]
 
 jobs:
-  analyze:
-    name: Static Analysis
+  # Example: Using the local GitHub Action
+  analyze-with-action:
+    name: Analyze with Action
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: composer install --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Run AI Mess Detector Action
+        id: aimd
+        uses: ./
+        with:
+          paths: 'src/'
+          baseline: 'baseline.json'
+          format: 'text'
+          fail-on: 'error'
+          php-version: '8.4'
+
+      - name: Show results
+        if: always()
+        run: |
+          echo "Exit code: ${{ steps.aimd.outputs.exit-code }}"
+          echo "Violations: ${{ steps.aimd.outputs.violations }}"
+
+      - name: Upload results (if failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aimd-action-results
+          path: |
+            aimd-report.txt
+            aimd-results.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Self-analysis: Direct execution (existing workflow)
+  analyze-direct:
+    name: Self-Analysis (Direct)
     runs-on: ubuntu-latest
 
     strategy:
@@ -52,7 +92,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: aimd-results
+          name: aimd-direct-results
           path: |
             aimd-report.txt
             aimd-results.json
