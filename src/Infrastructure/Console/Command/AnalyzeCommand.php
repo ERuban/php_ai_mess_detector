@@ -5,19 +5,36 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\Console\Command;
 
 use AiMessDetector\Analysis\AnalyzerInterface;
+use AiMessDetector\Baseline\BaselineGenerator;
+use AiMessDetector\Baseline\BaselineLoader;
+use AiMessDetector\Baseline\BaselineWriter;
+use AiMessDetector\Baseline\Suppression\SuppressionFilter;
+use AiMessDetector\Baseline\ViolationHasher;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Exception\ConfigLoadException;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
+use AiMessDetector\Core\Progress\NullProgressReporter;
+use AiMessDetector\Core\Violation\Filter\BaselineFilter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
+use AiMessDetector\Infrastructure\Console\Progress\ConsoleProgressBar;
+use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
+use AiMessDetector\Infrastructure\Git\GitClient;
+use AiMessDetector\Infrastructure\Git\GitFileDiscovery;
+use AiMessDetector\Infrastructure\Git\GitScope;
+use AiMessDetector\Infrastructure\Git\GitScopeFilter;
+use AiMessDetector\Infrastructure\Git\GitScopeParser;
+use AiMessDetector\Infrastructure\Logging\LoggerFactory;
+use AiMessDetector\Infrastructure\Logging\LoggerHolder;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Reporting\ReportBuilder;
 use InvalidArgumentException;
+use Psr\Log\LogLevel;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -40,6 +57,14 @@ final class AnalyzeCommand extends Command
         private readonly CacheFactory $cacheFactory,
         private readonly ConfigurationProviderInterface $configurationProvider,
         private readonly RuleOptionsFactory $ruleOptionsFactory,
+        private readonly BaselineLoader $baselineLoader,
+        private readonly BaselineWriter $baselineWriter,
+        private readonly BaselineGenerator $baselineGenerator,
+        private readonly ViolationHasher $violationHasher,
+        private readonly SuppressionFilter $suppressionFilter,
+        private readonly LoggerFactory $loggerFactory,
+        private readonly LoggerHolder $loggerHolder,
+        private readonly ProgressReporterHolder $progressReporterHolder,
     ) {
         parent::__construct();
     }
@@ -83,6 +108,97 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Clear cache before analysis',
+            )
+            ->addOption(
+                'baseline',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Path to baseline file for filtering known violations',
+            )
+            ->addOption(
+                'generate-baseline',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Generate baseline file with current violations',
+            )
+            ->addOption(
+                'show-resolved',
+                null,
+                InputOption::VALUE_NONE,
+                'Show count of violations resolved since baseline',
+            )
+            ->addOption(
+                'baseline-ignore-stale',
+                null,
+                InputOption::VALUE_NONE,
+                'Ignore stale baseline entries instead of failing',
+            )
+            ->addOption(
+                'show-suppressed',
+                null,
+                InputOption::VALUE_NONE,
+                'Show suppressed violations',
+            )
+            ->addOption(
+                'no-suppression',
+                null,
+                InputOption::VALUE_NONE,
+                'Ignore suppression tags',
+            )
+            ->addOption(
+                'analyze',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Scope of files to analyze (e.g., git:staged, git:main..HEAD)',
+            )
+            ->addOption(
+                'report',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Scope of violations to report (e.g., git:main..HEAD)',
+            )
+            ->addOption(
+                'report-strict',
+                null,
+                InputOption::VALUE_NONE,
+                'Only show violations exactly in changed files (exclude parent namespaces)',
+            )
+            ->addOption(
+                'staged',
+                null,
+                InputOption::VALUE_NONE,
+                'Shortcut for --analyze=git:staged (analyze only staged files)',
+            )
+            ->addOption(
+                'diff',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Shortcut for --report=git:<ref>..HEAD (show only violations in changed files)',
+            )
+            ->addOption(
+                'workers',
+                'w',
+                InputOption::VALUE_REQUIRED,
+                'Number of parallel workers (0 to disable, default: auto-detect)',
+            )
+            ->addOption(
+                'log-file',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Write debug log to file',
+            )
+            ->addOption(
+                'log-level',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Minimum log level (debug, info, warning, error)',
+                'info',
+            )
+            ->addOption(
+                'no-progress',
+                null,
+                InputOption::VALUE_NONE,
+                'Disable progress bar',
             );
 
         // Dynamic rule options from registry
@@ -164,6 +280,12 @@ final class AnalyzeCommand extends Command
      */
     private function doExecute(InputInterface $input, OutputInterface $output): int
     {
+        // Configure logger based on CLI options
+        $this->configureLogger($input, $output);
+
+        // Configure progress reporter based on CLI options
+        $this->configureProgressReporter($input, $output);
+
         // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
         $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
@@ -196,24 +318,179 @@ final class AnalyzeCommand extends Command
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
 
+        // Resolve Git scopes
+        $analyzeScope = $this->resolveAnalyzeScope($input);
+        $reportScope = $this->resolveReportScope($input, $analyzeScope);
+
+        // Create GitClient if needed
+        $gitClient = null;
+        if ($analyzeScope !== null || $reportScope !== null) {
+            $gitClient = new GitClient(getcwd() ?: '.');
+        }
+
+        // Create file discovery for git scope if needed
+        $fileDiscovery = null;
+        if ($analyzeScope !== null && $gitClient !== null) {
+            $fileDiscovery = new GitFileDiscovery($gitClient, $analyzeScope);
+        }
+
         // Run analysis (rules are instantiated here with configured options)
-        $result = $this->analyzer->analyze($paths);
+        $result = $this->analyzer->analyze($paths, $fileDiscovery);
+
+        // Store original violations for baseline/suppression handling
+        $violations = $result->violations;
+        $suppressedCount = 0;
+        $resolvedCount = 0;
+
+        // Handle baseline filtering
+        $baselinePath = $input->getOption('baseline');
+        if (\is_string($baselinePath) && $baselinePath !== '') {
+            $baseline = $this->baselineLoader->load($baselinePath);
+
+            // Check for stale entries (files that no longer exist)
+            $analyzedFiles = array_map(
+                fn($v) => $v->location->file,
+                $violations,
+            );
+            $staleFiles = $baseline->getStaleFiles(array_values(array_unique($analyzedFiles)));
+
+            if ($staleFiles !== []) {
+                $staleCount = 0;
+                foreach ($staleFiles as $file) {
+                    $staleCount += \count($baseline->entries[$file] ?? []);
+                }
+
+                if ($input->getOption('baseline-ignore-stale')) {
+                    $output->writeln(\sprintf(
+                        '<comment>Warning: Baseline contains %d stale entries (files no longer exist)</comment>',
+                        $staleCount,
+                    ));
+                    $output->writeln(\sprintf(
+                        '<comment>Run `bin/aimd baseline:cleanup %s` to remove them.</comment>',
+                        $baselinePath,
+                    ));
+                } else {
+                    $output->writeln(\sprintf(
+                        '<error>Error: Baseline contains %d stale entries (files no longer exist):</error>',
+                        $staleCount,
+                    ));
+                    foreach ($staleFiles as $file) {
+                        $count = \count($baseline->entries[$file] ?? []);
+                        $output->writeln(\sprintf('  - %s (%d entries)', $file, $count));
+                    }
+                    $output->writeln('');
+                    $output->writeln(\sprintf('Run `bin/aimd baseline:cleanup %s` to remove stale entries.', $baselinePath));
+                    $output->writeln('Or use --baseline-ignore-stale to continue anyway.');
+
+                    return self::FAILURE;
+                }
+            }
+
+            // Apply baseline filter
+            $baselineFilter = new BaselineFilter($baseline, $this->violationHasher);
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $baselineFilter->shouldInclude($v),
+            ));
+
+            // Show resolved violations if requested
+            if ($input->getOption('show-resolved')) {
+                $resolved = $baselineFilter->getResolvedFromBaseline($result->violations);
+                $resolvedCount = array_sum(array_map(count(...), $resolved));
+
+                if ($resolvedCount > 0) {
+                    $output->writeln(\sprintf(
+                        '<info>%d violations from baseline have been resolved!</info>',
+                        $resolvedCount,
+                    ));
+                }
+            }
+        }
+
+        // Handle suppression filtering (if not disabled)
+        if (!$input->getOption('no-suppression')) {
+            $beforeSuppression = \count($violations);
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $this->suppressionFilter->shouldInclude($v),
+            ));
+            $suppressedCount = $beforeSuppression - \count($violations);
+
+            if ($input->getOption('show-suppressed') && $suppressedCount > 0) {
+                $output->writeln(\sprintf(
+                    '<info>%d violations were suppressed by @aimd-ignore tags</info>',
+                    $suppressedCount,
+                ));
+            }
+        }
+
+        // Apply Git scope filter for reporting
+        if ($reportScope !== null && $gitClient !== null) {
+            $strictMode = $input->getOption('report-strict');
+            $gitFilter = new GitScopeFilter($gitClient, $reportScope, !$strictMode);
+
+            $violations = array_values(array_filter(
+                $violations,
+                fn($v) => $gitFilter->shouldInclude($v),
+            ));
+
+            // Show warning about partial analysis if analyze scope was used
+            if ($analyzeScope !== null && $violations !== []) {
+                $output->writeln(
+                    '<comment>Note: Aggregated metrics not available in partial analysis mode.</comment>',
+                );
+            }
+        }
+
+        // Generate baseline if requested
+        $generateBaselinePath = $input->getOption('generate-baseline');
+        if (\is_string($generateBaselinePath) && $generateBaselinePath !== '') {
+            $baseline = $this->baselineGenerator->generate($result->violations);
+            $this->baselineWriter->write($baseline, $generateBaselinePath);
+
+            $output->writeln(\sprintf(
+                '<info>Baseline with %d violations written to %s</info>',
+                \count($result->violations),
+                $generateBaselinePath,
+            ));
+        }
 
         // Format output
         /** @var string $format */
         $format = $input->getOption('format') ?? AnalysisConfiguration::DEFAULT_FORMAT;
         $formatter = $this->formatterRegistry->get($format);
 
-        // Build and output report
+        // Build and output report with filtered violations
         $report = ReportBuilder::create()
-            ->addViolations($result->violations)
+            ->addViolations($violations)
             ->filesAnalyzed($result->filesAnalyzed)
             ->filesSkipped($result->filesSkipped)
             ->duration($result->duration)
             ->build();
         $output->write($formatter->format($report));
 
-        return $result->getExitCode();
+        // Determine exit code based on filtered violations
+        $hasErrors = false;
+        $hasWarnings = false;
+        foreach ($violations as $violation) {
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Error) {
+                $hasErrors = true;
+                break;
+            }
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Warning) {
+                $hasWarnings = true;
+            }
+        }
+
+        if ($hasErrors) {
+            return 2;
+        }
+
+        if ($hasWarnings) {
+            return 1;
+        }
+
+        return 0;
     }
 
     /**
@@ -257,5 +534,137 @@ final class AnalyzeCommand extends Command
         }
 
         return new AnalysisConfiguration();
+    }
+
+    /**
+     * Resolves the analyze scope from CLI options.
+     *
+     * Returns null if no analyze scope is specified (full analysis).
+     */
+    private function resolveAnalyzeScope(InputInterface $input): ?GitScope
+    {
+        // Check --staged shortcut first
+        if ($input->getOption('staged')) {
+            return new GitScope('staged');
+        }
+
+        // Check --analyze option
+        $analyze = $input->getOption('analyze');
+        if (\is_string($analyze) && $analyze !== '') {
+            $parser = new GitScopeParser();
+            $scope = $parser->parse($analyze);
+
+            if ($scope === null) {
+                throw new InvalidArgumentException(
+                    \sprintf('Invalid analyze scope: %s. Expected format: git:<ref>', $analyze),
+                );
+            }
+
+            return $scope;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolves the report scope from CLI options.
+     *
+     * Returns null if no report scope is specified.
+     * If analyze scope is set but report scope is not, report scope equals analyze scope (implicit).
+     */
+    private function resolveReportScope(InputInterface $input, ?GitScope $analyzeScope): ?GitScope
+    {
+        // Check --diff shortcut first
+        $diff = $input->getOption('diff');
+        if (\is_string($diff) && $diff !== '') {
+            return new GitScope(\sprintf('%s..HEAD', $diff));
+        }
+
+        // Check --report option
+        $report = $input->getOption('report');
+        if (\is_string($report) && $report !== '') {
+            $parser = new GitScopeParser();
+            $scope = $parser->parse($report);
+
+            if ($scope === null) {
+                throw new InvalidArgumentException(
+                    \sprintf('Invalid report scope: %s. Expected format: git:<ref>', $report),
+                );
+            }
+
+            return $scope;
+        }
+
+        // Implicit: if analyze scope is set, report scope equals analyze scope
+        return $analyzeScope;
+    }
+
+    /**
+     * Configures logger based on CLI options.
+     *
+     * Creates appropriate logger using LoggerFactory and sets it in LoggerHolder
+     * so that all components (Analyzer, PhpFileParser) can use it.
+     */
+    private function configureLogger(InputInterface $input, OutputInterface $output): void
+    {
+        // Get log file path and level from CLI options
+        $logFile = $input->getOption('log-file');
+        $logLevel = $input->getOption('log-level');
+
+        // Validate log file path
+        if (!\is_string($logFile) && $logFile !== null) {
+            $logFile = null;
+        }
+
+        // Validate log level
+        if (!\is_string($logLevel)) {
+            $logLevel = LogLevel::INFO;
+        }
+
+        // Normalize log level
+        $logLevel = strtolower($logLevel);
+        $validLevels = ['debug', 'info', 'warning', 'error'];
+        if (!\in_array($logLevel, $validLevels, true)) {
+            $logLevel = LogLevel::INFO;
+        }
+
+        // Create logger
+        $logger = $this->loggerFactory->create($output, $logFile, $logLevel);
+
+        // Set logger in holder so all components can use it
+        $this->loggerHolder->setLogger($logger);
+    }
+
+    /**
+     * Configures progress reporter based on CLI options.
+     *
+     * Creates appropriate progress reporter and sets it in ProgressReporterHolder
+     * so that Analyzer can report progress during analysis.
+     */
+    private function configureProgressReporter(InputInterface $input, OutputInterface $output): void
+    {
+        // Disable for non-TTY (CI, pipes)
+        if (!$output->isDecorated()) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Explicit disable
+        if ($input->getOption('no-progress')) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Disable for quiet mode
+        if ($output->getVerbosity() === OutputInterface::VERBOSITY_QUIET) {
+            $this->progressReporterHolder->setReporter(new NullProgressReporter());
+
+            return;
+        }
+
+        // Use console progress bar
+        $this->progressReporterHolder->setReporter(new ConsoleProgressBar($output));
     }
 }

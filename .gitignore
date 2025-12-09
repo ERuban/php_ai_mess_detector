@@ -48,3 +48,6 @@ Thumbs.db
 # Test fixtures (generated)
 /tests/Fixtures/generated/
 .aimd-cache/
+
+# Demo/example files
+examples/

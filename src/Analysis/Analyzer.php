@@ -9,6 +9,7 @@ use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Collector\GlobalCollectorSorter;
 use AiMessDetector\Analysis\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
+use AiMessDetector\Analysis\Parallel\ParallelCollector;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
@@ -20,8 +21,12 @@ use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
 use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Progress\NullProgressReporter;
+use AiMessDetector\Core\Progress\ProgressReporter;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 final class Analyzer implements AnalyzerInterface
 {
@@ -44,6 +49,9 @@ final class Analyzer implements AnalyzerInterface
         private readonly ?DependencyCollectorInterface $dependencyCollector = null,
         iterable $globalCollectors = [],
         ?DependencyGraphBuilder $graphBuilder = null,
+        private readonly ?ParallelCollector $parallelCollector = null,
+        private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly ProgressReporter $progress = new NullProgressReporter(),
     ) {
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
@@ -55,65 +63,151 @@ final class Analyzer implements AnalyzerInterface
         $this->graphBuilder = $graphBuilder ?? new DependencyGraphBuilder();
     }
 
-    public function analyze(string|array $paths): AnalysisResult
+    public function analyze(string|array $paths, ?FileDiscoveryInterface $fileDiscovery = null): AnalysisResult
     {
         $startTime = microtime(true);
+
+        $this->logger->info('Starting analysis', [
+            'paths' => \is_array($paths) ? $paths : [$paths],
+        ]);
 
         $repository = new InMemoryMetricRepository();
         $filesAnalyzed = 0;
         $filesSkipped = 0;
 
+        // Use provided file discovery or fall back to default
+        $discovery = $fileDiscovery ?? $this->fileDiscovery;
+
         // Reset dependency collector before analysis run
         $this->dependencyCollector?->reset();
 
+        // Convert iterator to array for parallel processing
+        $files = iterator_to_array($discovery->discover($paths), false);
+
+        $this->logger->info('Discovered files', [
+            'count' => \count($files),
+        ]);
+
+        // Start progress tracking
+        $this->progress->start(\count($files));
+
         // Phase 1: Collection (metrics + dependencies)
-        foreach ($this->fileDiscovery->discover($paths) as $file) {
-            try {
-                $ast = $this->fileParser->parse($file);
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting collection phase', [
+            'files' => \count($files),
+            'parallel' => $this->parallelCollector !== null && \count($files) >= 10,
+        ]);
 
-                // Reset collectors before processing new file
-                $this->compositeCollector->reset();
+        // Use parallel collector if available and beneficial
+        if ($this->parallelCollector !== null && \count($files) >= 10 && $this->dependencyCollector === null) {
+            // Parallel collection (without dependency tracking)
+            $results = $this->parallelCollector->collect($files);
 
-                // Collect metrics
-                $metrics = $this->compositeCollector->collect($file, $ast);
-
-                // Collect dependencies (same AST traversal not possible, separate pass)
-                $this->dependencyCollector?->collectFromFile($file, $ast);
-
-                // Store file-level metrics
-                $fileSymbol = SymbolPath::forFile($file->getPathname());
-                $repository->add($fileSymbol, $metrics, $file->getPathname(), 1);
-
-                // Extract and register method-level metrics from specialized collectors
-                $this->registerMethodMetrics($repository, $file->getPathname());
-
-                // Extract and register class-level metrics from specialized collectors
-                $this->registerClassMetrics($repository, $file->getPathname());
-
-                // Extract derived metrics (like MI) from file bag and add to method symbols
-                $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
-
+            // Register all collected metrics
+            foreach ($results as $result) {
+                $this->progress->setMessage('Analyzing ' . basename($result->filePath));
+                $this->registerFileResult($result, $repository);
                 $filesAnalyzed++;
-            } catch (ParseException) {
-                $filesSkipped++;
+                $this->progress->advance();
+            }
+        } else {
+            // Sequential collection (with optional dependency tracking)
+            foreach ($files as $file) {
+                $this->progress->setMessage('Analyzing ' . basename($file->getPathname()));
+
+                try {
+                    $this->logger->debug('Parsing file', [
+                        'file' => $file->getPathname(),
+                    ]);
+
+                    $ast = $this->fileParser->parse($file);
+
+                    // Reset collectors before processing new file
+                    $this->compositeCollector->reset();
+
+                    // Collect metrics
+                    $metrics = $this->compositeCollector->collect($file, $ast);
+
+                    // Collect dependencies (same AST traversal not possible, separate pass)
+                    $this->dependencyCollector?->collectFromFile($file, $ast);
+
+                    // Store file-level metrics
+                    $fileSymbol = SymbolPath::forFile($file->getPathname());
+                    $repository->add($fileSymbol, $metrics, $file->getPathname(), 1);
+
+                    // Extract and register method-level metrics from specialized collectors
+                    $this->registerMethodMetrics($repository, $file->getPathname());
+
+                    // Extract and register class-level metrics from specialized collectors
+                    $this->registerClassMetrics($repository, $file->getPathname());
+
+                    // Extract derived metrics (like MI) from file bag and add to method symbols
+                    $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
+
+                    $filesAnalyzed++;
+                } catch (ParseException $e) {
+                    $this->logger->warning('Failed to parse file', [
+                        'file' => $file->getPathname(),
+                        'error' => $e->getMessage(),
+                    ]);
+                    $filesSkipped++;
+                }
+
+                $this->progress->advance();
             }
         }
 
+        // Finish progress tracking
+        $this->progress->finish();
+
+        $collectionTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Collection completed', [
+            'processed' => $filesAnalyzed,
+            'errors' => $filesSkipped,
+            'duration' => \sprintf('%.2fs', $collectionTime),
+        ]);
+
         // Phase 1.5: Build dependency graph
+        $this->logger->debug('Building dependency graph');
         $graph = $this->buildDependencyGraph();
 
         // Phase 2: Aggregation
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting aggregation phase');
         $this->aggregator->aggregate($repository);
+        $aggregationTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Aggregation completed', [
+            'duration' => \sprintf('%.2fs', $aggregationTime),
+        ]);
 
         // Phase 2.5: Global context collectors (coupling metrics, etc.)
+        if ($this->sortedGlobalCollectors !== []) {
+            $this->logger->debug('Running global collectors', [
+                'count' => \count($this->sortedGlobalCollectors),
+            ]);
+        }
         $this->runGlobalCollectors($graph, $repository);
 
         // Phase 3: Analysis
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting analysis phase');
         $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
         $violations = $this->ruleExecutor->execute($context);
+        $analysisTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Analysis completed', [
+            'violations' => \count($violations),
+            'duration' => \sprintf('%.2fs', $analysisTime),
+        ]);
 
         // Phase 4: Return result
         $duration = microtime(true) - $startTime;
+
+        $this->logger->info('Analysis complete', [
+            'total_duration' => \sprintf('%.2fs', $duration),
+            'violations' => \count($violations),
+            'files_analyzed' => $filesAnalyzed,
+            'files_skipped' => $filesSkipped,
+        ]);
 
         return new AnalysisResult(
             violations: $violations,
@@ -148,6 +242,41 @@ final class Analyzer implements AnalyzerInterface
         foreach ($this->sortedGlobalCollectors as $collector) {
             $collector->calculate($graph, $repository);
         }
+    }
+
+    /**
+     * Registers file collection result from parallel collector.
+     */
+    private function registerFileResult(
+        \AiMessDetector\Analysis\Parallel\FileCollectionResult $result,
+        InMemoryMetricRepository $repository,
+    ): void {
+        // Store file-level metrics
+        $fileSymbol = SymbolPath::forFile($result->filePath);
+        $repository->add($fileSymbol, $result->fileBag, $result->filePath, 1);
+
+        // Register method-level metrics
+        foreach ($result->methodMetrics as $methodData) {
+            $repository->add(
+                $methodData['symbolPath'],
+                $methodData['metrics'],
+                $result->filePath,
+                $methodData['line'],
+            );
+        }
+
+        // Register class-level metrics
+        foreach ($result->classMetrics as $classData) {
+            $repository->add(
+                $classData['symbolPath'],
+                $classData['metrics'],
+                $result->filePath,
+                $classData['line'],
+            );
+        }
+
+        // Extract derived metrics (like MI) from file bag and add to method symbols
+        $this->registerDerivedMethodMetrics($repository, $result->fileBag, $result->filePath);
     }
 
     /**

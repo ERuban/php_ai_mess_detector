@@ -13,9 +13,20 @@ use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\Psr4NamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
+use AiMessDetector\Analysis\Parallel\ParallelCollector;
+use AiMessDetector\Analysis\Parallel\Strategy\ParallelStrategyInterface;
+use AiMessDetector\Analysis\Parallel\Strategy\PcntlForkStrategy;
+use AiMessDetector\Analysis\Parallel\Strategy\SequentialStrategy;
+use AiMessDetector\Analysis\Parallel\Strategy\StrategySelector;
+use AiMessDetector\Analysis\Parallel\WorkerCountDetector;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Analysis\RuleExecutor;
 use AiMessDetector\Analysis\RuleExecutorInterface;
+use AiMessDetector\Baseline\BaselineGenerator;
+use AiMessDetector\Baseline\BaselineLoader;
+use AiMessDetector\Baseline\BaselineWriter;
+use AiMessDetector\Baseline\Suppression\SuppressionFilter;
+use AiMessDetector\Baseline\ViolationHasher;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
@@ -34,13 +45,20 @@ use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
+use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Progress\DelegatingProgressReporter;
+use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
+use AiMessDetector\Infrastructure\Logging\DelegatingLogger;
+use AiMessDetector\Infrastructure\Logging\LoggerFactory;
+use AiMessDetector\Infrastructure\Logging\LoggerHolder;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
+use AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Coupling\AbstractnessCollector;
 use AiMessDetector\Metrics\Coupling\CouplingCollector;
@@ -55,7 +73,9 @@ use AiMessDetector\Metrics\Structure\MethodCountCollector;
 use AiMessDetector\Reporting\Formatter\CheckstyleFormatter;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
+use AiMessDetector\Reporting\Formatter\GitLabCodeQualityFormatter;
 use AiMessDetector\Reporting\Formatter\JsonFormatter;
+use AiMessDetector\Reporting\Formatter\SarifFormatter;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
@@ -107,6 +127,12 @@ final class ContainerFactory
         // Register configuration provider (runtime-configurable)
         $this->registerConfigurationHolder($container);
 
+        // Register logging infrastructure (runtime-configurable)
+        $this->registerLogging($container);
+
+        // Register progress reporting (runtime-configurable)
+        $this->registerProgress($container);
+
         // Register cache infrastructure
         $this->registerCache($container);
 
@@ -119,6 +145,9 @@ final class ContainerFactory
         // Register collectors
         $this->registerCollectors($container);
 
+        // Register parallel collection infrastructure
+        $this->registerParallel($container);
+
         // Register rules statically
         $this->registerRules($container);
 
@@ -130,6 +159,9 @@ final class ContainerFactory
 
         // Register formatters
         $this->registerFormatters($container);
+
+        // Register baseline components
+        $this->registerBaseline($container);
 
         // Register CLI infrastructure
         $this->registerCli($container);
@@ -171,6 +203,56 @@ final class ContainerFactory
         $container->set(ConfigurationProviderInterface::class, $configProvider);
     }
 
+    /**
+     * Registers logging infrastructure.
+     *
+     * LoggerHolder is a mutable singleton that holds the current logger.
+     * It's initialized with NullLogger and can be reconfigured at runtime
+     * in AnalyzeCommand based on CLI options (-v, --log-file, etc.).
+     *
+     * DelegatingLogger proxies all log calls to LoggerHolder::getLogger(),
+     * allowing runtime logger configuration while services are created at compile time.
+     */
+    private function registerLogging(ContainerBuilder $container): void
+    {
+        // LoggerFactory for creating loggers
+        $container->register(LoggerFactory::class)
+            ->setPublic(true);
+
+        // LoggerHolder - mutable, holds current logger
+        $container->register(LoggerHolder::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(LoggerHolder::class, new LoggerHolder());
+
+        // DelegatingLogger - proxies to LoggerHolder
+        $container->register(DelegatingLogger::class)
+            ->setArguments([new Reference(LoggerHolder::class)]);
+    }
+
+    /**
+     * Registers progress reporting infrastructure.
+     *
+     * ProgressReporterHolder is a mutable singleton that holds the current progress reporter.
+     * It's initialized with NullProgressReporter and can be reconfigured at runtime
+     * in AnalyzeCommand based on CLI options (--no-progress, -q, TTY detection).
+     *
+     * DelegatingProgressReporter proxies all progress calls to ProgressReporterHolder::getReporter(),
+     * allowing runtime progress reporter configuration while services are created at compile time.
+     */
+    private function registerProgress(ContainerBuilder $container): void
+    {
+        // ProgressReporterHolder - mutable, holds current progress reporter
+        $container->register(ProgressReporterHolder::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(ProgressReporterHolder::class, new ProgressReporterHolder());
+
+        // DelegatingProgressReporter - proxies to ProgressReporterHolder
+        $container->register(DelegatingProgressReporter::class)
+            ->setArguments([new Reference(ProgressReporterHolder::class)]);
+    }
+
     private function registerCache(ContainerBuilder $container): void
     {
         $container->register(CacheKeyGenerator::class);
@@ -188,7 +270,11 @@ final class ContainerFactory
 
     private function registerParsers(ContainerBuilder $container): void
     {
-        $container->register(PhpFileParser::class);
+        $container->register(PhpFileParser::class)
+            ->setArguments([
+                '$parser' => null,
+                '$logger' => new Reference(DelegatingLogger::class),
+            ]);
 
         $container->register(CachedFileParser::class)
             ->setArguments([
@@ -234,6 +320,9 @@ final class ContainerFactory
         $container->register(CyclomaticComplexityCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
+        $container->register(CognitiveComplexityCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
         $container->register(ClassCountCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
@@ -273,6 +362,40 @@ final class ContainerFactory
 
         $container->register(DistanceCollector::class)
             ->addTag(GlobalCollectorCompilerPass::TAG);
+    }
+
+    private function registerParallel(ContainerBuilder $container): void
+    {
+        // WorkerCountDetector for auto-detecting CPU cores
+        $container->register(WorkerCountDetector::class);
+
+        // PcntlForkStrategy for Unix systems
+        $container->register(PcntlForkStrategy::class);
+
+        // SequentialStrategy as fallback
+        $container->register(SequentialStrategy::class);
+
+        // StrategySelector chooses best available strategy
+        $container->register(StrategySelector::class)
+            ->setArguments([
+                new Reference(PcntlForkStrategy::class),
+                new Reference(SequentialStrategy::class),
+            ]);
+
+        // ParallelStrategyInterface uses selector factory
+        $container->register(ParallelStrategyInterface::class)
+            ->setFactory([new Reference(StrategySelector::class), 'select']);
+
+        // ParallelCollector is optional and will be null if workers=0
+        // Workers count will be determined at runtime from CLI options or config
+        // For now, register it as null and it will be set via factory if needed
+        $container->register(ParallelCollector::class)
+            ->setArguments([
+                new Reference(CompositeCollector::class),
+                new Reference(FileParserInterface::class),
+                new Reference(ParallelStrategyInterface::class),
+                4, // Default workers - will be overridden from config/CLI
+            ]);
     }
 
     /**
@@ -378,6 +501,10 @@ final class ContainerFactory
                 '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
                 '$dependencyCollector' => new Reference(DependencyCollectorInterface::class),
                 '$globalCollectors' => [], // Will be set by GlobalCollectorCompilerPass
+                '$graphBuilder' => null,
+                '$parallelCollector' => new Reference(ParallelCollector::class),
+                '$logger' => new Reference(DelegatingLogger::class),
+                '$progress' => new Reference(DelegatingProgressReporter::class),
             ])
             ->setPublic(true);
 
@@ -395,12 +522,37 @@ final class ContainerFactory
         $container->register(CheckstyleFormatter::class)
             ->addTag(FormatterCompilerPass::TAG);
 
+        $container->register(SarifFormatter::class)
+            ->addTag(FormatterCompilerPass::TAG);
+
+        $container->register(GitLabCodeQualityFormatter::class)
+            ->addTag(FormatterCompilerPass::TAG);
+
         // FormatterRegistry will be populated by compiler pass
         $container->register(FormatterRegistry::class)
             ->setArguments([[]]);
 
         $container->setAlias(FormatterRegistryInterface::class, FormatterRegistry::class)
             ->setPublic(true);
+    }
+
+    private function registerBaseline(ContainerBuilder $container): void
+    {
+        // ViolationHasher - generates stable hashes for violations
+        $container->register(ViolationHasher::class);
+
+        // BaselineLoader - loads baseline from JSON file
+        $container->register(BaselineLoader::class);
+
+        // BaselineWriter - writes baseline to JSON file
+        $container->register(BaselineWriter::class);
+
+        // BaselineGenerator - generates baseline from violations
+        $container->register(BaselineGenerator::class)
+            ->setArguments([new Reference(ViolationHasher::class)]);
+
+        // SuppressionFilter - filters violations based on @aimd-ignore tags
+        $container->register(SuppressionFilter::class);
     }
 
     private function registerCli(ContainerBuilder $container): void
@@ -419,6 +571,22 @@ final class ContainerFactory
                 new Reference(CacheFactory::class),
                 new Reference(ConfigurationProviderInterface::class),
                 new Reference(RuleOptionsFactory::class),
+                new Reference(BaselineLoader::class),
+                new Reference(BaselineWriter::class),
+                new Reference(BaselineGenerator::class),
+                new Reference(ViolationHasher::class),
+                new Reference(SuppressionFilter::class),
+                new Reference(LoggerFactory::class),
+                new Reference(LoggerHolder::class),
+                new Reference(ProgressReporterHolder::class),
+            ])
+            ->setPublic(true);
+
+        // BaselineCleanupCommand
+        $container->register(BaselineCleanupCommand::class)
+            ->setArguments([
+                new Reference(BaselineLoader::class),
+                new Reference(BaselineWriter::class),
             ])
             ->setPublic(true);
     }

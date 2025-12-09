@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis;
 
+use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
+
 /**
  * Main entry point for code analysis.
  *
@@ -19,6 +21,7 @@ interface AnalyzerInterface
      * Analyzes the given paths and returns the result.
      *
      * @param string|list<string> $paths File or directory paths to analyze
+     * @param FileDiscoveryInterface|null $fileDiscovery Optional file discovery to use (overrides default)
      */
-    public function analyze(string|array $paths): AnalysisResult;
+    public function analyze(string|array $paths, ?FileDiscoveryInterface $fileDiscovery = null): AnalysisResult;
 }

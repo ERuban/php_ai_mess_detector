@@ -37,6 +37,7 @@ src/
 │   ├── Rule/               # RuleInterface, RuleCategory, AnalysisContext
 │   ├── Symbol/             # SymbolType, MethodInfo, ClassInfo
 │   ├── Violation/          # Violation, Severity, SymbolPath
+│   │   └── Filter/         # BaselineFilter, ViolationFilterInterface
 │   └── Exception/
 │
 ├── Metrics/                # Коллекторы метрик (METRICS.md)
@@ -48,6 +49,18 @@ src/
 │   ├── Complexity/         # ComplexityRule (hierarchical)
 │   ├── Size/               # SizeRule (hierarchical)
 │   └── Module/             # [PLANNED]
+│
+├── Baseline/               # Baseline Support (BASELINE.md)
+│   ├── Baseline.php        # Value object для baseline
+│   ├── BaselineEntry.php   # Entry в baseline
+│   ├── BaselineLoader.php  # Загрузка из JSON
+│   ├── BaselineWriter.php  # Запись в JSON (atomic)
+│   ├── BaselineGenerator.php  # Генерация из violations
+│   ├── ViolationHasher.php    # Стабильные хеши
+│   └── Suppression/           # @aimd-ignore теги
+│       ├── Suppression.php
+│       ├── SuppressionExtractor.php
+│       └── SuppressionFilter.php
 │
 ├── Analysis/               # Оркестрация (ANALYSIS.md)
 │   ├── Analyzer.php        # Главный оркестратор
@@ -67,7 +80,7 @@ src/
     ├── Ast/                # PhpFileParser, CachedFileParser
     ├── Cache/              # FileCache
     ├── DependencyInjection/
-    └── Console/            # AnalyzeCommand
+    └── Console/            # AnalyzeCommand, BaselineCleanupCommand
 ```
 
 ---
@@ -249,6 +262,51 @@ composer check          # tests + phpstan + deptrac
 composer cs-fix         # PHP-CS-Fixer
 ```
 
+### Baseline Commands
+
+```bash
+# Анализ с baseline (игнорировать известные violations)
+bin/aimd analyze src/ --baseline=baseline.json
+
+# Генерация baseline из текущих violations
+bin/aimd analyze src/ --generate-baseline=baseline.json
+
+# Показать количество исправленных violations
+bin/aimd analyze src/ --baseline=baseline.json --show-resolved
+
+# Игнорировать stale entries в baseline (не fail)
+bin/aimd analyze src/ --baseline=baseline.json --baseline-ignore-stale
+
+# Показать suppressed violations (@aimd-ignore)
+bin/aimd analyze src/ --show-suppressed
+
+# Игнорировать suppression tags
+bin/aimd analyze src/ --no-suppression
+
+# Очистить baseline от stale entries
+bin/aimd baseline:cleanup baseline.json
+```
+
+### Suppression Tags
+
+```php
+/**
+ * @aimd-ignore complexity Сложная бизнес-логика, рефакторинг запланирован
+ */
+class LegacyService
+{
+    /**
+     * @aimd-ignore-next-line ccn
+     */
+    public function complexMethod(): void
+    {
+        // ...
+    }
+}
+
+// @aimd-ignore-file - игнорировать весь файл
+```
+
 ---
 
 ## Процесс работы
@@ -293,3 +351,4 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 - [CONFIGURATION.md](docs/CONFIGURATION.md) — конфигурация
 - [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) — CLI, DI
 - [CACHING.md](docs/CACHING.md) — кеширование
+- [plans/1.2_BASELINE.md](docs/plans/1.2_BASELINE.md) — baseline support
