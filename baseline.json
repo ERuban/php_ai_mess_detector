@@ -1,7 +1,7 @@
 {
     "version": 1,
-    "generated": "2025-12-09T12:55:12+00:00",
-    "count": 852,
+    "generated": "2025-12-09T13:21:07+00:00",
+    "count": 875,
     "violations": {
         "": [
             {
@@ -173,81 +173,111 @@
         ],
         "src/Analysis/Analyzer.php": [
             {
+                "rule": "size.propertyCount",
+                "hash": "3c18fc7c",
+                "line": 32,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer"
+            },
+            {
                 "rule": "lcom",
                 "hash": "9c00617c",
-                "line": 31,
+                "line": 32,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer"
             },
             {
                 "rule": "wmc",
                 "hash": "0cadd20a",
-                "line": 31,
-                "symbol": "AiMessDetector\\Analysis\\Analyzer"
-            },
-            {
-                "rule": "size.propertyCount",
-                "hash": "3c18fc7c",
-                "line": 31,
+                "line": 32,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer"
             },
             {
                 "rule": "maintainability",
                 "hash": "82338791",
-                "line": 43,
+                "line": 44,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::__construct"
             },
             {
                 "rule": "maintainability",
                 "hash": "1cc9c778",
-                "line": 66,
+                "line": 67,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::analyze"
             },
             {
                 "rule": "maintainability",
+                "hash": "3f0e159c",
+                "line": 128,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer::collectMetrics"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "c7fcb2fa",
+                "line": 189,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer::collectMetricsInParallel"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "d5b3e37c",
+                "line": 218,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer::collectMetricsSequentially"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "c8974eb4",
+                "line": 276,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer::aggregateMetrics"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "b6c42be5",
+                "line": 294,
+                "symbol": "AiMessDetector\\Analysis\\Analyzer::analyzeWithRules"
+            },
+            {
+                "rule": "maintainability",
                 "hash": "7d249a67",
-                "line": 224,
+                "line": 314,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::buildDependencyGraph"
             },
             {
                 "rule": "maintainability",
                 "hash": "3b3199d5",
-                "line": 250,
+                "line": 340,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerFileResult"
             },
             {
                 "rule": "maintainability",
                 "hash": "8f057029",
-                "line": 285,
+                "line": 375,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerMethodMetrics"
             },
             {
                 "rule": "maintainability",
                 "hash": "87dbd8ec",
-                "line": 311,
+                "line": 401,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerClassMetrics"
             },
             {
                 "rule": "cognitive",
                 "hash": "60140498",
-                "line": 333,
+                "line": 423,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerDerivedMethodMetrics"
             },
             {
                 "rule": "complexity.npath",
                 "hash": "9e2ae612",
-                "line": 333,
+                "line": 423,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerDerivedMethodMetrics"
             },
             {
                 "rule": "maintainability",
                 "hash": "9e72eb89",
-                "line": 333,
+                "line": 423,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::registerDerivedMethodMetrics"
             },
             {
                 "rule": "maintainability",
                 "hash": "1efa96b5",
-                "line": 422,
+                "line": 512,
                 "symbol": "AiMessDetector\\Analysis\\Analyzer::isValidMethodFqn"
             }
         ],
@@ -1629,25 +1659,25 @@
             {
                 "rule": "lcom",
                 "hash": "b515eaa1",
-                "line": 18,
+                "line": 16,
                 "symbol": "AiMessDetector\\Core\\Namespace_\\ProjectNamespaceResolver"
             },
             {
                 "rule": "maintainability",
                 "hash": "8b9a0436",
-                "line": 29,
+                "line": 27,
                 "symbol": "AiMessDetector\\Core\\Namespace_\\ProjectNamespaceResolver::__construct"
             },
             {
                 "rule": "maintainability",
                 "hash": "903f8a28",
-                "line": 48,
+                "line": 47,
                 "symbol": "AiMessDetector\\Core\\Namespace_\\ProjectNamespaceResolver::isProjectNamespace"
             },
             {
                 "rule": "maintainability",
                 "hash": "9275361b",
-                "line": 84,
+                "line": 83,
                 "symbol": "AiMessDetector\\Core\\Namespace_\\ProjectNamespaceResolver::findComposerJson"
             },
             {
@@ -1665,7 +1695,7 @@
             {
                 "rule": "maintainability",
                 "hash": "64714b51",
-                "line": 185,
+                "line": 187,
                 "symbol": "AiMessDetector\\Core\\Namespace_\\ProjectNamespaceResolver::startsWith"
             }
         ],
@@ -2033,6 +2063,18 @@
         ],
         "src/Infrastructure/Console/Command/AnalyzeCommand.php": [
             {
+                "rule": "size",
+                "hash": "f2a34c1c",
+                "line": 46,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand"
+            },
+            {
+                "rule": "size.propertyCount",
+                "hash": "170556fc",
+                "line": 46,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand"
+            },
+            {
                 "rule": "lcom",
                 "hash": "62b601a3",
                 "line": 46,
@@ -2041,12 +2083,6 @@
             {
                 "rule": "wmc",
                 "hash": "d6fd846a",
-                "line": 46,
-                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand"
-            },
-            {
-                "rule": "size.propertyCount",
-                "hash": "170556fc",
                 "line": 46,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand"
             },
@@ -2069,18 +2105,6 @@
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::execute"
             },
             {
-                "rule": "cognitive",
-                "hash": "4ba6a632",
-                "line": 281,
-                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::doExecute"
-            },
-            {
-                "rule": "complexity.npath",
-                "hash": "9d75fc23",
-                "line": 281,
-                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::doExecute"
-            },
-            {
                 "rule": "maintainability",
                 "hash": "a358f80d",
                 "line": 281,
@@ -2089,38 +2113,110 @@
             {
                 "rule": "maintainability",
                 "hash": "4fc677b1",
-                "line": 503,
+                "line": 311,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::configureRuntime"
             },
             {
                 "rule": "maintainability",
                 "hash": "edc10b84",
-                "line": 515,
+                "line": 323,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::loadConfiguration"
             },
             {
                 "rule": "maintainability",
                 "hash": "0fc857bb",
-                "line": 544,
+                "line": 352,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::resolveAnalyzeScope"
             },
             {
                 "rule": "maintainability",
                 "hash": "4955f820",
-                "line": 575,
+                "line": 383,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::resolveReportScope"
             },
             {
                 "rule": "maintainability",
                 "hash": "828c75ac",
-                "line": 608,
+                "line": 416,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::configureLogger"
             },
             {
                 "rule": "maintainability",
                 "hash": "cc95051d",
-                "line": 644,
+                "line": 452,
                 "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::configureProgressReporter"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "43f1350d",
+                "line": 482,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::buildConfiguration"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "bfcf31b1",
+                "line": 517,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::clearCacheIfRequested"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "ec1a2b34",
+                "line": 531,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::resolveFilesToAnalyze"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "23a4724b",
+                "line": 576,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::applyFilters"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "c0bcc106",
+                "line": 598,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::applyBaselineFilter"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "9effcbe0",
+                "line": 638,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::handleStaleBaselineEntries"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "9393905b",
+                "line": 693,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::showResolvedViolations"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "f1f204a5",
+                "line": 716,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::applySuppressionFilter"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "84e7666f",
+                "line": 749,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::applyGitScopeFilter"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "4c58223d",
+                "line": 784,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::generateBaselineIfRequested"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "cf208509",
+                "line": 809,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::outputResults"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "2e75c180",
+                "line": 836,
+                "symbol": "AiMessDetector\\Infrastructure\\Console\\Command\\AnalyzeCommand::determineExitCode"
             }
         ],
         "src/Infrastructure/Console/Command/BaselineCleanupCommand.php": [
@@ -2408,32 +2504,38 @@
             },
             {
                 "rule": "maintainability",
+                "hash": "8855d6c4",
+                "line": 447,
+                "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerRule"
+            },
+            {
+                "rule": "maintainability",
                 "hash": "9d08be09",
-                "line": 557,
+                "line": 468,
                 "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerRuleRegistry"
             },
             {
                 "rule": "maintainability",
                 "hash": "79cc65d2",
-                "line": 568,
+                "line": 479,
                 "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerAnalysis"
             },
             {
                 "rule": "maintainability",
                 "hash": "c929604f",
-                "line": 605,
+                "line": 516,
                 "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerFormatters"
             },
             {
                 "rule": "maintainability",
                 "hash": "3000fd10",
-                "line": 628,
+                "line": 539,
                 "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerBaseline"
             },
             {
                 "rule": "maintainability",
                 "hash": "5428121a",
-                "line": 647,
+                "line": 558,
                 "symbol": "AiMessDetector\\Infrastructure\\DependencyInjection\\ContainerFactory::registerCli"
             }
         ],
@@ -3495,12 +3597,6 @@
         ],
         "src/Metrics/Halstead/HalsteadVisitor.php": [
             {
-                "rule": "cognitive",
-                "hash": "efa12a37",
-                "line": 37,
-                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor"
-            },
-            {
                 "rule": "lcom",
                 "hash": "232fd697",
                 "line": 37,
@@ -3567,18 +3663,6 @@
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::countOperands"
             },
             {
-                "rule": "cognitive",
-                "hash": "ac6629bf",
-                "line": 261,
-                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOperatorName"
-            },
-            {
-                "rule": "complexity.npath",
-                "hash": "4cce74c0",
-                "line": 261,
-                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOperatorName"
-            },
-            {
                 "rule": "maintainability",
                 "hash": "c5424cc5",
                 "line": 261,
@@ -3586,62 +3670,92 @@
             },
             {
                 "rule": "maintainability",
+                "hash": "c724973b",
+                "line": 278,
+                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getUnaryOpName"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "808e4205",
+                "line": 292,
+                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getAssignmentOpName"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "13e87259",
+                "line": 303,
+                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getControlFlowOpName"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "eb0d0d23",
+                "line": 329,
+                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getCallOpName"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "f6f0fe63",
+                "line": 365,
+                "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOtherOpName"
+            },
+            {
+                "rule": "maintainability",
                 "hash": "50292955",
-                "line": 443,
+                "line": 380,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getBinaryOpName"
             },
             {
                 "rule": "maintainability",
                 "hash": "1a7aa40d",
-                "line": 477,
+                "line": 414,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getAssignOpName"
             },
             {
                 "rule": "maintainability",
                 "hash": "3db2d0c3",
-                "line": 497,
+                "line": 434,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getCastName"
             },
             {
                 "rule": "cognitive",
                 "hash": "d9a1acf1",
-                "line": 514,
+                "line": 451,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOperandName"
             },
             {
                 "rule": "complexity.npath",
                 "hash": "1d2316b1",
-                "line": 514,
+                "line": 451,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOperandName"
             },
             {
                 "rule": "maintainability",
                 "hash": "4e61bd64",
-                "line": 514,
+                "line": 451,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::getOperandName"
             },
             {
                 "rule": "maintainability",
                 "hash": "f9b1c18b",
-                "line": 579,
+                "line": 516,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::extractClassLikeName"
             },
             {
                 "rule": "maintainability",
                 "hash": "b1028b18",
-                "line": 598,
+                "line": 535,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::buildMethodFqn"
             },
             {
                 "rule": "maintainability",
                 "hash": "b30a2771",
-                "line": 619,
+                "line": 556,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::buildFunctionFqn"
             },
             {
                 "rule": "maintainability",
                 "hash": "baa6dd5b",
-                "line": 628,
+                "line": 565,
                 "symbol": "AiMessDetector\\Metrics\\Halstead\\HalsteadVisitor::buildClosureFqn"
             }
         ],
@@ -4001,14 +4115,14 @@
         ],
         "src/Metrics/Structure/MethodCountMetrics.php": [
             {
-                "rule": "lcom",
-                "hash": "43b1560b",
+                "rule": "size.propertyCount",
+                "hash": "162b166f",
                 "line": 12,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\MethodCountMetrics"
             },
             {
-                "rule": "size.propertyCount",
-                "hash": "162b166f",
+                "rule": "lcom",
+                "hash": "43b1560b",
                 "line": 12,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\MethodCountMetrics"
             },
@@ -4165,12 +4279,6 @@
         ],
         "src/Metrics/Structure/RfcVisitor.php": [
             {
-                "rule": "cognitive",
-                "hash": "78f2c252",
-                "line": 42,
-                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor"
-            },
-            {
                 "rule": "lcom",
                 "hash": "3c5d63ca",
                 "line": 42,
@@ -4195,18 +4303,6 @@
                 "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::getCurrentClass"
             },
             {
-                "rule": "cognitive",
-                "hash": "984c9ef4",
-                "line": 89,
-                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::enterNode"
-            },
-            {
-                "rule": "complexity.npath",
-                "hash": "3d7e77ba",
-                "line": 89,
-                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::enterNode"
-            },
-            {
                 "rule": "maintainability",
                 "hash": "98c0b5c3",
                 "line": 89,
@@ -4214,26 +4310,68 @@
             },
             {
                 "rule": "maintainability",
-                "hash": "2c029adc",
+                "hash": "cc75b465",
+                "line": 120,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleClassLikeNode"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "2b777b5d",
+                "line": 141,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::collectOwnMethods"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "c3557f11",
+                "line": 150,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleExternalCall"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "b4829219",
+                "line": 168,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleMethodCall"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "e23d8665",
                 "line": 183,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleStaticCall"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "8e0da5a9",
+                "line": 198,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleFunctionCall"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "6320e16f",
+                "line": 208,
+                "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::handleConstructorCall"
+            },
+            {
+                "rule": "maintainability",
+                "hash": "2c029adc",
+                "line": 218,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::leaveNode"
             },
             {
                 "rule": "maintainability",
                 "hash": "c5826b77",
-                "line": 209,
+                "line": 244,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::extractClassLikeName"
             },
             {
                 "rule": "maintainability",
                 "hash": "fc8151e0",
-                "line": 228,
+                "line": 263,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\RfcVisitor::buildClassFqn"
             },
             {
                 "rule": "lcom",
                 "hash": "c57b4286",
-                "line": 243,
+                "line": 278,
                 "symbol": "AiMessDetector\\Metrics\\Structure\\ClassRfcData"
             }
         ],
