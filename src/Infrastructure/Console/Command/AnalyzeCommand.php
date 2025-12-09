@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Console\Command;
 
-use AiMessDetector\Analysis\AnalyzerInterface;
+use AiMessDetector\Analysis\Pipeline\AnalysisPipelineInterface;
 use AiMessDetector\Baseline\BaselineGenerator;
 use AiMessDetector\Baseline\BaselineLoader;
 use AiMessDetector\Baseline\BaselineWriter;
@@ -52,7 +52,7 @@ final class AnalyzeCommand extends Command
     public function __construct(
         private readonly RuleRegistryInterface $ruleRegistry,
         private readonly ConfigLoaderInterface $configLoader,
-        private readonly AnalyzerInterface $analyzer,
+        private readonly AnalysisPipelineInterface $analyzer,
         private readonly FormatterRegistryInterface $formatterRegistry,
         private readonly CacheFactory $cacheFactory,
         private readonly ConfigurationProviderInterface $configurationProvider,

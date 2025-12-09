@@ -110,26 +110,49 @@ AiMessDetector/
 │       └── ModuleComplexityRule.php         # [PLANNED]
 │
 ├── Analysis/                                # Домен: оркестрация анализа
-│   ├── Analyzer.php                         # Главный оркестратор (4 фазы)
-│   ├── AnalysisResult.php
+│   ├── Pipeline/                            # Координация всех фаз
+│   │   ├── AnalysisPipeline.php             # Главный оркестратор (5 фаз)
+│   │   ├── AnalysisPipelineInterface.php
+│   │   └── AnalysisResult.php
 │   │
-│   ├── Discovery/
+│   ├── Discovery/                           # Фаза 1: Поиск файлов
 │   │   ├── FileDiscoveryInterface.php
 │   │   └── FinderFileDiscovery.php
 │   │
-│   ├── Namespace_/
-│   │   ├── Psr4NamespaceDetector.php
-│   │   ├── TokenizerNamespaceDetector.php
-│   │   └── ChainNamespaceDetector.php
+│   ├── Collection/                          # Фаза 2: Сбор данных
+│   │   ├── FileProcessor.php                # Обработка одного файла
+│   │   ├── FileProcessorInterface.php
+│   │   ├── CollectionOrchestrator.php       # Координация сбора
+│   │   ├── CollectionOrchestratorInterface.php
+│   │   ├── Metric/
+│   │   │   ├── CompositeCollector.php       # Объединяет collectors
+│   │   │   └── GlobalCollectorSorter.php
+│   │   ├── Dependency/                      # Сбор зависимостей
+│   │   │   ├── DependencyCollector.php
+│   │   │   ├── DependencyGraph.php
+│   │   │   ├── DependencyGraphBuilder.php
+│   │   │   └── CircularDependencyDetector.php
+│   │   └── Strategy/                        # Стратегии выполнения
+│   │       ├── ExecutionStrategyInterface.php
+│   │       ├── SequentialStrategy.php
+│   │       ├── PcntlForkStrategy.php
+│   │       └── IpcChannel.php
 │   │
-│   ├── Collector/
-│   │   └── CompositeCollector.php           # Объединяет collectors
+│   ├── Aggregation/                         # Фаза 3: Агрегация
+│   │   ├── MetricAggregator.php             # Агрегация по уровням
+│   │   └── GlobalCollectorRunner.php        # Запуск global collectors
 │   │
-│   ├── Aggregator/
-│   │   └── MetricAggregator.php             # Агрегация по namespace/module
+│   ├── RuleExecution/                       # Фаза 4: Применение правил
+│   │   ├── RuleExecutor.php
+│   │   └── RuleExecutorInterface.php
 │   │
-│   └── Repository/
-│       └── InMemoryMetricRepository.php     # Хранение метрик
+│   ├── Repository/
+│   │   └── InMemoryMetricRepository.php     # Хранение метрик
+│   │
+│   └── Namespace_/
+│       ├── Psr4NamespaceDetector.php
+│       ├── TokenizerNamespaceDetector.php
+│       └── ChainNamespaceDetector.php
 │
 ├── Reporting/                               # Домен: отчётность
 │   ├── Report.php
@@ -203,49 +226,62 @@ AiMessDetector/
 
 ## Ключевые архитектурные решения
 
-### 1. Четырёхфазный pipeline анализа
+### 1. Пятифазный pipeline анализа
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Phase 1: Collection (параллелизуемая)                                  │
+│  Phase 1: Discovery (sequential)                                        │
+│  ─────────────────────────────────────────────────────────────────────  │
+│  Input:  paths[]                                                        │
+│  Output: files[] (list of PHP files)                                   │
+│                                                                         │
+│  • Поиск PHP файлов через FileDiscoveryInterface                       │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Phase 2: Collection (параллелизуемая)                                  │
 │  ─────────────────────────────────────────────────────────────────────  │
 │  Input:  files[]                                                        │
-│  Output: MetricBag[] (per file/class/method)                           │
+│  Output: MetricBag[] + Dependencies[]                                   │
 │                                                                         │
-│  • Парсинг AST (самая тяжёлая операция)                                │
+│  • Парсинг AST (самая тяжёлая операция, 85-95% времени)               │
 │  • Обход AST через CompositeCollector                                  │
-│  • Сбор "сырых" метрик без интерпретации                               │
+│  • Сбор метрик и зависимостей                                          │
+│  • FileProcessor обрабатывает каждый файл независимо                   │
+│  • CollectionOrchestrator выбирает стратегию (sequential/parallel)     │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Phase 2: Aggregation (sequential)                                      │
+│  Phase 3: Aggregation (sequential)                                      │
 │  ─────────────────────────────────────────────────────────────────────  │
-│  Input:  MetricBag[]                                                    │
-│  Output: AggregatedMetrics[] (per namespace/module/project)            │
+│  Input:  MetricBag[] + Dependencies[]                                   │
+│  Output: AggregatedMetrics[] + DependencyGraph                          │
 │                                                                         │
-│  • Группировка по namespace                                            │
-│  • Расчёт: avg, sum, max, count                                        │
-│  • Построение иерархии модулей (если настроено)                        │
+│  • Агрегация метрик по уровням (method→class→namespace→project)        │
+│  • Построение графа зависимостей                                       │
+│  • Запуск global collectors (coupling metrics)                         │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Phase 3: Analysis (sequential)                                         │
+│  Phase 4: RuleExecution (sequential)                                    │
 │  ─────────────────────────────────────────────────────────────────────  │
-│  Input:  MetricRepository (MetricBag[] + AggregatedMetrics[])          │
+│  Input:  MetricRepository + DependencyGraph                             │
 │  Output: Violation[]                                                    │
 │                                                                         │
-│  • Все правила получают полный контекст                                │
+│  • Все правила получают полный контекст через AnalysisContext          │
 │  • Правила stateless — только читают метрики                           │
-│  • Violations генерируются единообразно                                │
+│  • Violations генерируются единообразно через RuleExecutor             │
+│  • Применение фильтров (Baseline, Suppression)                         │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│  Phase 4: Reporting                                                     │
+│  Phase 5: Reporting                                                     │
 │  ─────────────────────────────────────────────────────────────────────  │
-│  Input:  Violation[] + MetricBag[] + AggregatedMetrics[]               │
+│  Input:  AnalysisResult (Violation[] + Metrics)                        │
 │  Output: Formatted report                                               │
 │                                                                         │
 │  • Форматирование violations                                           │

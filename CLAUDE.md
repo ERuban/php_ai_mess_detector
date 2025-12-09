@@ -75,15 +75,18 @@ src/
 │       └── SuppressionFilter.php
 │
 ├── Analysis/               # Оркестрация (README.md)
-│   ├── Analyzer.php        # Главный оркестратор
+│   ├── Pipeline/           # AnalysisPipeline, AnalysisResult
 │   ├── Discovery/          # FileDiscoveryInterface
-│   ├── Namespace_/         # PSR-4, Tokenizer детекторы
-│   ├── Collector/          # CompositeCollector, GlobalCollectorSorter
-│   ├── Aggregator/         # MetricAggregator
+│   ├── Collection/         # Фаза сбора данных
+│   │   ├── FileProcessor, CollectionOrchestrator
+│   │   ├── Metric/         # CompositeCollector, GlobalCollectorSorter
+│   │   ├── Dependency/     # DependencyGraph, DependencyCollector, CircularDependencyDetector
+│   │   │   └── Export/     # DotExporter для визуализации графа
+│   │   └── Strategy/       # ExecutionStrategy (Sequential, PcntlFork), IpcChannel
+│   ├── Aggregation/        # MetricAggregator, GlobalCollectorRunner
+│   ├── RuleExecution/      # RuleExecutor
 │   ├── Repository/         # InMemoryMetricRepository
-│   ├── Dependency/         # DependencyGraphBuilder, CircularDependencyDetector
-│   │   └── Export/         # DotExporter для визуализации графа
-│   └── Parallel/           # ParallelCollector, PcntlForkStrategy
+│   └── Namespace_/         # PSR-4, Tokenizer детекторы
 │
 ├── Reporting/              # Вывод (README.md)
 │   └── Formatter/          # Text, JSON, Checkstyle, SARIF, GitLabCodeQuality

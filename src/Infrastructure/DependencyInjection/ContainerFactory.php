@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\DependencyInjection;
 
 use AiMessDetector\Analysis\Aggregation\GlobalCollectorRunner;
-use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Analysis\Collection\CollectionOrchestrator;
 use AiMessDetector\Analysis\Collection\CollectionOrchestratorInterface;
 use AiMessDetector\Analysis\Collection\Dependency\DependencyCollector;
@@ -25,7 +23,6 @@ use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\Psr4NamespaceDetector;
 use AiMessDetector\Analysis\Namespace_\TokenizerNamespaceDetector;
-use AiMessDetector\Analysis\Parallel\ParallelCollector;
 use AiMessDetector\Analysis\Pipeline\AnalysisPipeline;
 use AiMessDetector\Analysis\Pipeline\AnalysisPipelineInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
@@ -368,7 +365,8 @@ final class ContainerFactory
 
         // CompositeCollector will be populated by compiler pass
         $container->register(CompositeCollector::class)
-            ->setArguments([[], []]);
+            ->setArguments([[], []])
+            ->setPublic(true);
 
         // Dependency collector for coupling analysis
         $container->register(DependencyCollector::class);
@@ -397,16 +395,6 @@ final class ContainerFactory
         $container->register(ParallelStrategyInterface::class)
             ->setFactory([new Reference(StrategySelector::class), 'select']);
 
-        // ParallelCollector is optional and will be null if workers=0
-        // Workers count will be determined at runtime from CLI options or config
-        // For now, register it as null and it will be set via factory if needed
-        $container->register(ParallelCollector::class)
-            ->setArguments([
-                new Reference(CompositeCollector::class),
-                new Reference(FileParserInterface::class),
-                new Reference(ParallelStrategyInterface::class),
-                4, // Default workers - will be overridden from config/CLI
-            ]);
     }
 
     /**
@@ -533,7 +521,7 @@ final class ContainerFactory
         // DependencyGraphBuilder for dependency analysis
         $container->register(DependencyGraphBuilder::class);
 
-        // AnalysisPipeline - new main orchestrator
+        // AnalysisPipeline - main orchestrator
         $container->register(AnalysisPipeline::class)
             ->setArguments([
                 new Reference(FileDiscoveryInterface::class),
@@ -547,29 +535,8 @@ final class ContainerFactory
                 new Reference(DelegatingLogger::class),
             ])
             ->setPublic(true);
-        $container->setAlias(AnalysisPipelineInterface::class, AnalysisPipeline::class);
-
-        // Analyzer uses RuleExecutor and ConfigurationHolder
-        // Global collectors will be injected by GlobalCollectorCompilerPass
-        $container->register(Analyzer::class)
-            ->setArguments([
-                '$fileDiscovery' => new Reference(FileDiscoveryInterface::class),
-                '$fileParser' => new Reference(FileParserInterface::class),
-                '$compositeCollector' => new Reference(CompositeCollector::class),
-                '$ruleExecutor' => new Reference(RuleExecutorInterface::class),
-                '$configurationProvider' => new Reference(ConfigurationProviderInterface::class),
-                '$dependencyCollector' => new Reference(DependencyCollectorInterface::class),
-                '$globalCollectors' => [], // Will be set by GlobalCollectorCompilerPass
-                '$graphBuilder' => null,
-                '$parallelCollector' => new Reference(ParallelCollector::class),
-                '$logger' => new Reference(DelegatingLogger::class),
-                '$progress' => new Reference(DelegatingProgressReporter::class),
-            ])
+        $container->setAlias(AnalysisPipelineInterface::class, AnalysisPipeline::class)
             ->setPublic(true);
-
-        // AnalyzerInterface now points to AnalysisPipeline (new implementation)
-        // Using direct class reference instead of interface alias to ensure type compatibility
-        $container->setAlias(AnalyzerInterface::class, AnalysisPipeline::class);
     }
 
     private function registerFormatters(ContainerBuilder $container): void
@@ -625,7 +592,7 @@ final class ContainerFactory
             ->setArguments([
                 new Reference(RuleRegistryInterface::class),
                 new Reference(ConfigLoaderInterface::class),
-                new Reference(AnalyzerInterface::class),
+                new Reference(AnalysisPipelineInterface::class),
                 new Reference(FormatterRegistryInterface::class),
                 new Reference(CacheFactory::class),
                 new Reference(ConfigurationProviderInterface::class),
