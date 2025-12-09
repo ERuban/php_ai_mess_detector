@@ -30,29 +30,35 @@ Analysis/
 ├── Aggregator/                          # Агрегация метрик
 │   └── MetricAggregator.php
 │
-├── DependencyGraph/                     # Граф зависимостей
+├── Dependency/                          # Граф зависимостей
 │   ├── DependencyGraph.php              # Граф зависимостей между классами
 │   ├── DependencyGraphBuilder.php       # Построение графа из AST
+│   ├── DependencyCollector.php          # Сбор зависимостей из AST
+│   ├── DependencyVisitor.php            # Visitor для сбора зависимостей
+│   ├── DependencyResolver.php           # Разрешение зависимостей
 │   ├── CircularDependencyDetector.php   # Поиск циклов (алгоритм Тарьяна)
-│   └── Cycle.php                        # Value object для цикла
+│   ├── Cycle.php                        # Value object для цикла
+│   └── Export/
+│       ├── GraphExporterInterface.php   # Интерфейс экспортёра
+│       ├── DotExporter.php              # Экспорт в DOT формат (Graphviz)
+│       └── DotExporterOptions.php       # Опции экспорта
 │
 └── Repository/                          # Хранение метрик
     └── InMemoryMetricRepository.php
 ```
 
-**Infrastructure/Parallel/** (для параллельной обработки):
+**Analysis/Parallel/** (для параллельной обработки):
 ```
-Infrastructure/Parallel/
+Analysis/Parallel/
 ├── ParallelCollector.php                # Координатор параллельного сбора
-├── WorkerPool.php                       # Управление воркерами
-├── Worker.php                           # Один воркер
-├── WorkerResult.php                     # Результат работы воркера
+├── FileCollectionResult.php             # Результат сбора метрик файла
+├── WorkerCountDetector.php              # Определение количества воркеров
 ├── IpcChannel.php                       # Межпроцессная коммуникация
 └── Strategy/
     ├── ParallelStrategyInterface.php
     ├── PcntlForkStrategy.php            # pcntl_fork реализация
-    ├── SequentialStrategy.php           # Fallback для Windows
-    └── ParallelExtStrategy.php          # [PLANNED] ext-parallel
+    ├── SequentialStrategy.php           # Fallback для Windows/без pcntl
+    └── StrategySelector.php             # Выбор стратегии
 ```
 
 ---
@@ -636,42 +642,32 @@ final class CircularDependencyRule implements RuleInterface
 
 **Ограничения:** Для больших проектов (>100K LOC) может потребоваться много памяти.
 
-### SqliteMetricRepository [PLANNED]
+### SqliteStorage
 
-> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
+> **Расположение:** `Infrastructure/Storage/SqliteStorage.php`
 
-Альтернативная реализация для больших проектов — хранит метрики в SQLite.
+Реализация `StorageInterface` для больших проектов — хранит метрики в SQLite.
 
 **Преимущества:**
 - Минимальное потребление памяти
 - Поддержка проектов любого размера
+- Персистентность между запусками
 
-**Компромисс:** Дополнительный I/O overhead (~10-20% медленнее на средних проектах).
+**Оптимизации:**
+- WAL mode для concurrent reads
+- 64MB cache size
+- Memory-mapped I/O
 
-### MetricRepositoryFactory [PLANNED]
+### StorageFactory
 
-> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
+> **Расположение:** `Infrastructure/Storage/StorageFactory.php`
 
-Автоматический выбор реализации на основе размера проекта.
+Автоматический выбор реализации на основе конфигурации.
 
-**Методы:**
-- `create(int $estimatedFiles): MetricRepositoryInterface`
-
-**Алгоритм:**
-```php
-public function create(int $estimatedFiles): MetricRepositoryInterface
-{
-    // Эвристика: ~10KB метрик на файл, лимит 70% от memory_limit
-    $memoryLimit = $this->parseMemoryLimit(ini_get('memory_limit'));
-    $threshold = (int) ($memoryLimit * 0.7 / 10_000);
-
-    return $estimatedFiles > $threshold
-        ? new SqliteMetricRepository($this->cacheDir)
-        : new InMemoryMetricRepository();
-}
-```
-
-**Место вызова:** После `FileDiscovery::discover()`, до Phase 1.
+**Логика:**
+- Explicit config (`storage: sqlite` или `storage: memory`)
+- Auto-detect: SQLite для проектов > 1000 файлов
+- InMemory для малых проектов по умолчанию
 
 ---
 

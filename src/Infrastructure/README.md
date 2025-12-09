@@ -30,39 +30,50 @@ Infrastructure/
 │   ├── InMemoryStorage.php          # In-memory для малых проектов
 │   ├── StorageFactory.php           # Auto-detection
 │   ├── ChangeDetector.php           # Определение изменений файла
-│   └── Schema/
-│       └── migrations.php           # SQL миграции
+│   └── FileRecord.php               # Value object для записи файла
+├── Collector/
+│   └── CachedCollector.php          # Decorator с кешированием метрик
 ├── Git/
 │   ├── GitClient.php                # Обёртка над git commands
 │   ├── GitScopeParser.php           # Парсинг git:staged, git:main..HEAD
+│   ├── GitScope.php                 # Value object для git scope
 │   ├── ChangedFile.php              # Value object
 │   ├── ChangeStatus.php             # Enum (Added/Modified/Deleted/Renamed)
-│   └── GitFileDiscovery.php         # FileDiscovery на основе git
+│   ├── GitFileDiscovery.php         # FileDiscovery на основе git
+│   └── GitScopeFilter.php           # Фильтр violations по git scope
 ├── Logging/
 │   ├── LoggerFactory.php            # Создание логгеров
+│   ├── LoggerHolder.php             # Holder для lazy-логгера
+│   ├── DelegatingLogger.php         # Делегирующий логгер
 │   ├── ConsoleLogger.php            # PSR-3 вывод в консоль
 │   └── FileLogger.php               # PSR-3 вывод в файл
 ├── DependencyInjection/
 │   ├── ContainerFactory.php         # Единая фабрика контейнера
 │   └── CompilerPass/
-│       ├── CollectorCompilerPass.php    # Сбор коллекторов
-│       ├── RuleCompilerPass.php         # Сбор правил в RuleExecutor
-│       ├── RuleRegistryCompilerPass.php # Сбор классов правил
-│       └── FormatterCompilerPass.php    # Сбор форматтеров
+│       ├── CollectorCompilerPass.php        # Сбор коллекторов
+│       ├── GlobalCollectorCompilerPass.php  # Сбор GlobalContextCollectors
+│       ├── RuleCompilerPass.php             # Сбор правил в RuleExecutor
+│       ├── RuleRegistryCompilerPass.php     # Сбор классов правил
+│       └── FormatterCompilerPass.php        # Сбор форматтеров
 ├── Rule/
 │   ├── RuleRegistryInterface.php    # Контракт реестра правил
-│   └── RuleRegistry.php             # Реестр классов правил
+│   ├── RuleRegistry.php             # Реестр классов правил
+│   └── Exception/
+│       └── ConflictingCliAliasException.php
 └── Console/
     ├── Application.php              # Symfony Console Application
     ├── CliOptionsParser.php         # Парсинг CLI опций
     ├── Progress/
-    │   ├── ProgressReporter.php     # Интерфейс progress reporter
-    │   ├── ConsoleProgressBar.php   # Symfony ProgressBar wrapper
-    │   └── NullProgressReporter.php # No-op для non-TTY
+    │   ├── ConsoleProgressBar.php       # Symfony ProgressBar wrapper
+    │   ├── ProgressReporterHolder.php   # Holder для lazy-progress
+    │   └── DelegatingProgressReporter.php # Делегирующий reporter
     └── Command/
-        ├── AnalyzeCommand.php       # Команда analyze
-        ├── BaselineCleanupCommand.php # Команда baseline:cleanup
-        └── GraphExportCommand.php   # Команда graph:export
+        ├── AnalyzeCommand.php           # Команда analyze
+        ├── BaselineCleanupCommand.php   # Команда baseline:cleanup
+        ├── GraphExportCommand.php       # Команда graph:export
+        ├── HookInstallCommand.php       # Команда hook:install
+        ├── HookStatusCommand.php        # Команда hook:status
+        └── HookUninstallCommand.php     # Команда hook:uninstall
 ```
 
 ---

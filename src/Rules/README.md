@@ -20,17 +20,25 @@ Rules — реализации правил статического анали�
 Rules/
 ├── AbstractRule.php                     # Базовый класс
 ├── Complexity/
-│   ├── ComplexityRule.php               # Hierarchical: method + class
+│   ├── ComplexityRule.php               # Hierarchical: method + class (CCN)
 │   ├── ComplexityOptions.php
 │   ├── MethodComplexityOptions.php
 │   ├── ClassComplexityOptions.php
-│   ├── CognitiveComplexityRule.php      # Simple: метод (понимаемость)
-│   └── CognitiveComplexityOptions.php
+│   ├── CognitiveComplexityRule.php      # Hierarchical: method + class (Cognitive)
+│   ├── CognitiveComplexityOptions.php
+│   ├── MethodCognitiveComplexityOptions.php
+│   ├── ClassCognitiveComplexityOptions.php
+│   ├── NpathComplexityRule.php          # Hierarchical: method + class (NPATH)
+│   ├── NpathComplexityOptions.php
+│   ├── MethodNpathComplexityOptions.php
+│   └── ClassNpathComplexityOptions.php
 ├── Size/
 │   ├── SizeRule.php                    # Hierarchical: class + namespace
 │   ├── SizeOptions.php
 │   ├── ClassSizeOptions.php
-│   └── NamespaceLevelOptions.php
+│   ├── NamespaceLevelOptions.php
+│   ├── PropertyCountRule.php           # Simple: class (количество свойств)
+│   └── PropertyCountOptions.php
 ├── Coupling/
 │   ├── CouplingRule.php                # Hierarchical: class + namespace (instability)
 │   ├── CouplingOptions.php
@@ -41,6 +49,18 @@ Rules/
 ├── Architecture/
 │   ├── CircularDependencyRule.php       # Simple: обнаружение циклов
 │   └── CircularDependencyOptions.php
+├── Structure/
+│   ├── LcomRule.php                     # Simple: class (LCOM4)
+│   ├── LcomOptions.php
+│   ├── NocRule.php                      # Simple: class (Number of Children)
+│   ├── NocOptions.php
+│   ├── WmcRule.php                      # Simple: class (Weighted Methods per Class)
+│   ├── WmcOptions.php
+│   ├── InheritanceRule.php              # Simple: class (DIT)
+│   └── InheritanceOptions.php
+├── Maintainability/
+│   ├── MaintainabilityRule.php          # Simple: method (Maintainability Index)
+│   └── MaintainabilityOptions.php
 └── Module/                              # [PLANNED]
     └── ModuleComplexityRule.php         # [PLANNED]
 ```

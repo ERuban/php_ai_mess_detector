@@ -33,7 +33,7 @@
 ```
 src/
 ├── Core/                   # Контракты и примитивы (README.md)
-│   ├── Metric/             # MetricBag, MetricCollectorInterface
+│   ├── Metric/             # MetricBag, MetricCollectorInterface, MetricDefinition
 │   ├── Rule/               # RuleInterface, RuleCategory, AnalysisContext
 │   ├── Symbol/             # SymbolType, MethodInfo, ClassInfo
 │   ├── Violation/          # Violation, Severity, SymbolPath
@@ -46,20 +46,21 @@ src/
 │   └── Exception/
 │
 ├── Metrics/                # Коллекторы метрик (README.md)
-│   ├── Complexity/         # CyclomaticComplexityCollector, CognitiveComplexityCollector
+│   ├── Complexity/         # CyclomaticComplexity, CognitiveComplexity, NpathComplexity
 │   ├── Size/               # LocCollector, ClassCountCollector
-│   ├── Coupling/           # GlobalContextCollectors (Ca, Ce, Instability, Abstractness, Distance)
-│   ├── Structure/          # TccLccCollector (cohesion), RfcCollector
+│   ├── Coupling/           # CouplingCollector, AbstractnessCollector, DistanceCollector
+│   ├── Structure/          # TccLcc, Rfc, Lcom, Noc, InheritanceDepth, MethodCount
 │   ├── Halstead/           # HalsteadCollector
 │   └── Maintainability/    # MaintainabilityIndexCollector
 │
 ├── Rules/                  # Правила анализа (README.md)
-│   ├── Complexity/         # ComplexityRule, CognitiveComplexityRule
-│   ├── Size/               # SizeRule (hierarchical)
+│   ├── Complexity/         # ComplexityRule, CognitiveComplexityRule, NpathComplexityRule
+│   ├── Size/               # SizeRule, PropertyCountRule
 │   ├── Architecture/       # CircularDependencyRule
 │   ├── Coupling/           # CouplingRule, DistanceRule
-│   ├── Structure/          # CohesionRule (LCOM)
-│   └── Maintainability/    # MaintainabilityIndexRule
+│   ├── Structure/          # LcomRule, NocRule, WmcRule, InheritanceRule
+│   ├── Maintainability/    # MaintainabilityRule
+│   └── Module/             # [PLANNED]
 │
 ├── Baseline/               # Baseline Support
 │   ├── Baseline.php        # Value object для baseline
@@ -77,11 +78,12 @@ src/
 │   ├── Analyzer.php        # Главный оркестратор
 │   ├── Discovery/          # FileDiscoveryInterface
 │   ├── Namespace_/         # PSR-4, Tokenizer детекторы
-│   ├── Collector/          # CompositeCollector
+│   ├── Collector/          # CompositeCollector, GlobalCollectorSorter
 │   ├── Aggregator/         # MetricAggregator
-│   ├── Repository/         # InMemoryMetricRepository, SqliteMetricRepository
-│   ├── Dependency/         # DependencyGraphBuilder
-│   └── Parallel/           # ParallelExecutor, ParallelStrategyInterface
+│   ├── Repository/         # InMemoryMetricRepository
+│   ├── Dependency/         # DependencyGraphBuilder, CircularDependencyDetector
+│   │   └── Export/         # DotExporter для визуализации графа
+│   └── Parallel/           # ParallelCollector, PcntlForkStrategy
 │
 ├── Reporting/              # Вывод (README.md)
 │   └── Formatter/          # Text, JSON, Checkstyle, SARIF, GitLabCodeQuality
@@ -90,15 +92,17 @@ src/
 │   └── Loader/             # YamlConfigLoader
 │
 └── Infrastructure/         # CLI, DI, кеш (README.md)
-    ├── Ast/                # PhpFileParser, CachedFileParser
-    ├── Cache/              # FileCache
-    ├── Storage/            # Sqlite storage для метрик
-    ├── Git/                # GitDiffParser, ChangedFilesProvider
-    ├── Logging/            # PSR-3 Logger, FileLogger
+    ├── Ast/                # PhpFileParser, CachedFileParser, FileParserFactory
+    ├── Cache/              # FileCache, CacheKeyGenerator
+    ├── Collector/          # CachedCollector
+    ├── Storage/            # SqliteStorage, InMemoryStorage, StorageFactory
+    ├── Git/                # GitClient, GitScopeParser, GitFileDiscovery
+    ├── Logging/            # ConsoleLogger, FileLogger, LoggerFactory
+    ├── Rule/               # RuleRegistry
     ├── DependencyInjection/
     └── Console/            # AnalyzeCommand, BaselineCleanupCommand, Hook commands
         ├── Command/        # Команды CLI
-        └── Progress/       # ConsoleProgressReporter
+        └── Progress/       # ConsoleProgressBar, ProgressReporterHolder
 ```
 
 ---
@@ -106,12 +110,13 @@ src/
 ## Ключевые возможности
 
 ### Метрики и правила
-- **Complexity**: Cyclomatic (CCN), Cognitive Complexity
+- **Complexity**: Cyclomatic (CCN), Cognitive Complexity, NPATH Complexity
 - **Maintainability**: Halstead, Maintainability Index
-- **Coupling**: RFC (Response for Class), Distance from Main Sequence
-- **Cohesion**: TCC/LCC (Tight/Loose Class Cohesion), LCOM4
-- **Size**: LOC, Class Count, Namespace Size
-- **Architecture**: Circular Dependency Detection, Dependency Graph
+- **Coupling**: RFC (Response for Class), Distance from Main Sequence, Instability, Abstractness
+- **Cohesion**: TCC/LCC (Tight/Loose Class Cohesion), LCOM4, WMC (Weighted Methods per Class)
+- **Size**: LOC, Class Count, Namespace Size, Property Count, Method Count
+- **Structure**: DIT (Depth of Inheritance Tree), NOC (Number of Children)
+- **Architecture**: Circular Dependency Detection, Dependency Graph Export (DOT)
 
 ### Инфраструктура
 - **Parallel Processing**: Multi-worker обработка файлов
@@ -221,12 +226,20 @@ if ($node instanceof Class_ && $node->name !== null) {
 ### Этап 3: Metrics
 1. CyclomaticComplexityCollector + Visitor
 2. CognitiveComplexityCollector + Visitor
-3. ClassCountCollector
-4. LocCollector
-5. HalsteadCollector + Visitor (volume, difficulty, effort)
-6. MaintainabilityIndexCollector (MI = 171 - 5.2*ln(HV) - 0.23*CCN - 16.2*ln(LOC))
-7. RfcCollector (Response for Class)
-8. TccLccCollector (Tight/Loose Class Cohesion)
+3. NpathComplexityCollector + Visitor
+4. ClassCountCollector + Visitor
+5. LocCollector + Visitor
+6. HalsteadCollector + Visitor (volume, difficulty, effort)
+7. MaintainabilityIndexCollector (MI = 171 - 5.2*ln(HV) - 0.23*CCN - 16.2*ln(LOC))
+8. RfcCollector (Response for Class)
+9. TccLccCollector (Tight/Loose Class Cohesion)
+10. LcomCollector (LCOM4)
+11. NocCollector (Number of Children)
+12. InheritanceDepthCollector (DIT)
+13. MethodCountCollector
+14. CouplingCollector (Ca, Ce, Instability)
+15. AbstractnessCollector
+16. DistanceCollector
 
 **DoD:** Коллекторы возвращают корректные MetricBag
 
@@ -246,13 +259,18 @@ if ($node instanceof Class_ && $node->name !== null) {
 
 ### Этап 5: Rules
 1. ComplexityRule (hierarchical: method + class) — цикломатическая сложность
-2. CognitiveComplexityRule — когнитивная сложность
-3. SizeRule (hierarchical: class + namespace) — размер классов/пространств имен
-4. MaintainabilityIndexRule — индекс поддерживаемости
-5. CohesionRule — связность класса (LCOM4)
-6. CouplingRule — связанность (RFC, coupling metrics)
-7. DistanceRule — нормализованное расстояние от главной последовательности
-8. CircularDependencyRule — циклические зависимости между классами
+2. CognitiveComplexityRule (hierarchical: method + class) — когнитивная сложность
+3. NpathComplexityRule (hierarchical: method + class) — NPATH сложность
+4. SizeRule (hierarchical: class + namespace) — размер классов/пространств имен
+5. PropertyCountRule — количество свойств класса
+6. MaintainabilityRule — индекс поддерживаемости
+7. LcomRule — связность класса (LCOM4)
+8. WmcRule — взвешенное количество методов
+9. NocRule — количество наследников класса
+10. InheritanceRule — глубина дерева наследования (DIT)
+11. CouplingRule (hierarchical: class + namespace) — связанность (instability)
+12. DistanceRule — нормализованное расстояние от главной последовательности
+13. CircularDependencyRule — циклические зависимости между классами
 
 **DoD:** Правила генерируют корректные Violation
 
@@ -411,6 +429,19 @@ bin/aimd hook:status
 
 # Удалить pre-commit hook
 bin/aimd hook:uninstall
+```
+
+### Graph Export Commands
+
+```bash
+# Экспорт графа зависимостей в DOT формат
+bin/aimd graph:export src/ --output=graph.dot
+
+# Фильтрация по namespace
+bin/aimd graph:export src/ --namespace=App\\Service
+
+# Генерация PNG через Graphviz
+dot -Tpng graph.dot -o graph.png
 ```
 
 ### Rule Configuration Commands
