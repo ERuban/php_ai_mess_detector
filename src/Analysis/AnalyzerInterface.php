@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Analysis;
 
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
+use AiMessDetector\Analysis\Pipeline\AnalysisResult;
 
 /**
  * Main entry point for code analysis.

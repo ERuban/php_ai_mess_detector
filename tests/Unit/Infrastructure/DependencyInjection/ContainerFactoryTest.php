@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Infrastructure\DependencyInjection;
 
 use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;

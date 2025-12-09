@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace AiMessDetector\Analysis\Pipeline;
+
+use AiMessDetector\Analysis\Aggregation\GlobalCollectorRunner;
+use AiMessDetector\Analysis\Aggregator\MetricAggregator;
+use AiMessDetector\Analysis\Collection\CollectionOrchestratorInterface;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
+use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
+use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutorInterface;
+use AiMessDetector\Configuration\ConfigurationProviderInterface;
+use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\DependencyGraphInterface;
+use AiMessDetector\Core\Dependency\EmptyDependencyGraph;
+use AiMessDetector\Core\Rule\AnalysisContext;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+
+/**
+ * Main analysis pipeline orchestrator.
+ *
+ * Coordinates all phases of static analysis:
+ * 1. Discovery - Find PHP files to analyze
+ * 2. Collection - Parse files and collect metrics
+ * 3. Build dependency graph
+ * 4. Aggregation - Aggregate metrics
+ * 5. Global collectors - Cross-file metrics
+ * 6. Rule execution - Run analysis rules
+ */
+final class AnalysisPipeline implements AnalysisPipelineInterface
+{
+    private readonly MetricAggregator $aggregator;
+    private readonly DependencyGraphBuilder $graphBuilder;
+
+    public function __construct(
+        private readonly FileDiscoveryInterface $defaultDiscovery,
+        private readonly CollectionOrchestratorInterface $collectionOrchestrator,
+        private readonly CompositeCollector $compositeCollector,
+        private readonly RuleExecutorInterface $ruleExecutor,
+        private readonly ConfigurationProviderInterface $configurationProvider,
+        private readonly GlobalCollectorRunner $globalCollectorRunner,
+        private readonly ?DependencyCollectorInterface $dependencyCollector = null,
+        ?DependencyGraphBuilder $graphBuilder = null,
+        private readonly LoggerInterface $logger = new NullLogger(),
+    ) {
+        // Create aggregator with collectors from CompositeCollector
+        $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
+        $this->graphBuilder = $graphBuilder ?? new DependencyGraphBuilder();
+    }
+
+    public function analyze(string|array $paths, ?FileDiscoveryInterface $discovery = null): AnalysisResult
+    {
+        $startTime = microtime(true);
+
+        $this->logger->info('Starting analysis', [
+            'paths' => \is_array($paths) ? $paths : [$paths],
+        ]);
+
+        $repository = new InMemoryMetricRepository();
+        $discovery ??= $this->defaultDiscovery;
+
+        // Reset dependency collector before analysis run
+        $this->dependencyCollector?->reset();
+
+        // Phase 1: Discovery
+        $normalizedPaths = \is_array($paths) ? array_values($paths) : $paths;
+        $files = iterator_to_array($discovery->discover($normalizedPaths), false);
+
+        $this->logger->info('Discovered files', ['count' => \count($files)]);
+
+        // Phase 2: Collection
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting collection phase', ['files' => \count($files)]);
+
+        $collectionResult = $this->collectionOrchestrator->collect(
+            $files,
+            $repository,
+            $this->dependencyCollector,
+        );
+
+        $collectionTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Collection completed', [
+            'processed' => $collectionResult->filesAnalyzed,
+            'errors' => $collectionResult->filesSkipped,
+            'duration' => \sprintf('%.2fs', $collectionTime),
+        ]);
+
+        // Phase 2.5: Build dependency graph
+        $this->logger->debug('Building dependency graph');
+        $graph = $this->buildDependencyGraph();
+
+        // Phase 3: Aggregation
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting aggregation phase');
+
+        $this->aggregator->aggregate($repository);
+
+        $aggregationTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Aggregation completed', [
+            'duration' => \sprintf('%.2fs', $aggregationTime),
+        ]);
+
+        // Phase 3.5: Global collectors (coupling metrics based on graph)
+        if ($this->globalCollectorRunner->hasCollectors()) {
+            $this->logger->debug('Running global collectors', [
+                'count' => $this->globalCollectorRunner->count(),
+            ]);
+        }
+        $this->globalCollectorRunner->run($graph, $repository);
+
+        // Phase 4: Rule execution
+        $phaseStartTime = microtime(true);
+        $this->logger->debug('Starting analysis phase');
+
+        $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
+        $violations = $this->ruleExecutor->execute($context);
+
+        $analysisTime = microtime(true) - $phaseStartTime;
+        $this->logger->info('Analysis completed', [
+            'violations' => \count($violations),
+            'duration' => \sprintf('%.2fs', $analysisTime),
+        ]);
+
+        // Build result
+        $duration = microtime(true) - $startTime;
+
+        $this->logger->info('Analysis complete', [
+            'total_duration' => \sprintf('%.2fs', $duration),
+            'violations' => \count($violations),
+            'files_analyzed' => $collectionResult->filesAnalyzed,
+            'files_skipped' => $collectionResult->filesSkipped,
+        ]);
+
+        return new AnalysisResult(
+            violations: $violations,
+            filesAnalyzed: $collectionResult->filesAnalyzed,
+            filesSkipped: $collectionResult->filesSkipped,
+            duration: $duration,
+            metrics: $repository,
+        );
+    }
+
+    /**
+     * Builds dependency graph from collected dependencies.
+     */
+    private function buildDependencyGraph(): DependencyGraphInterface
+    {
+        if ($this->dependencyCollector === null) {
+            return new EmptyDependencyGraph();
+        }
+
+        return $this->graphBuilder->build(
+            $this->dependencyCollector->getAllDependencies(),
+        );
+    }
+}

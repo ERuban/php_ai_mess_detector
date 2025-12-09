@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\DependencyInjection\CompilerPass;
 
-use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutor;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;

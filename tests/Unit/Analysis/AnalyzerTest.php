@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Unit\Analysis;
 
 use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
-use AiMessDetector\Analysis\RuleExecutorInterface;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutorInterface;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;

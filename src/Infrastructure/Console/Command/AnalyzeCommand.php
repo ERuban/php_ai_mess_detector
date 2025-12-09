@@ -563,7 +563,7 @@ final class AnalyzeCommand extends Command
      *
      * @param list<string> $paths
      */
-    private function runAnalysis(array $paths, ?GitFileDiscovery $fileDiscovery): \AiMessDetector\Analysis\AnalysisResult
+    private function runAnalysis(array $paths, ?GitFileDiscovery $fileDiscovery): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         return $this->analyzer->analyze($paths, $fileDiscovery);
     }
@@ -574,7 +574,7 @@ final class AnalyzeCommand extends Command
      * @return list<\AiMessDetector\Core\Violation\Violation>
      */
     private function applyFilters(
-        \AiMessDetector\Analysis\AnalysisResult $result,
+        \AiMessDetector\Analysis\Pipeline\AnalysisResult $result,
         InputInterface $input,
         OutputInterface $output,
         ?GitClient $gitClient,
@@ -597,7 +597,7 @@ final class AnalyzeCommand extends Command
      */
     private function applyBaselineFilter(
         array $violations,
-        \AiMessDetector\Analysis\AnalysisResult $result,
+        \AiMessDetector\Analysis\Pipeline\AnalysisResult $result,
         InputInterface $input,
         OutputInterface $output,
     ): array {
@@ -808,7 +808,7 @@ final class AnalyzeCommand extends Command
      */
     private function outputResults(
         array $violations,
-        \AiMessDetector\Analysis\AnalysisResult $result,
+        \AiMessDetector\Analysis\Pipeline\AnalysisResult $result,
         InputInterface $input,
         OutputInterface $output,
     ): int {

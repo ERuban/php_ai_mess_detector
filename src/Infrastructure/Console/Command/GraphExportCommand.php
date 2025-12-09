@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Console\Command;
 
-use AiMessDetector\Analysis\Dependency\DependencyGraphBuilder;
-use AiMessDetector\Analysis\Dependency\Export\DotExporter;
-use AiMessDetector\Analysis\Dependency\Export\DotExporterOptions;
-use AiMessDetector\Analysis\Dependency\Export\GraphExporterInterface;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Dependency\Export\DotExporter;
+use AiMessDetector\Analysis\Collection\Dependency\Export\DotExporterOptions;
+use AiMessDetector\Analysis\Collection\Dependency\Export\GraphExporterInterface;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;

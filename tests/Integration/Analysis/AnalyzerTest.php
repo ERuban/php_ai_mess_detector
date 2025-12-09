@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Integration\Analysis;
 
-use AiMessDetector\Analysis\AnalysisResult;
 use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
-use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Analysis\Pipeline\AnalysisResult;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Core\Rule\RuleInterface;

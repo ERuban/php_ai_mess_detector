@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Integration;
 
 use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\Collector\CompositeCollector;
-use AiMessDetector\Analysis\Dependency\DependencyCollector;
-use AiMessDetector\Analysis\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyCollector;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
-use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -191,7 +191,7 @@ final class CouplingMetricsTest extends TestCase
         self::assertSame(0, $result->filesSkipped);
     }
 
-    private function analyze(): \AiMessDetector\Analysis\AnalysisResult
+    private function analyze(): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         return $this->analyzeWithRules([]);
     }
@@ -199,7 +199,7 @@ final class CouplingMetricsTest extends TestCase
     /**
      * @param list<\AiMessDetector\Core\Rule\RuleInterface> $rules
      */
-    private function analyzeWithRules(array $rules): \AiMessDetector\Analysis\AnalysisResult
+    private function analyzeWithRules(array $rules): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         $configurationProvider = new ConfigurationHolder();
         $configurationProvider->setConfiguration(new AnalysisConfiguration());

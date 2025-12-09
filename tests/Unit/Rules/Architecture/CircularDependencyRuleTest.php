@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Rules\Architecture;
 
-use AiMessDetector\Analysis\Dependency\Cycle;
+use AiMessDetector\Analysis\Collection\Dependency\Cycle;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;

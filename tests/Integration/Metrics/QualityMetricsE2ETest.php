@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace AiMessDetector\Tests\Integration\Metrics;
 
 use AiMessDetector\Analysis\Analyzer;
-use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
-use AiMessDetector\Analysis\RuleExecutor;
+use AiMessDetector\Analysis\RuleExecution\RuleExecutor;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -393,7 +393,7 @@ PHP
         self::assertSame(2, (int) $nsMetrics->get('lcom.max'));
     }
 
-    private function analyze(): \AiMessDetector\Analysis\AnalysisResult
+    private function analyze(): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         return $this->analyzeWithRules([]);
     }
@@ -401,7 +401,7 @@ PHP
     /**
      * @param list<\AiMessDetector\Core\Rule\RuleInterface> $rules
      */
-    private function analyzeWithRules(array $rules): \AiMessDetector\Analysis\AnalysisResult
+    private function analyzeWithRules(array $rules): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         $configurationProvider = new ConfigurationHolder();
         $configurationProvider->setConfiguration(new AnalysisConfiguration());

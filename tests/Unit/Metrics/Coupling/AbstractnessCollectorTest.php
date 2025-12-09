@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Metrics\Coupling;
 
-use AiMessDetector\Analysis\Dependency\DependencyGraph;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyGraph;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Violation\SymbolPath;

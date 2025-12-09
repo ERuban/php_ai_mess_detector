@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Collector;
 
-use AiMessDetector\Analysis\Collector\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Violation\SymbolPath;
 use AiMessDetector\Infrastructure\Storage\ChangeDetector;

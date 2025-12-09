@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis\Parallel;
 
-use AiMessDetector\Analysis\Collector\CompositeCollector;
-use AiMessDetector\Analysis\Parallel\Strategy\ParallelStrategyInterface;
+use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Strategy\ParallelStrategyInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;

@@ -4,14 +4,14 @@
 
 ---
 
-## Этап 1: Создание новых классов
+## Этап 1: Создание новых классов ✅
 
 ### 1.1 FileProcessor
 
-- [ ] Создать `src/Analysis/Collection/FileProcessorInterface.php`
+- [x] Создать `src/Analysis/Collection/FileProcessorInterface.php`
   - Метод `process(SplFileInfo $file, ?DependencyCollectorInterface $dependencyCollector): FileProcessingResult`
 
-- [ ] Создать `src/Analysis/Collection/FileProcessor.php`
+- [x] Создать `src/Analysis/Collection/FileProcessor.php`
   - Конструктор: `FileParserInterface`, `CompositeCollector`
   - Реализовать `process()`:
     - Parse AST
@@ -24,12 +24,12 @@
     - Return `FileProcessingResult`
   - Перенести `symbolPathToKey()` из `ParallelCollector`
 
-- [ ] Создать `src/Analysis/Collection/FileProcessingResult.php`
+- [x] Создать `src/Analysis/Collection/FileProcessingResult.php`
   - Properties: `filePath`, `success`, `fileBag`, `methodMetrics`, `classMetrics`, `error`
   - Static factories: `success()`, `failure()`
   - Основа: `Parallel/FileCollectionResult.php` + поле `error`
 
-- [ ] Написать `tests/Unit/Analysis/Collection/FileProcessorTest.php`
+- [x] Написать `tests/Unit/Analysis/Collection/FileProcessorTest.php`
   - Тест успешной обработки файла
   - Тест с dependency collector
   - Тест обработки ParseException
@@ -37,13 +37,13 @@
 
 ### 1.2 CollectionOrchestrator
 
-- [ ] Создать `src/Analysis/Collection/CollectionResult.php`
+- [x] Создать `src/Analysis/Collection/CollectionResult.php`
   - Properties: `filesAnalyzed`, `filesSkipped`
 
-- [ ] Создать `src/Analysis/Collection/CollectionOrchestratorInterface.php`
+- [x] Создать `src/Analysis/Collection/CollectionOrchestratorInterface.php`
   - Метод `collect(array $files, MetricRepositoryInterface $repository, ?DependencyCollectorInterface $dependencyCollector): CollectionResult`
 
-- [ ] Создать `src/Analysis/Collection/CollectionOrchestrator.php`
+- [x] Создать `src/Analysis/Collection/CollectionOrchestrator.php`
   - Конструктор: `FileProcessorInterface`, `ExecutionStrategyInterface`, `CompositeCollector`, `ProgressReporter`, `LoggerInterface`
   - Реализовать `collect()`:
     - Progress start
@@ -56,7 +56,7 @@
   - Перенести `registerDerivedMethodMetrics()` из `Analyzer`
   - Перенести `isValidMethodFqn()` из `Analyzer`
 
-- [ ] Написать `tests/Unit/Analysis/Collection/CollectionOrchestratorTest.php`
+- [x] Написать `tests/Unit/Analysis/Collection/CollectionOrchestratorTest.php`
   - Тест sequential execution
   - Тест parallel execution (mock strategy)
   - Тест регистрации метрик в repository
@@ -65,34 +65,39 @@
 
 ### 1.3 ExecutionStrategy
 
-- [ ] Создать `src/Analysis/Collection/Strategy/ExecutionStrategyInterface.php`
+- [x] Создать `src/Analysis/Collection/Strategy/ExecutionStrategyInterface.php`
   - Метод `execute(array $files, callable $processor, bool $canParallelize): array`
   - Метод `isParallelAvailable(): bool`
 
-- [ ] Обновить `SequentialStrategy` для реализации нового интерфейса
+- [x] Обновить `SequentialStrategy` для реализации нового интерфейса
   - Adapter над существующей реализацией
+  - Поддержка обоих интерфейсов (legacy + новый)
 
-- [ ] Обновить `PcntlForkStrategy` для реализации нового интерфейса
+- [x] Обновить `PcntlForkStrategy` для реализации нового интерфейса
   - Использовать `FileProcessor` вместо inline логики
   - Adapter над существующей реализацией
+  - Поддержка обоих интерфейсов (legacy + новый)
+  - Добавлена поддержка `canParallelize` параметра
 
-- [ ] Обновить `StrategySelector` для работы с новым интерфейсом
+- [x] Обновить `StrategySelector` для работы с новым интерфейсом
+  - Метод `select()` возвращает `ExecutionStrategyInterface`
+  - Сохранён `selectLegacy()` для обратной совместимости
 
 ### 1.4 GlobalCollectorRunner
 
-- [ ] Создать `src/Analysis/Aggregation/GlobalCollectorRunner.php`
+- [x] Создать `src/Analysis/Aggregation/GlobalCollectorRunner.php`
   - Конструктор: `iterable $collectors`
   - Использовать `GlobalCollectorSorter` для сортировки
   - Метод `run(DependencyGraphInterface $graph, MetricRepositoryInterface $repository): void`
 
-- [ ] Написать `tests/Unit/Analysis/Aggregation/GlobalCollectorRunnerTest.php`
+- [x] Написать `tests/Unit/Analysis/Aggregation/GlobalCollectorRunnerTest.php`
 
 ### 1.5 AnalysisPipeline
 
-- [ ] Создать `src/Analysis/Pipeline/AnalysisPipelineInterface.php`
+- [x] Создать `src/Analysis/Pipeline/AnalysisPipelineInterface.php`
   - Метод `analyze(string|array $paths, ?FileDiscoveryInterface $discovery): AnalysisResult`
 
-- [ ] Создать `src/Analysis/Pipeline/AnalysisPipeline.php`
+- [x] Создать `src/Analysis/Pipeline/AnalysisPipeline.php`
   - Конструктор: все зависимости (см. RFC)
   - Реализовать `analyze()`:
     - Discovery
@@ -103,120 +108,120 @@
     - Rule execution
     - Build result
 
-- [ ] Написать `tests/Unit/Analysis/Pipeline/AnalysisPipelineTest.php`
+- [x] Написать `tests/Unit/Analysis/Pipeline/AnalysisPipelineTest.php`
 
 ### 1.6 Валидация этапа 1
 
-- [ ] `composer phpstan` проходит
-- [ ] Новые тесты проходят
-- [ ] Старый код всё ещё работает (не трогали)
+- [x] `composer phpstan` проходит
+- [x] Новые тесты проходят
+- [x] Старый код всё ещё работает (не трогали)
 
 ---
 
-## Этап 2: Перемещение существующих классов
+## Этап 2: Перемещение существующих классов ✅
 
 ### 2.1 Collection/Metric/
 
-- [ ] `Collector/CompositeCollector.php` → `Collection/Metric/CompositeCollector.php`
+- [x] `Collector/CompositeCollector.php` → `Collection/Metric/CompositeCollector.php`
   - Обновить namespace: `AiMessDetector\Analysis\Collection\Metric`
 
-- [ ] `Collector/GlobalCollectorSorter.php` → `Collection/Metric/GlobalCollectorSorter.php`
+- [x] `Collector/GlobalCollectorSorter.php` → `Collection/Metric/GlobalCollectorSorter.php`
   - Обновить namespace: `AiMessDetector\Analysis\Collection\Metric`
 
-- [ ] Обновить все импорты `CompositeCollector` в проекте
-- [ ] Обновить все импорты `GlobalCollectorSorter` в проекте
+- [x] Обновить все импорты `CompositeCollector` в проекте
+- [x] Обновить все импорты `GlobalCollectorSorter` в проекте
 
 ### 2.2 Collection/Dependency/
 
-- [ ] `Dependency/DependencyCollector.php` → `Collection/Dependency/DependencyCollector.php`
-- [ ] `Dependency/DependencyVisitor.php` → `Collection/Dependency/DependencyVisitor.php`
-- [ ] `Dependency/DependencyResolver.php` → `Collection/Dependency/DependencyResolver.php`
-- [ ] `Dependency/DependencyGraph.php` → `Collection/Dependency/DependencyGraph.php`
-- [ ] `Dependency/DependencyGraphBuilder.php` → `Collection/Dependency/DependencyGraphBuilder.php`
-- [ ] `Dependency/CircularDependencyDetector.php` → `Collection/Dependency/CircularDependencyDetector.php`
-- [ ] `Dependency/Cycle.php` → `Collection/Dependency/Cycle.php`
-- [ ] `Dependency/Export/*` → `Collection/Dependency/Export/*`
+- [x] `Dependency/DependencyCollector.php` → `Collection/Dependency/DependencyCollector.php`
+- [x] `Dependency/DependencyVisitor.php` → `Collection/Dependency/DependencyVisitor.php`
+- [x] `Dependency/DependencyResolver.php` → `Collection/Dependency/DependencyResolver.php`
+- [x] `Dependency/DependencyGraph.php` → `Collection/Dependency/DependencyGraph.php`
+- [x] `Dependency/DependencyGraphBuilder.php` → `Collection/Dependency/DependencyGraphBuilder.php`
+- [x] `Dependency/CircularDependencyDetector.php` → `Collection/Dependency/CircularDependencyDetector.php`
+- [x] `Dependency/Cycle.php` → `Collection/Dependency/Cycle.php`
+- [x] `Dependency/Export/*` → `Collection/Dependency/Export/*`
 
-- [ ] Обновить namespace во всех перемещённых файлах: `AiMessDetector\Analysis\Collection\Dependency`
-- [ ] Обновить все импорты в проекте
+- [x] Обновить namespace во всех перемещённых файлах: `AiMessDetector\Analysis\Collection\Dependency`
+- [x] Обновить все импорты в проекте
 
 ### 2.3 Collection/Strategy/
 
-- [ ] `Parallel/Strategy/ParallelStrategyInterface.php` → `Collection/Strategy/ParallelStrategyInterface.php`
+- [x] `Parallel/Strategy/ParallelStrategyInterface.php` → `Collection/Strategy/ParallelStrategyInterface.php`
   - Оставить как legacy, создать `ExecutionStrategyInterface` extends it
 
-- [ ] `Parallel/Strategy/SequentialStrategy.php` → `Collection/Strategy/SequentialStrategy.php`
-- [ ] `Parallel/Strategy/PcntlForkStrategy.php` → `Collection/Strategy/PcntlForkStrategy.php`
-- [ ] `Parallel/Strategy/StrategySelector.php` → `Collection/Strategy/StrategySelector.php`
-- [ ] `Parallel/WorkerCountDetector.php` → `Collection/Strategy/WorkerCountDetector.php`
-- [ ] `Parallel/IpcChannel.php` → `Collection/Strategy/IpcChannel.php`
+- [x] `Parallel/Strategy/SequentialStrategy.php` → `Collection/Strategy/SequentialStrategy.php`
+- [x] `Parallel/Strategy/PcntlForkStrategy.php` → `Collection/Strategy/PcntlForkStrategy.php`
+- [x] `Parallel/Strategy/StrategySelector.php` → `Collection/Strategy/StrategySelector.php`
+- [x] `Parallel/WorkerCountDetector.php` → `Collection/Strategy/WorkerCountDetector.php`
+- [x] `Parallel/IpcChannel.php` → `Collection/Strategy/IpcChannel.php`
 
-- [ ] Обновить namespace: `AiMessDetector\Analysis\Collection\Strategy`
-- [ ] Обновить все импорты в проекте
+- [x] Обновить namespace: `AiMessDetector\Analysis\Collection\Strategy`
+- [x] Обновить все импорты в проекте
 
 ### 2.4 RuleExecution/
 
-- [ ] `RuleExecutor.php` → `RuleExecution/RuleExecutor.php`
-- [ ] `RuleExecutorInterface.php` → `RuleExecution/RuleExecutorInterface.php`
+- [x] `RuleExecutor.php` → `RuleExecution/RuleExecutor.php`
+- [x] `RuleExecutorInterface.php` → `RuleExecution/RuleExecutorInterface.php`
 
-- [ ] Обновить namespace: `AiMessDetector\Analysis\RuleExecution`
-- [ ] Обновить все импорты в проекте
+- [x] Обновить namespace: `AiMessDetector\Analysis\RuleExecution`
+- [x] Обновить все импорты в проекте
 
 ### 2.5 Pipeline/
 
-- [ ] `AnalysisResult.php` → `Pipeline/AnalysisResult.php`
-- [ ] Обновить namespace: `AiMessDetector\Analysis\Pipeline`
-- [ ] Обновить все импорты в проекте
+- [x] `AnalysisResult.php` → `Pipeline/AnalysisResult.php`
+- [x] Обновить namespace: `AiMessDetector\Analysis\Pipeline`
+- [x] Обновить все импорты в проекте
 
 ### 2.6 Обновление тестов
 
-- [ ] Переместить/обновить `tests/Unit/Analysis/Collector/*` → `tests/Unit/Analysis/Collection/Metric/*`
-- [ ] Переместить/обновить `tests/Unit/Analysis/Dependency/*` → `tests/Unit/Analysis/Collection/Dependency/*`
-- [ ] Обновить namespace и импорты во всех тестах
+- [x] Переместить/обновить `tests/Unit/Analysis/Collector/*` → `tests/Unit/Analysis/Collection/Metric/*`
+- [x] Переместить/обновить `tests/Unit/Analysis/Dependency/*` → `tests/Unit/Analysis/Collection/Dependency/*`
+- [x] Обновить namespace и импорты во всех тестах
 
 ### 2.7 Валидация этапа 2
 
-- [ ] `composer phpstan` проходит
-- [ ] Все тесты проходят
-- [ ] Нет broken imports
+- [x] `composer phpstan` проходит
+- [x] Все тесты проходят
+- [x] Нет broken imports
 
 ---
 
-## Этап 3: Переключение на новую архитектуру
+## Этап 3: Переключение на новую архитектуру ✅
 
 ### 3.1 Обновление DI контейнера
 
-- [ ] Обновить `src/Infrastructure/DependencyInjection/ContainerFactory.php`:
+- [x] Обновить `src/Infrastructure/DependencyInjection/ContainerFactory.php`:
   - Зарегистрировать `FileProcessor`
   - Зарегистрировать `CollectionOrchestrator`
   - Зарегистрировать `GlobalCollectorRunner`
   - Зарегистрировать `AnalysisPipeline`
   - Создать алиас `AnalyzerInterface` → `AnalysisPipelineInterface` (временно)
 
-- [ ] Обновить CompilerPass'ы если нужно
+- [x] Обновить CompilerPass'ы если нужно
 
 ### 3.2 Обновление CLI
 
-- [ ] Обновить `src/Infrastructure/Console/Command/AnalyzeCommand.php`:
+- [x] Обновить `src/Infrastructure/Console/Command/AnalyzeCommand.php`:
   - Использовать `AnalysisPipelineInterface` вместо `AnalyzerInterface`
   - Проверить все вызовы `analyze()`
 
-- [ ] Обновить `src/Infrastructure/Console/Command/GraphExportCommand.php`:
+- [x] Обновить `src/Infrastructure/Console/Command/GraphExportCommand.php`:
   - Проверить использование Dependency классов
 
 ### 3.3 Интеграционные тесты
 
-- [ ] Обновить `tests/Integration/Analysis/AnalyzerTest.php`
-- [ ] Обновить `tests/Integration/Analysis/FullPipelineTest.php`
-- [ ] Запустить все интеграционные тесты
+- [x] Обновить `tests/Integration/Analysis/AnalyzerTest.php`
+- [x] Обновить `tests/Integration/Analysis/FullPipelineTest.php`
+- [x] Запустить все интеграционные тесты
 
 ### 3.4 Валидация этапа 3
 
-- [ ] `composer check` проходит полностью
-- [ ] CLI команды работают: `bin/aimd analyze src/`
-- [ ] Parallel режим работает
-- [ ] Sequential режим работает
-- [ ] Dependency collection работает
+- [x] `composer check` проходит полностью
+- [x] CLI команды работают: `bin/aimd analyze src/`
+- [x] Parallel режим работает
+- [x] Sequential режим работает
+- [x] Dependency collection работает
 
 ---
 
