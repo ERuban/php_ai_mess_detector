@@ -1,4 +1,4 @@
-# Infrastructure — CLI, DI и парсер
+# Infrastructure — CLI, DI, парсер и кеширование
 
 ## Обзор
 
@@ -6,7 +6,7 @@ Infrastructure содержит внешние адаптеры и точки в
 - **Console**: CLI приложение на Symfony Console с progress reporting
 - **DependencyInjection**: Единый Symfony DI контейнер с lazy-сервисами
 - **Ast**: Реализация парсера PHP с фабрикой
-- **Cache**: Кеширование AST (см. CACHING.md)
+- **Cache**: Кеширование AST
 - **Storage**: SQLite хранилище метрик для больших проектов и metrics cache
 - **Git**: Интеграция с git для анализа staged/changed файлов
 - **Logging**: PSR-3 логирование для отладки и мониторинга
@@ -144,7 +144,17 @@ ContainerFactory.create()
 
 ### CachedFileParser (Decorator)
 
-См. [CACHING.md](CACHING.md)
+Decorator для `FileParserInterface`.
+
+**Зависимости:**
+- `FileParserInterface $inner`
+- `CacheInterface $cache`
+- `CacheKeyGenerator $keyGenerator`
+
+**Алгоритм parse():**
+1. Генерация ключа
+2. Cache hit → возврат из кеша
+3. Cache miss → парсинг через `$inner`, сохранение
 
 ### FileParserFactory
 
@@ -161,7 +171,85 @@ ContainerFactory.create()
 
 ---
 
-## Кеш
+## Кеширование AST
+
+### Обзор
+
+Парсинг PHP в AST — самая дорогая операция. Кеширование позволяет избежать повторного парсинга неизменённых файлов.
+
+### Уровни кеширования
+
+| Уровень | Что кешируем | Ключ зависит от | Когда инвалидируется |
+|---------|--------------|-----------------|---------------------|
+| **AST** | Результат парсинга | file + mtime + size + php-parser version | Изменение файла, обновление php-parser |
+| **Metrics** | MetricBag файла | AST key + коллекторы | Изменение файла, обновление aimd |
+
+**Приоритет:** AST-кеширование первично (80%+ времени). Кеширование MetricBag — дополнительная оптимизация для incremental runs.
+
+### CacheInterface
+
+**Методы:**
+- `get(string $key): mixed` — null если не найден
+- `set(string $key, mixed $value): void`
+- `has(string $key): bool`
+- `delete(string $key): void`
+- `clear(): void`
+
+### CacheKeyGenerator
+
+Генерирует ключ кеша для файла.
+
+**Методы:**
+- `generate(SplFileInfo $file): string`
+- `getCacheVersion(): string`
+
+**Компоненты ключа:**
+
+| Компонент | Назначение |
+|-----------|------------|
+| `realpath` | Абсолютный путь к файлу |
+| `mtime` | Время модификации |
+| `size` | Размер файла |
+| `cacheVersion` | Версия php-parser (для AST) |
+
+**Хеширование:** `xxh128` (быстрый некриптографический хеш)
+
+**Важно:** Для AST-кеша версия aimd **не включается** в ключ — AST не зависит от версии инструмента.
+
+### FileCache
+
+Файловая реализация `CacheInterface`.
+
+**Конструктор:** `__construct(string $directory)`
+
+**Особенности:**
+- **Sharding:** первые 2 символа ключа как поддиректория
+- **Атомарная запись:** временный файл + rename (POSIX atomic)
+- **Сериализация:** igbinary (если доступен) или стандартный serialize
+
+**Атомарная запись (важно для параллелизации):**
+```php
+public function set(string $key, mixed $value): void
+{
+    $path = $this->getPath($key);
+    $tmp = $path . '.tmp.' . getmypid();
+
+    file_put_contents($tmp, serialize($value));
+    rename($tmp, $path); // atomic на POSIX
+}
+```
+
+Это предотвращает race conditions при параллельной записи из разных workers.
+
+**Структура хранилища:**
+```
+.aimd-cache/
+├── ab/
+│   └── cdef1234567890abcdef.cache
+├── 12/
+│   └── 34567890abcdef1234.cache
+└── ...
+```
 
 ### CacheFactory
 
@@ -173,6 +261,59 @@ Lazy-создание кеша на основе runtime-конфигураци�
 **Особенности:**
 - Кеш создаётся при первом обращении
 - Использует cacheDir из текущей конфигурации
+
+### Стратегия инвалидации
+
+#### Автоматическая инвалидация
+
+| Событие | Результат |
+|---------|-----------|
+| Изменение файла | Новый mtime/size → новый ключ → cache miss |
+| Обновление php-parser | Новый cacheVersion → все ключи новые |
+| Обновление PHP | Новый cacheVersion |
+
+#### Ручная инвалидация
+
+- `--clear-cache` — полная очистка директории кеша
+
+#### Orphan записи
+
+При удалении/перемещении файла старые записи остаются в кеше, но не используются.
+
+**Стратегии очистки:**
+1. `--clear-cache` — удаляет всё
+2. GC команда — удаление orphans
+3. TTL — автоматическое удаление старых записей
+
+### Производительность кеша
+
+#### Ожидаемые результаты
+
+| Сценарий | Время относительно cold cache |
+|----------|-------------------------------|
+| Cold cache | 100% |
+| Warm cache | 10-20% |
+
+#### Рекомендации
+
+1. **CI/CD:** Кешировать `.aimd-cache` между builds
+2. **Git:** Добавить `.aimd-cache/` в `.gitignore`
+3. **Большие изменения:** Использовать `--clear-cache` после рефакторинга
+
+### Кеширование метрик
+
+При добавлении кеша метрик:
+
+**Ключ кеша:**
+```
+hash(AST_key + collectors_version)
+```
+
+**collectors_version** включает:
+- Версию aimd
+- Хеш списка активных коллекторов
+
+**Важно:** Violations **не кешируем** — зависят от конфигурации порогов.
 
 ---
 
@@ -237,7 +378,7 @@ Git интеграция позволяет гибко управлять scope 
 - По умолчанию включает parent namespace violations (если класс изменён, показывает и namespace violations)
 - Режим `--report-strict` отключает показ parent namespace violations
 
-### CLI Options
+### CLI Options (Git)
 
 | Опция | Описание |
 |-------|----------|
@@ -247,7 +388,7 @@ Git интеграция позволяет гибко управлять scope 
 | `--diff=<ref>` | Алиас для --report=git:<ref>..HEAD |
 | `--report-strict` | Показывать только violations точно в изменённых файлах |
 
-### Примеры использования
+### Примеры использования (Git)
 
 ```bash
 # Pre-commit: только staged файлы
@@ -339,7 +480,7 @@ fi
 - Возвращает composite logger если оба активны
 - Возвращает `NullLogger` по умолчанию
 
-### Интеграция
+### Интеграция логгера
 
 Logger передаётся в:
 - `Analyzer` — логирование прогресса и ошибок
@@ -350,7 +491,7 @@ Logger передаётся в:
 - Анализ продолжается для остальных файлов
 - Итоговая статистика показывает количество ошибок
 
-### CLI Options
+### CLI Options (Logging)
 
 | Опция | Описание |
 |-------|----------|
@@ -359,7 +500,7 @@ Logger передаётся в:
 | `-v` | Включить INFO логи в консоль |
 | `-vvv` | Включить DEBUG логи в консоль |
 
-### Примеры использования
+### Примеры использования (Logging)
 
 ```bash
 # Verbose console output
@@ -495,7 +636,7 @@ CREATE TABLE aggregated_metrics (...);
 - Config changed → НЕ инвалидирует metrics cache (метрики не зависят от config)
 - AIMD version changed → Full cache clear
 
-### Интеграция
+### Интеграция Storage
 
 `CachedCollector` оборачивает `CompositeCollector`:
 
@@ -520,7 +661,7 @@ public function collect(SplFileInfo $file, array $ast): MetricBag
 }
 ```
 
-### CLI Options
+### CLI Options (Storage)
 
 | Опция | Описание |
 |-------|----------|
@@ -528,7 +669,7 @@ public function collect(SplFileInfo $file, array $ast): MetricBag
 | `--cache-dir=<path>` | Директория кеша (default: .aimd-cache) |
 | `--no-cache` | Отключить кеш |
 
-### CLI Commands
+### CLI Commands (Storage)
 
 ```bash
 # Анализ с auto-detect storage
@@ -884,6 +1025,14 @@ dot -Tsvg graph.dot -o graph.svg
 - ✅ Все CLI опции работают (включая алиасы --cc-warning, --cc-error)
 - ✅ Exit codes корректные
 - ✅ Нет ServiceLocator (все зависимости через конструктор)
+
+### Caching
+- [ ] Cache miss → парсинг и сохранение
+- [ ] Cache hit → чтение без парсинга
+- [ ] Изменение файла → cache miss
+- [ ] `--clear-cache` очищает кеш
+- [ ] `--no-cache` отключает кеширование
+- [ ] FileParserFactory возвращает правильную реализацию
 
 ### Git Integration
 - [ ] `GitClient` с поддержкой всех scope форматов (staged, HEAD, two-dot, three-dot)

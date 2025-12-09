@@ -19,12 +19,12 @@
 **Перед началом работы:**
 1. Этот файл (CLAUDE.md) — правила работы
 2. [ARCHITECTURE.md](docs/ARCHITECTURE.md) — понимание архитектуры
-3. Документ в `/docs` для текущей задачи
+3. README.md в соответствующем `src/` каталоге для текущей задачи
 
 **Перед реализацией компонента:**
-- Прочитай соответствующий документ в `/docs`
+- Прочитай README.md в соответствующем каталоге `src/`
 - Проверь Definition of Done в конце документа
-- Изучи связанные интерфейсы в `/docs/CORE.md`
+- Изучи связанные интерфейсы в `src/Core/README.md`
 
 ---
 
@@ -32,7 +32,7 @@
 
 ```
 src/
-├── Core/                   # Контракты и примитивы (CORE.md)
+├── Core/                   # Контракты и примитивы (README.md)
 │   ├── Metric/             # MetricBag, MetricCollectorInterface
 │   ├── Rule/               # RuleInterface, RuleCategory, AnalysisContext
 │   ├── Symbol/             # SymbolType, MethodInfo, ClassInfo
@@ -45,7 +45,7 @@ src/
 │   ├── Namespace_/         # NamespaceDetectorInterface
 │   └── Exception/
 │
-├── Metrics/                # Коллекторы метрик (METRICS.md)
+├── Metrics/                # Коллекторы метрик (README.md)
 │   ├── Complexity/         # CyclomaticComplexityCollector, CognitiveComplexityCollector
 │   ├── Size/               # LocCollector, ClassCountCollector
 │   ├── Coupling/           # RfcCollector
@@ -53,7 +53,7 @@ src/
 │   ├── Halstead/           # HalsteadCollector
 │   └── Maintainability/    # MaintainabilityIndexCollector
 │
-├── Rules/                  # Правила анализа (RULES.md)
+├── Rules/                  # Правила анализа (README.md)
 │   ├── Complexity/         # ComplexityRule, CognitiveComplexityRule
 │   ├── Size/               # SizeRule (hierarchical)
 │   ├── Architecture/       # CircularDependencyRule
@@ -61,7 +61,7 @@ src/
 │   ├── Structure/          # CohesionRule (LCOM)
 │   └── Maintainability/    # MaintainabilityIndexRule
 │
-├── Baseline/               # Baseline Support (BASELINE.md)
+├── Baseline/               # Baseline Support
 │   ├── Baseline.php        # Value object для baseline
 │   ├── BaselineEntry.php   # Entry в baseline
 │   ├── BaselineLoader.php  # Загрузка из JSON
@@ -73,7 +73,7 @@ src/
 │       ├── SuppressionExtractor.php
 │       └── SuppressionFilter.php
 │
-├── Analysis/               # Оркестрация (ANALYSIS.md)
+├── Analysis/               # Оркестрация (README.md)
 │   ├── Analyzer.php        # Главный оркестратор
 │   ├── Discovery/          # FileDiscoveryInterface
 │   ├── Namespace_/         # PSR-4, Tokenizer детекторы
@@ -83,13 +83,13 @@ src/
 │   ├── Dependency/         # DependencyGraphBuilder
 │   └── Parallel/           # ParallelExecutor, ParallelStrategyInterface
 │
-├── Reporting/              # Вывод (REPORTING.md)
+├── Reporting/              # Вывод (README.md)
 │   └── Formatter/          # Text, JSON, Checkstyle, SARIF, GitLabCodeQuality
 │
-├── Configuration/          # Конфигурация (CONFIGURATION.md)
+├── Configuration/          # Конфигурация (README.md)
 │   └── Loader/             # YamlConfigLoader
 │
-└── Infrastructure/         # CLI, DI, кеш (INFRASTRUCTURE.md, CACHING.md)
+└── Infrastructure/         # CLI, DI, кеш (README.md)
     ├── Ast/                # PhpFileParser, CachedFileParser
     ├── Cache/              # FileCache
     ├── Storage/            # Sqlite storage для метрик
@@ -491,15 +491,16 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 
 ## Связанные документы
 
-### Основная документация
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — общая архитектура
-- [CORE.md](docs/CORE.md) — контракты и примитивы
-- [METRICS.md](docs/METRICS.md) — коллекторы метрик
-- [RULES.md](docs/RULES.md) — правила анализа
-- [ANALYSIS.md](docs/ANALYSIS.md) — оркестрация
-- [REPORTING.md](docs/REPORTING.md) — форматирование
-- [CONFIGURATION.md](docs/CONFIGURATION.md) — конфигурация
-- [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) — CLI, DI
-- [CACHING.md](docs/CACHING.md) — кеширование
-- [QUICK_START.md](docs/QUICK_START.md) — быстрый старт
-- [GITHUB_ACTION.md](docs/GITHUB_ACTION.md) — GitHub Action интеграция
+### Документация компонентов (в src/)
+- [src/Core/README.md](src/Core/README.md) — контракты и примитивы
+- [src/Metrics/README.md](src/Metrics/README.md) — коллекторы метрик
+- [src/Rules/README.md](src/Rules/README.md) — правила анализа
+- [src/Analysis/README.md](src/Analysis/README.md) — оркестрация
+- [src/Reporting/README.md](src/Reporting/README.md) — форматирование
+- [src/Configuration/README.md](src/Configuration/README.md) — конфигурация
+- [src/Infrastructure/README.md](src/Infrastructure/README.md) — CLI, DI, кеширование
+
+### Общая документация (в docs/)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — общая архитектура
+- [docs/QUICK_START.md](docs/QUICK_START.md) — быстрый старт
+- [docs/GITHUB_ACTION.md](docs/GITHUB_ACTION.md) — GitHub Action интеграция

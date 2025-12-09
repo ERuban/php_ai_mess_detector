@@ -18,7 +18,7 @@
 Поймите внутреннее устройство и принципы проектирования AI Mess Detector.
 
 - **[Architecture Overview](ARCHITECTURE.md)** — общая архитектура, граф зависимостей, разделение на слои
-- **[Core Primitives](CORE.md)** — контракты, Value Objects и Enums (Severity, SymbolPath, Violation, MetricBag и т.д.)
+- **[Core Primitives](../src/Core/README.md)** — контракты, Value Objects и Enums (Severity, SymbolPath, Violation, MetricBag и т.д.)
 
 ---
 
@@ -26,10 +26,10 @@
 
 Документация по отдельным компонентам системы анализа.
 
-- **[Metrics Collectors](METRICS.md)** — коллекторы метрик (Cyclomatic Complexity, LOC, Class Count и т.д.)
-- **[Analysis Rules](RULES.md)** — правила анализа и интерпретация метрик (ComplexityRule, SizeRule и т.д.)
-- **[Analysis Orchestration](ANALYSIS.md)** — четырёхфазный pipeline (Collection → Aggregation → Analysis → Reporting)
-- **[Reporting](REPORTING.md)** — форматирование вывода (Text, JSON, Checkstyle форматы)
+- **[Metrics Collectors](../src/Metrics/README.md)** — коллекторы метрик (Cyclomatic Complexity, LOC, Class Count и т.д.)
+- **[Analysis Rules](../src/Rules/README.md)** — правила анализа и интерпретация метрик (ComplexityRule, SizeRule и т.д.)
+- **[Analysis Orchestration](../src/Analysis/README.md)** — четырёхфазный pipeline (Collection → Aggregation → Analysis → Reporting)
+- **[Reporting](../src/Reporting/README.md)** — форматирование вывода (Text, JSON, Checkstyle форматы)
 
 ---
 
@@ -37,9 +37,8 @@
 
 Настройка инструмента, CLI интерфейс, DI контейнер и кеширование.
 
-- **[Configuration](CONFIGURATION.md)** — система управления конфигурацией (YAML, defaults, CLI options)
-- **[Infrastructure](INFRASTRUCTURE.md)** — CLI (Symfony Console), DI контейнер, парсер PHP, progress reporting
-- **[Caching](CACHING.md)** — кеширование AST и метрик для повышения производительности
+- **[Configuration](../src/Configuration/README.md)** — система управления конфигурацией (YAML, defaults, CLI options)
+- **[Infrastructure](../src/Infrastructure/README.md)** — CLI (Symfony Console), DI контейнер, парсер PHP, progress reporting, кеширование
 
 ---
 
@@ -84,7 +83,7 @@
 → [Quick Start](QUICK_START.md) или [GitHub Action](GITHUB_ACTION.md)
 
 **Я хочу понять систему целиком:**
-→ [Architecture Overview](ARCHITECTURE.md) → [Core Primitives](CORE.md)
+→ [Architecture Overview](ARCHITECTURE.md) → [Core Primitives](../src/Core/README.md)
 
 **Я хочу реализовать новую функцию:**
 → [Implementation Plans](plans/) → соответствующий документ функции
