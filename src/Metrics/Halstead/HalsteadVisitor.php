@@ -265,179 +265,116 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
             return $this->getBinaryOpName($node);
         }
 
-        // Unary operators
-        if ($node instanceof Expr\UnaryMinus) {
-            return '-';
-        }
-        if ($node instanceof Expr\UnaryPlus) {
-            return '+';
-        }
-        if ($node instanceof Expr\BitwiseNot) {
-            return '~';
-        }
-        if ($node instanceof Expr\BooleanNot) {
-            return '!';
-        }
-        if ($node instanceof Expr\PreInc || $node instanceof Expr\PostInc) {
-            return '++';
-        }
-        if ($node instanceof Expr\PreDec || $node instanceof Expr\PostDec) {
-            return '--';
-        }
-        if ($node instanceof Expr\ErrorSuppress) {
-            return '@';
-        }
+        // Check each category in sequence
+        return $this->getUnaryOpName($node)
+            ?? $this->getAssignmentOpName($node)
+            ?? $this->getControlFlowOpName($node)
+            ?? $this->getCallOpName($node)
+            ?? $this->getArrayOpName($node)
+            ?? $this->getCastOpName($node)
+            ?? $this->getOtherOpName($node);
+    }
 
-        // Assignment operators
-        if ($node instanceof Expr\Assign) {
-            return '=';
-        }
-        if ($node instanceof Expr\AssignOp) {
-            return $this->getAssignOpName($node);
-        }
-        if ($node instanceof Expr\AssignRef) {
-            return '=&';
-        }
+    private function getUnaryOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Expr\UnaryMinus => '-',
+            $node instanceof Expr\UnaryPlus => '+',
+            $node instanceof Expr\BitwiseNot => '~',
+            $node instanceof Expr\BooleanNot => '!',
+            $node instanceof Expr\PreInc, $node instanceof Expr\PostInc => '++',
+            $node instanceof Expr\PreDec, $node instanceof Expr\PostDec => '--',
+            $node instanceof Expr\ErrorSuppress => '@',
+            default => null,
+        };
+    }
 
-        // Ternary operator (null coalescing is handled in getBinaryOpName)
-        if ($node instanceof Expr\Ternary) {
-            return '?:';
-        }
+    private function getAssignmentOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Expr\Assign => '=',
+            $node instanceof Expr\AssignOp => $this->getAssignOpName($node),
+            $node instanceof Expr\AssignRef => '=&',
+            $node instanceof Expr\Ternary => '?:',
+            default => null,
+        };
+    }
 
-        // Control flow statements as operators
-        if ($node instanceof Stmt\If_) {
-            return 'if';
-        }
-        if ($node instanceof Stmt\Else_) {
-            return 'else';
-        }
-        if ($node instanceof Stmt\ElseIf_) {
-            return 'elseif';
-        }
-        if ($node instanceof Stmt\Switch_) {
-            return 'switch';
-        }
-        if ($node instanceof Stmt\Case_) {
-            return 'case';
-        }
-        if ($node instanceof Stmt\For_) {
-            return 'for';
-        }
-        if ($node instanceof Stmt\Foreach_) {
-            return 'foreach';
-        }
-        if ($node instanceof Stmt\While_) {
-            return 'while';
-        }
-        if ($node instanceof Stmt\Do_) {
-            return 'do';
-        }
-        if ($node instanceof Stmt\TryCatch) {
-            return 'try';
-        }
-        if ($node instanceof Stmt\Catch_) {
-            return 'catch';
-        }
-        if ($node instanceof Stmt\Finally_) {
-            return 'finally';
-        }
-        if ($node instanceof Expr\Throw_) {
-            return 'throw';
-        }
-        if ($node instanceof Stmt\Return_) {
-            return 'return';
-        }
-        if ($node instanceof Expr\Yield_) {
-            return 'yield';
-        }
-        if ($node instanceof Expr\YieldFrom) {
-            return 'yield from';
-        }
-        if ($node instanceof Stmt\Break_) {
-            return 'break';
-        }
-        if ($node instanceof Stmt\Continue_) {
-            return 'continue';
-        }
-        if ($node instanceof Stmt\Goto_) {
-            return 'goto';
-        }
+    private function getControlFlowOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Stmt\If_ => 'if',
+            $node instanceof Stmt\Else_ => 'else',
+            $node instanceof Stmt\ElseIf_ => 'elseif',
+            $node instanceof Stmt\Switch_ => 'switch',
+            $node instanceof Stmt\Case_ => 'case',
+            $node instanceof Stmt\For_ => 'for',
+            $node instanceof Stmt\Foreach_ => 'foreach',
+            $node instanceof Stmt\While_ => 'while',
+            $node instanceof Stmt\Do_ => 'do',
+            $node instanceof Stmt\TryCatch => 'try',
+            $node instanceof Stmt\Catch_ => 'catch',
+            $node instanceof Stmt\Finally_ => 'finally',
+            $node instanceof Expr\Throw_ => 'throw',
+            $node instanceof Stmt\Return_ => 'return',
+            $node instanceof Expr\Yield_ => 'yield',
+            $node instanceof Expr\YieldFrom => 'yield from',
+            $node instanceof Stmt\Break_ => 'break',
+            $node instanceof Stmt\Continue_ => 'continue',
+            $node instanceof Stmt\Goto_ => 'goto',
+            default => null,
+        };
+    }
 
-        // Call operators
-        if ($node instanceof Expr\MethodCall) {
-            return '->';
-        }
-        if ($node instanceof Expr\PropertyFetch) {
-            return '->';
-        }
-        if ($node instanceof Expr\StaticCall) {
-            return '::';
-        }
-        if ($node instanceof Expr\StaticPropertyFetch) {
-            return '::';
-        }
-        if ($node instanceof Expr\ClassConstFetch) {
-            return '::';
-        }
-        if ($node instanceof Expr\NullsafeMethodCall) {
-            return '?->';
-        }
-        if ($node instanceof Expr\NullsafePropertyFetch) {
-            return '?->';
-        }
-        if ($node instanceof Expr\FuncCall) {
-            return 'call';
-        }
-        if ($node instanceof Expr\New_) {
-            return 'new';
-        }
-        if ($node instanceof Expr\Clone_) {
-            return 'clone';
-        }
-        if ($node instanceof Expr\Instanceof_) {
-            return 'instanceof';
-        }
+    private function getCallOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Expr\MethodCall => '->',
+            $node instanceof Expr\PropertyFetch => '->',
+            $node instanceof Expr\StaticCall => '::',
+            $node instanceof Expr\StaticPropertyFetch => '::',
+            $node instanceof Expr\ClassConstFetch => '::',
+            $node instanceof Expr\NullsafeMethodCall => '?->',
+            $node instanceof Expr\NullsafePropertyFetch => '?->',
+            $node instanceof Expr\FuncCall => 'call',
+            $node instanceof Expr\New_ => 'new',
+            $node instanceof Expr\Clone_ => 'clone',
+            $node instanceof Expr\Instanceof_ => 'instanceof',
+            default => null,
+        };
+    }
 
-        // Array operators
-        if ($node instanceof Expr\ArrayDimFetch) {
-            return '[]';
-        }
-        if ($node instanceof Expr\Array_) {
-            return 'array';
-        }
+    private function getArrayOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Expr\ArrayDimFetch => '[]',
+            $node instanceof Expr\Array_ => 'array',
+            default => null,
+        };
+    }
 
-        // Cast operators
+    private function getCastOpName(Node $node): ?string
+    {
         if ($node instanceof Expr\Cast) {
             return $this->getCastName($node);
         }
 
-        // Other
-        if ($node instanceof Expr\Print_) {
-            return 'print';
-        }
-        if ($node instanceof Expr\Empty_) {
-            return 'empty';
-        }
-        if ($node instanceof Expr\Isset_) {
-            return 'isset';
-        }
-        if ($node instanceof Expr\Eval_) {
-            return 'eval';
-        }
-        if ($node instanceof Expr\Include_) {
-            return 'include';
-        }
-        if ($node instanceof Expr\Exit_) {
-            return 'exit';
-        }
-        if ($node instanceof Expr\List_) {
-            return 'list';
-        }
-        if ($node instanceof Expr\Match_) {
-            return 'match';
-        }
-
         return null;
+    }
+
+    private function getOtherOpName(Node $node): ?string
+    {
+        return match (true) {
+            $node instanceof Expr\Print_ => 'print',
+            $node instanceof Expr\Empty_ => 'empty',
+            $node instanceof Expr\Isset_ => 'isset',
+            $node instanceof Expr\Eval_ => 'eval',
+            $node instanceof Expr\Include_ => 'include',
+            $node instanceof Expr\Exit_ => 'exit',
+            $node instanceof Expr\List_ => 'list',
+            $node instanceof Expr\Match_ => 'match',
+            default => null,
+        };
     }
 
     private function getBinaryOpName(Expr\BinaryOp $node): string
