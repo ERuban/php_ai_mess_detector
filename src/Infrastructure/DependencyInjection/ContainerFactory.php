@@ -36,6 +36,9 @@ use AiMessDetector\Configuration\Loader\YamlConfigLoader;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Metric\DerivedCollectorInterface;
+use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
+use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
 use AiMessDetector\Core\Rule\RuleInterface;
@@ -63,32 +66,21 @@ use AiMessDetector\Infrastructure\Logging\LoggerFactory;
 use AiMessDetector\Infrastructure\Logging\LoggerHolder;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
-use AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector;
-use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
-use AiMessDetector\Metrics\Complexity\NpathComplexityCollector;
-use AiMessDetector\Metrics\Coupling\AbstractnessCollector;
-use AiMessDetector\Metrics\Coupling\CouplingCollector;
-use AiMessDetector\Metrics\Coupling\DistanceCollector;
-use AiMessDetector\Metrics\Halstead\HalsteadCollector;
-use AiMessDetector\Metrics\Maintainability\MaintainabilityIndexCollector;
-use AiMessDetector\Metrics\Size\ClassCountCollector;
-use AiMessDetector\Metrics\Size\LocCollector;
-use AiMessDetector\Metrics\Structure\InheritanceDepthCollector;
-use AiMessDetector\Metrics\Structure\LcomCollector;
-use AiMessDetector\Metrics\Structure\MethodCountCollector;
-use AiMessDetector\Reporting\Formatter\CheckstyleFormatter;
+use AiMessDetector\Reporting\Formatter\FormatterInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
-use AiMessDetector\Reporting\Formatter\GitLabCodeQualityFormatter;
-use AiMessDetector\Reporting\Formatter\JsonFormatter;
-use AiMessDetector\Reporting\Formatter\SarifFormatter;
-use AiMessDetector\Reporting\Formatter\TextFormatter;
+use AiMessDetector\Rules\Architecture\CircularDependencyOptions;
+use AiMessDetector\Rules\Architecture\CircularDependencyRule;
 use AiMessDetector\Rules\Complexity\CognitiveComplexityOptions;
 use AiMessDetector\Rules\Complexity\CognitiveComplexityRule;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
 use AiMessDetector\Rules\Complexity\NpathComplexityOptions;
 use AiMessDetector\Rules\Complexity\NpathComplexityRule;
+use AiMessDetector\Rules\Coupling\CouplingOptions;
+use AiMessDetector\Rules\Coupling\CouplingRule;
+use AiMessDetector\Rules\Coupling\DistanceOptions;
+use AiMessDetector\Rules\Coupling\DistanceRule;
 use AiMessDetector\Rules\Maintainability\MaintainabilityOptions;
 use AiMessDetector\Rules\Maintainability\MaintainabilityRule;
 use AiMessDetector\Rules\Size\PropertyCountOptions;
@@ -99,9 +91,14 @@ use AiMessDetector\Rules\Structure\InheritanceOptions;
 use AiMessDetector\Rules\Structure\InheritanceRule;
 use AiMessDetector\Rules\Structure\LcomOptions;
 use AiMessDetector\Rules\Structure\LcomRule;
+use AiMessDetector\Rules\Structure\NocOptions;
+use AiMessDetector\Rules\Structure\NocRule;
 use AiMessDetector\Rules\Structure\WmcOptions;
 use AiMessDetector\Rules\Structure\WmcRule;
+use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -137,6 +134,20 @@ final class ContainerFactory
         $container->registerForAutoconfiguration(RuleInterface::class)
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
+
+        // Autoconfigure: all collector interfaces get auto-tagged
+        $container->registerForAutoconfiguration(MetricCollectorInterface::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
+        $container->registerForAutoconfiguration(DerivedCollectorInterface::class)
+            ->addTag(CollectorCompilerPass::TAG_DERIVED);
+
+        $container->registerForAutoconfiguration(GlobalContextCollectorInterface::class)
+            ->addTag(GlobalCollectorCompilerPass::TAG);
+
+        // Autoconfigure: all formatters get auto-tagged
+        $container->registerForAutoconfiguration(FormatterInterface::class)
+            ->addTag(FormatterCompilerPass::TAG);
 
         // Register configuration provider (runtime-configurable)
         $this->registerConfigurationHolder($container);
@@ -330,37 +341,22 @@ final class ContainerFactory
 
     private function registerCollectors(ContainerBuilder $container): void
     {
-        // Base collectors (require AST traversal)
-        $container->register(CyclomaticComplexityCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
+        $srcDir = \dirname(__DIR__, 2); // src/
+        $loader = new PhpFileLoader($container, new FileLocator($srcDir));
 
-        $container->register(CognitiveComplexityCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
+        // Auto-register all metric collectors from src/Metrics/*
+        // Classes implementing MetricCollectorInterface, DerivedCollectorInterface,
+        // or GlobalContextCollectorInterface will be auto-tagged via registerForAutoconfiguration
+        $prototype = (new Definition())->setAutoconfigured(true);
+        $loader->registerClasses(
+            $prototype,
+            'AiMessDetector\\Metrics\\',
+            $srcDir . '/Metrics/*',
+            $srcDir . '/Metrics/{Abstract*.php,*Interface.php,*Visitor.php,*ClassData.php,*Metrics.php,*Calculator.php}',
+        );
 
-        $container->register(NpathComplexityCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(ClassCountCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(LocCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(HalsteadCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(MethodCountCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(LcomCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        $container->register(InheritanceDepthCollector::class)
-            ->addTag(CollectorCompilerPass::TAG);
-
-        // Derived collectors (compute from base metrics)
-        $container->register(MaintainabilityIndexCollector::class)
-            ->addTag(CollectorCompilerPass::TAG_DERIVED);
+        // Auto-register global context collectors from src/Metrics/Coupling/*
+        // (These implement GlobalContextCollectorInterface and are auto-tagged)
 
         // CompositeCollector will be populated by compiler pass
         $container->register(CompositeCollector::class)
@@ -369,16 +365,6 @@ final class ContainerFactory
         // Dependency collector for coupling analysis
         $container->register(DependencyCollector::class);
         $container->setAlias(DependencyCollectorInterface::class, DependencyCollector::class);
-
-        // Global context collectors (coupling metrics)
-        $container->register(CouplingCollector::class)
-            ->addTag(GlobalCollectorCompilerPass::TAG);
-
-        $container->register(AbstractnessCollector::class)
-            ->addTag(GlobalCollectorCompilerPass::TAG);
-
-        $container->register(DistanceCollector::class)
-            ->addTag(GlobalCollectorCompilerPass::TAG);
     }
 
     private function registerParallel(ContainerBuilder $container): void
@@ -522,6 +508,50 @@ final class ContainerFactory
             ->setArguments([new Reference('aimd.rule.propertyCount.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
+
+        // NocRule (class level - number of children)
+        $container->register('aimd.rule.noc.options', NocOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([NocRule::NAME, NocOptions::class])
+            ->setLazy(true);
+
+        $container->register(NocRule::class)
+            ->setArguments([new Reference('aimd.rule.noc.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // CouplingRule (hierarchical: class + namespace levels)
+        $container->register('aimd.rule.coupling.options', CouplingOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([CouplingRule::NAME, CouplingOptions::class])
+            ->setLazy(true);
+
+        $container->register(CouplingRule::class)
+            ->setArguments([new Reference('aimd.rule.coupling.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // DistanceRule (namespace level - distance from main sequence)
+        $container->register('aimd.rule.distance.options', DistanceOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([DistanceRule::NAME, DistanceOptions::class])
+            ->setLazy(true);
+
+        $container->register(DistanceRule::class)
+            ->setArguments([new Reference('aimd.rule.distance.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // CircularDependencyRule (architecture level)
+        $container->register('aimd.rule.circular.options', CircularDependencyOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([CircularDependencyRule::NAME, CircularDependencyOptions::class])
+            ->setLazy(true);
+
+        $container->register(CircularDependencyRule::class)
+            ->setArguments([new Reference('aimd.rule.circular.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
     }
 
     private function registerRuleRegistry(ContainerBuilder $container): void
@@ -574,20 +604,18 @@ final class ContainerFactory
 
     private function registerFormatters(ContainerBuilder $container): void
     {
-        $container->register(TextFormatter::class)
-            ->addTag(FormatterCompilerPass::TAG);
+        $srcDir = \dirname(__DIR__, 2); // src/
+        $loader = new PhpFileLoader($container, new FileLocator($srcDir));
 
-        $container->register(JsonFormatter::class)
-            ->addTag(FormatterCompilerPass::TAG);
-
-        $container->register(CheckstyleFormatter::class)
-            ->addTag(FormatterCompilerPass::TAG);
-
-        $container->register(SarifFormatter::class)
-            ->addTag(FormatterCompilerPass::TAG);
-
-        $container->register(GitLabCodeQualityFormatter::class)
-            ->addTag(FormatterCompilerPass::TAG);
+        // Auto-register all formatters from src/Reporting/Formatter/*
+        // Classes implementing FormatterInterface will be auto-tagged via registerForAutoconfiguration
+        $prototype = (new Definition())->setAutoconfigured(true);
+        $loader->registerClasses(
+            $prototype,
+            'AiMessDetector\\Reporting\\Formatter\\',
+            $srcDir . '/Reporting/Formatter/*',
+            $srcDir . '/Reporting/Formatter/{*Interface.php,FormatterRegistry.php}',
+        );
 
         // FormatterRegistry will be populated by compiler pass
         $container->register(FormatterRegistry::class)

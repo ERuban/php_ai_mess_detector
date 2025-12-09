@@ -203,6 +203,42 @@ if ($node instanceof Class_ && $node->name !== null) {
 // anonymous — пропускаем
 ```
 
+### 7. Symfony DI: автоматическая регистрация сервисов
+
+Коллекторы и форматтеры регистрируются **автоматически** через `PhpFileLoader::registerClasses()`.
+Autoconfiguration обеспечивает автоматическое тегирование всех реализаций интерфейса.
+
+**Как это работает:**
+1. `registerForAutoconfiguration()` определяет теги для интерфейсов
+2. `registerClasses()` сканирует директории и регистрирует найденные классы
+3. Prototype с `setAutoconfigured(true)` применяет теги к найденным сервисам
+4. CompilerPass'ы собирают сервисы по тегам
+
+**Добавление нового коллектора:**
+1. Создай класс в `src/Metrics/{Category}/` (например, `src/Metrics/Complexity/`)
+2. Реализуй `MetricCollectorInterface` (или `DerivedCollectorInterface`, `GlobalContextCollectorInterface`)
+3. Класс будет зарегистрирован **автоматически** — НЕ нужно менять `ContainerFactory`
+
+**Добавление нового форматтера:**
+1. Создай класс `*Formatter.php` в `src/Reporting/Formatter/`
+2. Реализуй `FormatterInterface`
+3. Класс будет зарегистрирован **автоматически**
+
+**Важно:** Коллекторы должны размещаться в подкаталогах `src/Metrics/{Category}/`, файлы в корне `src/Metrics/` (кроме базовых классов) игнорируются.
+
+**Exclude-паттерны (не регистрируются как сервисы):**
+- `Abstract*.php` — абстрактные классы
+- `*Interface.php` — интерфейсы
+- `*Visitor.php` — AST-визиторы
+- `*ClassData.php`, `*Metrics.php`, `*Calculator.php` — вспомогательные VO
+
+**CompilerPass'ы собирают сервисы по тегам:**
+- `CollectorCompilerPass` → `CompositeCollector`
+- `GlobalCollectorCompilerPass` → `Analyzer::$globalCollectors`
+- `RuleCompilerPass` → `RuleExecutor::$rules`
+- `RuleRegistryCompilerPass` → `RuleRegistry::$ruleClasses`
+- `FormatterCompilerPass` → `FormatterRegistry`
+
 ---
 
 ## Порядок реализации
