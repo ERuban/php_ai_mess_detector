@@ -106,7 +106,7 @@ final class WmcRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'SimpleClass');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/SimpleClass.php', 10);
 
-        // WMC of 20 is below warning threshold (24)
+        // WMC of 20 is below warning threshold (35)
         $metricBag = (new MetricBag())->with('wmc', 20);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
@@ -130,8 +130,8 @@ final class WmcRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App\Service', 'MediumClass');
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/MediumClass.php', 10);
 
-        // WMC of 35 is above warning threshold (24) but below error (50)
-        $metricBag = (new MetricBag())->with('wmc', 35);
+        // WMC of 40 is above warning threshold (35) but below error (50)
+        $metricBag = (new MetricBag())->with('wmc', 40);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -146,9 +146,9 @@ final class WmcRuleTest extends TestCase
 
         self::assertCount(1, $violations);
         self::assertSame(Severity::Warning, $violations[0]->severity);
-        self::assertStringContainsString('WMC (Weighted Methods per Class) of 35', $violations[0]->message);
-        self::assertStringContainsString('exceeds threshold of 24', $violations[0]->message);
-        self::assertSame(35, $violations[0]->metricValue);
+        self::assertStringContainsString('WMC (Weighted Methods per Class) of 40', $violations[0]->message);
+        self::assertStringContainsString('exceeds threshold of 35', $violations[0]->message);
+        self::assertSame(40, $violations[0]->metricValue);
         self::assertSame('wmc', $violations[0]->ruleName);
     }
 
@@ -316,7 +316,7 @@ final class WmcRuleTest extends TestCase
         $options = new WmcOptions();
 
         self::assertTrue($options->enabled);
-        self::assertSame(24, $options->warning);
+        self::assertSame(35, $options->warning);
         self::assertSame(50, $options->error);
     }
 

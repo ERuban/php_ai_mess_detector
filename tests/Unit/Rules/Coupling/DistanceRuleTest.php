@@ -25,14 +25,14 @@ final class DistanceRuleTest extends TestCase
 {
     public function testGetName(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         self::assertSame('distance', $rule->getName());
     }
 
     public function testGetDescription(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         self::assertSame(
             'Checks distance from main sequence at namespace level',
@@ -42,14 +42,14 @@ final class DistanceRuleTest extends TestCase
 
     public function testGetCategory(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         self::assertSame(RuleCategory::Coupling, $rule->getCategory());
     }
 
     public function testRequires(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         self::assertSame(['distance', 'abstractness', 'instability'], $rule->requires());
     }
@@ -86,7 +86,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeReturnsEmptyWhenNoNamespaces(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -100,7 +100,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeSkipsWhenNoDistanceMetric(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $nsInfo = new SymbolInfo($symbolPath, 'src/Service', 0);
@@ -122,7 +122,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeGeneratesWarning(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $nsInfo = new SymbolInfo($symbolPath, 'src/Service', 0);
@@ -156,7 +156,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeGeneratesError(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $nsInfo = new SymbolInfo($symbolPath, 'src/Service', 0);
@@ -185,7 +185,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeNoViolationWhenOnMainSequence(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $nsInfo = new SymbolInfo($symbolPath, 'src/Service', 0);
@@ -212,7 +212,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testAnalyzeMultipleNamespaces(): void
     {
-        $rule = new DistanceRule(new DistanceOptions());
+        $rule = new DistanceRule(new DistanceOptions(includeNamespaces: ['App']));
 
         $nsPath1 = SymbolPath::forNamespace('App\Service');
         $nsInfo1 = new SymbolInfo($nsPath1, 'src/Service', 0);
@@ -286,10 +286,7 @@ final class DistanceRuleTest extends TestCase
 
     public function testOptionsGetSeverity(): void
     {
-        $options = new DistanceOptions(
-            maxDistanceWarning: 0.3,
-            maxDistanceError: 0.5,
-        );
+        $options = new DistanceOptions(maxDistanceWarning: 0.3, maxDistanceError: 0.5);
 
         self::assertNull($options->getSeverity(0.29));
         self::assertSame(Severity::Warning, $options->getSeverity(0.3));
@@ -306,10 +303,7 @@ final class DistanceRuleTest extends TestCase
         ?Severity $expectedSeverity,
     ): void {
         $rule = new DistanceRule(
-            new DistanceOptions(
-                maxDistanceWarning: $warning,
-                maxDistanceError: $error,
-            ),
+            new DistanceOptions(maxDistanceWarning: $warning, maxDistanceError: $error, includeNamespaces: ['App']),
         );
 
         $symbolPath = SymbolPath::forNamespace('App');

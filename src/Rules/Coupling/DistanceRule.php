@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Coupling;
 
+use AiMessDetector\Core\Namespace_\ProjectNamespaceResolver;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
@@ -26,6 +27,11 @@ use InvalidArgumentException;
  * - Zone of Uselessness: low stability, high abstractness (top-right)
  *
  * Packages should ideally be close to the main sequence.
+ *
+ * Namespace filtering:
+ * - By default, uses ProjectNamespaceResolver to auto-detect project namespaces from composer.json
+ * - Use `includeNamespaces` option to override auto-detection
+ * - Use `excludeNamespaces` option to exclude specific namespaces
  */
 final class DistanceRule extends AbstractRule
 {
@@ -34,8 +40,11 @@ final class DistanceRule extends AbstractRule
     private const string METRIC_ABSTRACTNESS = 'abstractness';
     private const string METRIC_INSTABILITY = 'instability';
 
+    private ProjectNamespaceResolver $namespaceResolver;
+
     public function __construct(
         RuleOptionsInterface $options,
+        ?ProjectNamespaceResolver $namespaceResolver = null,
     ) {
         if (!$options instanceof DistanceOptions) {
             throw new InvalidArgumentException(
@@ -43,6 +52,11 @@ final class DistanceRule extends AbstractRule
             );
         }
         parent::__construct($options);
+
+        // Initialize namespace resolver based on options
+        $this->namespaceResolver = $namespaceResolver ?? new ProjectNamespaceResolver(
+            overridePrefixes: $options->includeNamespaces,
+        );
     }
 
     public function getName(): string
@@ -80,6 +94,18 @@ final class DistanceRule extends AbstractRule
         $violations = [];
 
         foreach ($context->metrics->all(SymbolType::Namespace_) as $nsInfo) {
+            $namespace = $nsInfo->symbolPath->namespace;
+
+            // Skip empty namespaces
+            if ($namespace === null) {
+                continue;
+            }
+
+            // Skip namespaces not belonging to the project
+            if (!$this->shouldAnalyzeNamespace($namespace)) {
+                continue;
+            }
+
             $metrics = $context->metrics->get($nsInfo->symbolPath);
             $distance = $metrics->get(self::METRIC_DISTANCE);
 
@@ -111,6 +137,42 @@ final class DistanceRule extends AbstractRule
         }
 
         return $violations;
+    }
+
+    /**
+     * Determines if namespace should be analyzed.
+     *
+     * Logic:
+     * 1. Check explicit excludeNamespaces list first
+     * 2. Use ProjectNamespaceResolver to check if it's a project namespace
+     */
+    private function shouldAnalyzeNamespace(string $namespace): bool
+    {
+        \assert($this->options instanceof DistanceOptions);
+
+        // Check explicit exclusions first
+        foreach ($this->options->excludeNamespaces as $excludePrefix) {
+            if ($this->namespaceMatchesPrefix($namespace, $excludePrefix)) {
+                return false;
+            }
+        }
+
+        // Use resolver to determine if it's a project namespace
+        return $this->namespaceResolver->isProjectNamespace($namespace);
+    }
+
+    /**
+     * Check if namespace matches a prefix (with proper boundary check).
+     */
+    private function namespaceMatchesPrefix(string $namespace, string $prefix): bool
+    {
+        $prefix = rtrim($prefix, '\\');
+
+        if ($namespace === $prefix) {
+            return true;
+        }
+
+        return str_starts_with($namespace, $prefix . '\\');
     }
 
     /**

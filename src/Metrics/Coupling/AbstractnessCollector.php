@@ -15,13 +15,13 @@ use AiMessDetector\Core\Symbol\SymbolType;
 /**
  * Computes abstractness metric for namespaces.
  *
- * Abstractness = (abstract classes + interfaces) / total classes
+ * Abstractness = (abstract classes + interfaces) / (classes + enums + traits)
  *
  * Range: [0, 1]
  * - 0: completely concrete (no abstractions)
  * - 1: completely abstract (all abstractions)
  *
- * Requires classCount, abstractClassCount, and interfaceCount aggregated at namespace level.
+ * Requires classCount, enumCount, traitCount, abstractClassCount, and interfaceCount aggregated at namespace level.
  */
 final class AbstractnessCollector implements GlobalContextCollectorInterface
 {
@@ -32,7 +32,7 @@ final class AbstractnessCollector implements GlobalContextCollectorInterface
 
     public function requires(): array
     {
-        return ['classCount.sum', 'abstractClassCount.sum', 'interfaceCount.sum'];
+        return ['classCount.sum', 'enumCount.sum', 'traitCount.sum', 'abstractClassCount.sum', 'interfaceCount.sum'];
     }
 
     public function provides(): array
@@ -61,13 +61,15 @@ final class AbstractnessCollector implements GlobalContextCollectorInterface
             $metrics = $repository->get($nsPath);
 
             $classCount = $metrics->get('classCount.sum') ?? 0;
+            $enumCount = $metrics->get('enumCount.sum') ?? 0;
+            $traitCount = $metrics->get('traitCount.sum') ?? 0;
             $abstractCount = $metrics->get('abstractClassCount.sum') ?? 0;
             $interfaceCount = $metrics->get('interfaceCount.sum') ?? 0;
 
-            $totalClasses = (int) $classCount;
+            $totalTypes = (int) $classCount + (int) $enumCount + (int) $traitCount;
             $totalAbstractions = (int) $abstractCount + (int) $interfaceCount;
 
-            $abstractness = $this->computeAbstractness($totalClasses, $totalAbstractions);
+            $abstractness = $this->computeAbstractness($totalTypes, $totalAbstractions);
 
             $newMetrics = (new MetricBag())->with('abstractness', $abstractness);
 
@@ -76,16 +78,20 @@ final class AbstractnessCollector implements GlobalContextCollectorInterface
     }
 
     /**
-     * Computes abstractness: A = abstractions / total.
+     * Computes abstractness: A = abstractions / total types.
      *
      * Returns 0.0 if total is 0 (empty namespace).
+     * Ensures result is in [0, 1] range.
      */
-    private function computeAbstractness(int $totalClasses, int $abstractions): float
+    private function computeAbstractness(int $totalTypes, int $abstractions): float
     {
-        if ($totalClasses === 0) {
+        if ($totalTypes === 0) {
             return 0.0;
         }
 
-        return $abstractions / $totalClasses;
+        $abstractness = $abstractions / $totalTypes;
+
+        // Ensure A is in [0, 1] range
+        return max(0.0, min(1.0, $abstractness));
     }
 }

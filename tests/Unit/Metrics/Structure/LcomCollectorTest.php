@@ -257,7 +257,7 @@ PHP;
         self::assertSame(1, $metrics->get('lcom:App\PartiallyConnected'));
     }
 
-    public function testInterface(): void
+    public function testInterfaceIsIgnored(): void
     {
         $code = <<<'PHP'
 <?php
@@ -273,8 +273,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // Interface methods don't have bodies, no property access = LCOM 2
-        self::assertSame(2, $metrics->get('lcom:App\MyInterface'));
+        // Interfaces are ignored - LCOM is not meaningful for interfaces (no properties, no implementations)
+        self::assertNull($metrics->get('lcom:App\MyInterface'));
     }
 
     public function testTraitIsIgnored(): void

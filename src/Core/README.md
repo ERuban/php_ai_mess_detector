@@ -30,7 +30,8 @@ Core/
 ├── Ast/
 │   └── FileParserInterface.php
 ├── Namespace_/
-│   └── NamespaceDetectorInterface.php
+│   ├── NamespaceDetectorInterface.php
+│   └── ProjectNamespaceResolver.php
 ├── Violation/
 │   ├── Violation.php
 │   ├── Severity.php
@@ -304,6 +305,47 @@ new MetricDefinition(
 
 **Методы:**
 - `detect(SplFileInfo $file): string` — определение namespace файла (пустая строка для global)
+
+### ProjectNamespaceResolver
+
+Определяет, принадлежит ли namespace проекту (не внешней зависимости).
+
+**Назначение:**
+- Чтение `autoload.psr-4` и `autoload-dev.psr-4` из composer.json
+- Извлечение namespace префиксов проекта
+- Проверка принадлежности namespace к проекту (для фильтрации внешних зависимостей)
+
+**Конструктор:**
+- `__construct(?string $composerJsonPath = null, ?array $overridePrefixes = null)`
+  - `composerJsonPath` — путь к composer.json (null = автопоиск в текущей директории и выше)
+  - `overridePrefixes` — переопределение префиксов (для тестирования или специфичных случаев)
+
+**Методы:**
+- `isProjectNamespace(string $namespace): bool` — проверка принадлежности namespace к проекту
+- `getProjectPrefixes(): list<string>` — список обнаруженных префиксов (отсортированы по длине по убыванию)
+
+**Примеры использования:**
+```php
+// Автоопределение из composer.json
+$resolver = new ProjectNamespaceResolver();
+$resolver->isProjectNamespace('App\\Service'); // true (если App\\ в autoload)
+$resolver->isProjectNamespace('Vendor\\Package'); // false
+
+// Явный путь к composer.json
+$resolver = new ProjectNamespaceResolver('/path/to/composer.json');
+
+// Переопределение префиксов (для тестирования)
+$resolver = new ProjectNamespaceResolver(
+    composerJsonPath: null,
+    overridePrefixes: ['App\\', 'Domain\\'],
+);
+```
+
+**Особенности:**
+- Пустой namespace (глобальная область) считается проектным
+- Префиксы нормализуются (удаляются trailing backslashes)
+- Сортировка по длине (по убыванию) для корректной проверки вложенных namespace
+- Проверка границ namespace (App не совпадает с Application)
 
 ### ViolationFilterInterface
 

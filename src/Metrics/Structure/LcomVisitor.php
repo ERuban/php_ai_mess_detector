@@ -11,8 +11,7 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Enum_;
-use PhpParser\Node\Stmt\Interface_;
-// Note: Trait_ is intentionally NOT imported - LCOM is not meaningful for traits
+// Note: Trait_ and Interface_ are intentionally NOT imported - LCOM is not meaningful for traits or interfaces
 use PhpParser\NodeVisitorAbstract;
 
 /**
@@ -170,31 +169,30 @@ final class LcomVisitor extends NodeVisitorAbstract implements ResettableVisitor
     }
 
     /**
-     * Extracts class name from class-like nodes (class, interface, enum).
-     * Returns null for anonymous classes, traits, or non-class-like nodes.
+     * Extracts class name from class-like nodes (class, enum).
+     * Returns null for anonymous classes, traits, interfaces, or non-class-like nodes.
      *
-     * Note: Traits are intentionally excluded - LCOM is not meaningful for traits
-     * as they are not standalone classes and their cohesion depends on the using class.
+     * Note: Traits and interfaces are intentionally excluded - LCOM is not meaningful for them:
+     * - Traits are not standalone classes and their cohesion depends on the using class
+     * - Interfaces have no properties or method implementations to measure cohesion
      */
     private function extractClassLikeName(Node $node): ?string
     {
         return match (true) {
             $node instanceof Class_ && $node->name !== null => $node->name->toString(),
-            $node instanceof Interface_ && $node->name !== null => $node->name->toString(),
             $node instanceof Enum_ && $node->name !== null => $node->name->toString(),
             default => null,
         };
     }
 
     /**
-     * Checks if node is a class-like type for LCOM calculation (class, interface, enum).
+     * Checks if node is a class-like type for LCOM calculation (class, enum).
      *
-     * Note: Traits are intentionally excluded - LCOM is not meaningful for traits.
+     * Note: Traits and interfaces are intentionally excluded - LCOM is not meaningful for them.
      */
     private function isClassLikeNode(Node $node): bool
     {
         return $node instanceof Class_
-            || $node instanceof Interface_
             || $node instanceof Enum_;
     }
 

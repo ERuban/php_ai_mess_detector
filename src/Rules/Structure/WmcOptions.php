@@ -11,16 +11,18 @@ use AiMessDetector\Core\Violation\Severity;
  * Options for WmcRule.
  *
  * WMC (Weighted Methods per Class) - sum of cyclomatic complexities of all methods.
- * Thresholds based on Chidamber & Kemerer research:
- * - WMC <= 24: well-maintained class (no violation)
- * - WMC 25-50: moderate complexity, needs attention (warning)
+ * Thresholds based on Chidamber & Kemerer research and industry practice:
+ * - WMC <= 35: well-maintained class (no violation)
+ * - WMC 36-50: moderate complexity, needs attention (warning)
  * - WMC > 50: complex class, requires refactoring (error)
+ *
+ * @see https://pdepend.org/documentation/software-metrics/weighted-method-count.html
  */
 final readonly class WmcOptions implements RuleOptionsInterface
 {
     public function __construct(
         public bool $enabled = true,
-        public int $warning = 24,
+        public int $warning = 35,
         public int $error = 50,
     ) {}
 
@@ -35,7 +37,7 @@ final readonly class WmcOptions implements RuleOptionsInterface
 
         return new self(
             enabled: (bool) ($config['enabled'] ?? true),
-            warning: (int) ($config['warning'] ?? 24),
+            warning: (int) ($config['warning'] ?? 35),
             error: (int) ($config['error'] ?? 50),
         );
     }
