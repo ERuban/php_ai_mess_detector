@@ -280,217 +280,25 @@ final class AnalyzeCommand extends Command
      */
     private function doExecute(InputInterface $input, OutputInterface $output): int
     {
-        // Configure logger based on CLI options
-        $this->configureLogger($input, $output);
+        $config = $this->buildConfiguration($input, $output);
+        $this->clearCacheIfRequested($input, $output);
 
-        // Configure progress reporter based on CLI options
-        $this->configureProgressReporter($input, $output);
+        $filesToAnalyze = $this->resolveFilesToAnalyze($input);
 
-        // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
-        $ruleOptionsParserFactory = new RuleOptionsParserFactory();
-        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
-        $cliParser = new CliOptionsParser($ruleOptionsParser);
+        $result = $this->runAnalysis($filesToAnalyze['paths'], $filesToAnalyze['fileDiscovery']);
 
-        // Load base configuration from file if specified
-        $config = $this->loadConfiguration($input);
+        $filteredViolations = $this->applyFilters(
+            $result,
+            $input,
+            $output,
+            $filesToAnalyze['gitClient'],
+            $filesToAnalyze['analyzeScope'],
+            $filesToAnalyze['reportScope'],
+        );
 
-        // Merge CLI overrides
-        $configOverrides = $cliParser->parseConfigOverrides($input);
-        if ($configOverrides !== []) {
-            $config = $config->merge($configOverrides);
-        }
+        $this->generateBaselineIfRequested($result->violations, $input, $output);
 
-        // Parse rule options from CLI
-        $ruleOptions = $cliParser->parseRuleOptions($input);
-
-        // Configure runtime providers BEFORE rules are instantiated
-        // (Rules are lazy and will be created on first access with these options)
-        $this->configureRuntime($config, $ruleOptions);
-
-        // Clear cache if requested
-        if ($input->getOption('clear-cache')) {
-            $cache = $this->cacheFactory->create();
-            $cache->clear();
-            $output->writeln('<info>Cache cleared.</info>');
-        }
-
-        // Get paths
-        /** @var list<string> $paths */
-        $paths = $input->getArgument('paths');
-
-        // Resolve Git scopes
-        $analyzeScope = $this->resolveAnalyzeScope($input);
-        $reportScope = $this->resolveReportScope($input, $analyzeScope);
-
-        // Create GitClient if needed
-        $gitClient = null;
-        if ($analyzeScope !== null || $reportScope !== null) {
-            $gitClient = new GitClient(getcwd() ?: '.');
-        }
-
-        // Create file discovery for git scope if needed
-        $fileDiscovery = null;
-        if ($analyzeScope !== null && $gitClient !== null) {
-            $fileDiscovery = new GitFileDiscovery($gitClient, $analyzeScope);
-        }
-
-        // Run analysis (rules are instantiated here with configured options)
-        $result = $this->analyzer->analyze($paths, $fileDiscovery);
-
-        // Store original violations for baseline/suppression handling
-        $violations = $result->violations;
-        $suppressedCount = 0;
-        $resolvedCount = 0;
-
-        // Handle baseline filtering
-        $baselinePath = $input->getOption('baseline');
-        if (\is_string($baselinePath) && $baselinePath !== '') {
-            $baseline = $this->baselineLoader->load($baselinePath);
-
-            // Check for stale entries (files that no longer exist)
-            $analyzedFiles = array_map(
-                fn($v) => $v->location->file,
-                $violations,
-            );
-            $staleFiles = $baseline->getStaleFiles(array_values(array_unique($analyzedFiles)));
-
-            if ($staleFiles !== []) {
-                $staleCount = 0;
-                foreach ($staleFiles as $file) {
-                    $staleCount += \count($baseline->entries[$file] ?? []);
-                }
-
-                if ($input->getOption('baseline-ignore-stale')) {
-                    $output->writeln(\sprintf(
-                        '<comment>Warning: Baseline contains %d stale entries (files no longer exist)</comment>',
-                        $staleCount,
-                    ));
-                    $output->writeln(\sprintf(
-                        '<comment>Run `bin/aimd baseline:cleanup %s` to remove them.</comment>',
-                        $baselinePath,
-                    ));
-                } else {
-                    $output->writeln(\sprintf(
-                        '<error>Error: Baseline contains %d stale entries (files no longer exist):</error>',
-                        $staleCount,
-                    ));
-                    foreach ($staleFiles as $file) {
-                        $count = \count($baseline->entries[$file] ?? []);
-                        $output->writeln(\sprintf('  - %s (%d entries)', $file, $count));
-                    }
-                    $output->writeln('');
-                    $output->writeln(\sprintf('Run `bin/aimd baseline:cleanup %s` to remove stale entries.', $baselinePath));
-                    $output->writeln('Or use --baseline-ignore-stale to continue anyway.');
-
-                    return self::FAILURE;
-                }
-            }
-
-            // Apply baseline filter
-            $baselineFilter = new BaselineFilter($baseline, $this->violationHasher);
-            $violations = array_values(array_filter(
-                $violations,
-                fn($v) => $baselineFilter->shouldInclude($v),
-            ));
-
-            // Show resolved violations if requested
-            if ($input->getOption('show-resolved')) {
-                $resolved = $baselineFilter->getResolvedFromBaseline($result->violations);
-                $resolvedCount = array_sum(array_map(count(...), $resolved));
-
-                if ($resolvedCount > 0) {
-                    $output->writeln(\sprintf(
-                        '<info>%d violations from baseline have been resolved!</info>',
-                        $resolvedCount,
-                    ));
-                }
-            }
-        }
-
-        // Handle suppression filtering (if not disabled)
-        if (!$input->getOption('no-suppression')) {
-            $beforeSuppression = \count($violations);
-            $violations = array_values(array_filter(
-                $violations,
-                fn($v) => $this->suppressionFilter->shouldInclude($v),
-            ));
-            $suppressedCount = $beforeSuppression - \count($violations);
-
-            if ($input->getOption('show-suppressed') && $suppressedCount > 0) {
-                $output->writeln(\sprintf(
-                    '<info>%d violations were suppressed by @aimd-ignore tags</info>',
-                    $suppressedCount,
-                ));
-            }
-        }
-
-        // Apply Git scope filter for reporting
-        if ($reportScope !== null && $gitClient !== null) {
-            $strictMode = $input->getOption('report-strict');
-            $gitFilter = new GitScopeFilter($gitClient, $reportScope, !$strictMode);
-
-            $violations = array_values(array_filter(
-                $violations,
-                fn($v) => $gitFilter->shouldInclude($v),
-            ));
-
-            // Show warning about partial analysis if analyze scope was used
-            if ($analyzeScope !== null && $violations !== []) {
-                $output->writeln(
-                    '<comment>Note: Aggregated metrics not available in partial analysis mode.</comment>',
-                );
-            }
-        }
-
-        // Generate baseline if requested
-        $generateBaselinePath = $input->getOption('generate-baseline');
-        if (\is_string($generateBaselinePath) && $generateBaselinePath !== '') {
-            $baseline = $this->baselineGenerator->generate($result->violations);
-            $this->baselineWriter->write($baseline, $generateBaselinePath);
-
-            $output->writeln(\sprintf(
-                '<info>Baseline with %d violations written to %s</info>',
-                \count($result->violations),
-                $generateBaselinePath,
-            ));
-        }
-
-        // Format output
-        /** @var string $format */
-        $format = $input->getOption('format') ?? AnalysisConfiguration::DEFAULT_FORMAT;
-        $formatter = $this->formatterRegistry->get($format);
-
-        // Build and output report with filtered violations
-        $report = ReportBuilder::create()
-            ->addViolations($violations)
-            ->filesAnalyzed($result->filesAnalyzed)
-            ->filesSkipped($result->filesSkipped)
-            ->duration($result->duration)
-            ->build();
-        $output->write($formatter->format($report));
-
-        // Determine exit code based on filtered violations
-        $hasErrors = false;
-        $hasWarnings = false;
-        foreach ($violations as $violation) {
-            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Error) {
-                $hasErrors = true;
-                break;
-            }
-            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Warning) {
-                $hasWarnings = true;
-            }
-        }
-
-        if ($hasErrors) {
-            return 2;
-        }
-
-        if ($hasWarnings) {
-            return 1;
-        }
-
-        return 0;
+        return $this->outputResults($filteredViolations, $result, $input, $output);
     }
 
     /**
@@ -666,5 +474,388 @@ final class AnalyzeCommand extends Command
 
         // Use console progress bar
         $this->progressReporterHolder->setReporter(new ConsoleProgressBar($output));
+    }
+
+    /**
+     * Builds complete configuration from file and CLI options.
+     */
+    private function buildConfiguration(InputInterface $input, OutputInterface $output): AnalysisConfiguration
+    {
+        // Configure logger based on CLI options
+        $this->configureLogger($input, $output);
+
+        // Configure progress reporter based on CLI options
+        $this->configureProgressReporter($input, $output);
+
+        // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
+        $ruleOptionsParserFactory = new RuleOptionsParserFactory();
+        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
+        $cliParser = new CliOptionsParser($ruleOptionsParser);
+
+        // Load base configuration from file if specified
+        $config = $this->loadConfiguration($input);
+
+        // Merge CLI overrides
+        $configOverrides = $cliParser->parseConfigOverrides($input);
+        if ($configOverrides !== []) {
+            $config = $config->merge($configOverrides);
+        }
+
+        // Parse rule options from CLI
+        $ruleOptions = $cliParser->parseRuleOptions($input);
+
+        // Configure runtime providers BEFORE rules are instantiated
+        // (Rules are lazy and will be created on first access with these options)
+        $this->configureRuntime($config, $ruleOptions);
+
+        return $config;
+    }
+
+    /**
+     * Clears cache if requested via CLI option.
+     */
+    private function clearCacheIfRequested(InputInterface $input, OutputInterface $output): void
+    {
+        if ($input->getOption('clear-cache')) {
+            $cache = $this->cacheFactory->create();
+            $cache->clear();
+            $output->writeln('<info>Cache cleared.</info>');
+        }
+    }
+
+    /**
+     * Resolves which files to analyze based on CLI arguments and Git scope.
+     *
+     * @return array{paths: list<string>, fileDiscovery: ?GitFileDiscovery, gitClient: ?GitClient, analyzeScope: ?GitScope, reportScope: ?GitScope}
+     */
+    private function resolveFilesToAnalyze(InputInterface $input): array
+    {
+        /** @var list<string> $paths */
+        $paths = $input->getArgument('paths');
+
+        // Resolve Git scopes
+        $analyzeScope = $this->resolveAnalyzeScope($input);
+        $reportScope = $this->resolveReportScope($input, $analyzeScope);
+
+        // Create GitClient if needed
+        $gitClient = null;
+        if ($analyzeScope !== null || $reportScope !== null) {
+            $gitClient = new GitClient(getcwd() ?: '.');
+        }
+
+        // Create file discovery for git scope if needed
+        $fileDiscovery = null;
+        if ($analyzeScope !== null && $gitClient !== null) {
+            $fileDiscovery = new GitFileDiscovery($gitClient, $analyzeScope);
+        }
+
+        return [
+            'paths' => $paths,
+            'fileDiscovery' => $fileDiscovery,
+            'gitClient' => $gitClient,
+            'analyzeScope' => $analyzeScope,
+            'reportScope' => $reportScope,
+        ];
+    }
+
+    /**
+     * Runs the analysis on specified paths.
+     *
+     * @param list<string> $paths
+     */
+    private function runAnalysis(array $paths, ?GitFileDiscovery $fileDiscovery): \AiMessDetector\Analysis\AnalysisResult
+    {
+        return $this->analyzer->analyze($paths, $fileDiscovery);
+    }
+
+    /**
+     * Applies all filters to violations (baseline, suppression, git scope).
+     *
+     * @return list<\AiMessDetector\Core\Violation\Violation>
+     */
+    private function applyFilters(
+        \AiMessDetector\Analysis\AnalysisResult $result,
+        InputInterface $input,
+        OutputInterface $output,
+        ?GitClient $gitClient,
+        ?GitScope $analyzeScope,
+        ?GitScope $reportScope,
+    ): array {
+        $violations = $this->applyBaselineFilter($result->violations, $result, $input, $output);
+        $violations = $this->applySuppressionFilter($violations, $input, $output);
+        $violations = $this->applyGitScopeFilter($violations, $gitClient, $reportScope, $analyzeScope, $input, $output);
+
+        return $violations;
+    }
+
+    /**
+     * Applies baseline filter to violations.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     *
+     * @return list<\AiMessDetector\Core\Violation\Violation>
+     */
+    private function applyBaselineFilter(
+        array $violations,
+        \AiMessDetector\Analysis\AnalysisResult $result,
+        InputInterface $input,
+        OutputInterface $output,
+    ): array {
+        $baselinePath = $input->getOption('baseline');
+        if (!\is_string($baselinePath) || $baselinePath === '') {
+            return $violations;
+        }
+
+        $baseline = $this->baselineLoader->load($baselinePath);
+
+        // Check for stale entries (files that no longer exist)
+        if (!$this->handleStaleBaselineEntries($baseline, $violations, $baselinePath, $input, $output)) {
+            throw new InvalidArgumentException('Baseline contains stale entries');
+        }
+
+        // Apply baseline filter
+        $baselineFilter = new BaselineFilter($baseline, $this->violationHasher);
+        $violations = array_values(array_filter(
+            $violations,
+            fn($v) => $baselineFilter->shouldInclude($v),
+        ));
+
+        // Show resolved violations if requested
+        if ($input->getOption('show-resolved')) {
+            $this->showResolvedViolations($baselineFilter, $result->violations, $output);
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Handles stale baseline entries (files that no longer exist).
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     *
+     * @return bool True if processing should continue, false if should fail
+     */
+    private function handleStaleBaselineEntries(
+        \AiMessDetector\Baseline\Baseline $baseline,
+        array $violations,
+        string $baselinePath,
+        InputInterface $input,
+        OutputInterface $output,
+    ): bool {
+        $analyzedFiles = array_map(
+            fn($v) => $v->location->file,
+            $violations,
+        );
+        $staleFiles = $baseline->getStaleFiles(array_values(array_unique($analyzedFiles)));
+
+        if ($staleFiles === []) {
+            return true;
+        }
+
+        $staleCount = 0;
+        foreach ($staleFiles as $file) {
+            $staleCount += \count($baseline->entries[$file] ?? []);
+        }
+
+        if ($input->getOption('baseline-ignore-stale')) {
+            $output->writeln(\sprintf(
+                '<comment>Warning: Baseline contains %d stale entries (files no longer exist)</comment>',
+                $staleCount,
+            ));
+            $output->writeln(\sprintf(
+                '<comment>Run `bin/aimd baseline:cleanup %s` to remove them.</comment>',
+                $baselinePath,
+            ));
+
+            return true;
+        }
+
+        $output->writeln(\sprintf(
+            '<error>Error: Baseline contains %d stale entries (files no longer exist):</error>',
+            $staleCount,
+        ));
+        foreach ($staleFiles as $file) {
+            $count = \count($baseline->entries[$file] ?? []);
+            $output->writeln(\sprintf('  - %s (%d entries)', $file, $count));
+        }
+        $output->writeln('');
+        $output->writeln(\sprintf('Run `bin/aimd baseline:cleanup %s` to remove stale entries.', $baselinePath));
+        $output->writeln('Or use --baseline-ignore-stale to continue anyway.');
+
+        return false;
+    }
+
+    /**
+     * Shows count of resolved violations from baseline.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $allViolations
+     */
+    private function showResolvedViolations(
+        BaselineFilter $baselineFilter,
+        array $allViolations,
+        OutputInterface $output,
+    ): void {
+        $resolved = $baselineFilter->getResolvedFromBaseline($allViolations);
+        $resolvedCount = array_sum(array_map(count(...), $resolved));
+
+        if ($resolvedCount > 0) {
+            $output->writeln(\sprintf(
+                '<info>%d violations from baseline have been resolved!</info>',
+                $resolvedCount,
+            ));
+        }
+    }
+
+    /**
+     * Applies suppression filter to violations.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     *
+     * @return list<\AiMessDetector\Core\Violation\Violation>
+     */
+    private function applySuppressionFilter(
+        array $violations,
+        InputInterface $input,
+        OutputInterface $output,
+    ): array {
+        if ($input->getOption('no-suppression')) {
+            return $violations;
+        }
+
+        $beforeSuppression = \count($violations);
+        $violations = array_values(array_filter(
+            $violations,
+            fn($v) => $this->suppressionFilter->shouldInclude($v),
+        ));
+        $suppressedCount = $beforeSuppression - \count($violations);
+
+        if ($input->getOption('show-suppressed') && $suppressedCount > 0) {
+            $output->writeln(\sprintf(
+                '<info>%d violations were suppressed by @aimd-ignore tags</info>',
+                $suppressedCount,
+            ));
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Applies Git scope filter for reporting.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     *
+     * @return list<\AiMessDetector\Core\Violation\Violation>
+     */
+    private function applyGitScopeFilter(
+        array $violations,
+        ?GitClient $gitClient,
+        ?GitScope $reportScope,
+        ?GitScope $analyzeScope,
+        InputInterface $input,
+        OutputInterface $output,
+    ): array {
+        if ($reportScope === null || $gitClient === null) {
+            return $violations;
+        }
+
+        $strictMode = $input->getOption('report-strict');
+        $gitFilter = new GitScopeFilter($gitClient, $reportScope, !$strictMode);
+
+        $violations = array_values(array_filter(
+            $violations,
+            fn($v) => $gitFilter->shouldInclude($v),
+        ));
+
+        // Show warning about partial analysis if analyze scope was used
+        if ($analyzeScope !== null && $violations !== []) {
+            $output->writeln(
+                '<comment>Note: Aggregated metrics not available in partial analysis mode.</comment>',
+            );
+        }
+
+        return $violations;
+    }
+
+    /**
+     * Generates baseline file if requested.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     */
+    private function generateBaselineIfRequested(
+        array $violations,
+        InputInterface $input,
+        OutputInterface $output,
+    ): void {
+        $generateBaselinePath = $input->getOption('generate-baseline');
+        if (!\is_string($generateBaselinePath) || $generateBaselinePath === '') {
+            return;
+        }
+
+        $baseline = $this->baselineGenerator->generate($violations);
+        $this->baselineWriter->write($baseline, $generateBaselinePath);
+
+        $output->writeln(\sprintf(
+            '<info>Baseline with %d violations written to %s</info>',
+            \count($violations),
+            $generateBaselinePath,
+        ));
+    }
+
+    /**
+     * Outputs formatted results and returns exit code.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     */
+    private function outputResults(
+        array $violations,
+        \AiMessDetector\Analysis\AnalysisResult $result,
+        InputInterface $input,
+        OutputInterface $output,
+    ): int {
+        /** @var string $format */
+        $format = $input->getOption('format') ?? AnalysisConfiguration::DEFAULT_FORMAT;
+        $formatter = $this->formatterRegistry->get($format);
+
+        // Build and output report with filtered violations
+        $report = ReportBuilder::create()
+            ->addViolations($violations)
+            ->filesAnalyzed($result->filesAnalyzed)
+            ->filesSkipped($result->filesSkipped)
+            ->duration($result->duration)
+            ->build();
+        $output->write($formatter->format($report));
+
+        return $this->determineExitCode($violations);
+    }
+
+    /**
+     * Determines exit code based on violation severity.
+     *
+     * @param list<\AiMessDetector\Core\Violation\Violation> $violations
+     */
+    private function determineExitCode(array $violations): int
+    {
+        $hasErrors = false;
+        $hasWarnings = false;
+
+        foreach ($violations as $violation) {
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Error) {
+                $hasErrors = true;
+                break;
+            }
+            if ($violation->severity === \AiMessDetector\Core\Violation\Severity::Warning) {
+                $hasWarnings = true;
+            }
+        }
+
+        if ($hasErrors) {
+            return 2;
+        }
+
+        if ($hasWarnings) {
+            return 1;
+        }
+
+        return 0;
     }
 }
