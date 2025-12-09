@@ -410,146 +410,57 @@ final class ContainerFactory
      */
     private function registerRules(ContainerBuilder $container): void
     {
-        // ComplexityRule (hierarchical: method + class levels)
-        $container->register('aimd.rule.complexity.options', ComplexityOptions::class)
+        // Complexity rules
+        $this->registerRule($container, ComplexityRule::class, ComplexityOptions::class, 'complexity');
+        $this->registerRule($container, CognitiveComplexityRule::class, CognitiveComplexityOptions::class, 'cognitive');
+        $this->registerRule($container, NpathComplexityRule::class, NpathComplexityOptions::class, 'npath');
+
+        // Size rules
+        $this->registerRule($container, SizeRule::class, SizeOptions::class, 'size');
+        $this->registerRule($container, PropertyCountRule::class, PropertyCountOptions::class, 'propertyCount');
+
+        // Maintainability rules
+        $this->registerRule($container, MaintainabilityRule::class, MaintainabilityOptions::class, 'maintainability');
+
+        // Structure rules
+        $this->registerRule($container, LcomRule::class, LcomOptions::class, 'lcom');
+        $this->registerRule($container, InheritanceRule::class, InheritanceOptions::class, 'inheritance');
+        $this->registerRule($container, WmcRule::class, WmcOptions::class, 'wmc');
+        $this->registerRule($container, NocRule::class, NocOptions::class, 'noc');
+
+        // Coupling rules
+        $this->registerRule($container, CouplingRule::class, CouplingOptions::class, 'coupling');
+        $this->registerRule($container, DistanceRule::class, DistanceOptions::class, 'distance');
+
+        // Architecture rules
+        $this->registerRule($container, CircularDependencyRule::class, CircularDependencyOptions::class, 'circular');
+    }
+
+    /**
+     * Registers a single rule with its options using a factory pattern.
+     *
+     * @param ContainerBuilder $container The DI container
+     * @param class-string<RuleInterface> $ruleClass The rule class to register
+     * @param class-string $optionsClass The options class for the rule
+     * @param string $serviceId Unique service identifier for the rule
+     */
+    private function registerRule(
+        ContainerBuilder $container,
+        string $ruleClass,
+        string $optionsClass,
+        string $serviceId,
+    ): void {
+        $optionsServiceId = "aimd.rule.{$serviceId}.options";
+
+        // Register options with factory
+        $container->register($optionsServiceId, $optionsClass)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([ComplexityRule::NAME, ComplexityOptions::class])
+            ->setArguments([$ruleClass::NAME, $optionsClass])
             ->setLazy(true);
 
-        $container->register(ComplexityRule::class)
-            ->setArguments([new Reference('aimd.rule.complexity.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // CognitiveComplexityRule (hierarchical: method + class levels)
-        $container->register('aimd.rule.cognitive.options', CognitiveComplexityOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([CognitiveComplexityRule::NAME, CognitiveComplexityOptions::class])
-            ->setLazy(true);
-
-        $container->register(CognitiveComplexityRule::class)
-            ->setArguments([new Reference('aimd.rule.cognitive.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // NpathComplexityRule (hierarchical: method + class levels)
-        $container->register('aimd.rule.npath.options', NpathComplexityOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([NpathComplexityRule::NAME, NpathComplexityOptions::class])
-            ->setLazy(true);
-
-        $container->register(NpathComplexityRule::class)
-            ->setArguments([new Reference('aimd.rule.npath.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // SizeRule (hierarchical: class + namespace levels)
-        $container->register('aimd.rule.size.options', SizeOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([SizeRule::NAME, SizeOptions::class])
-            ->setLazy(true);
-
-        $container->register(SizeRule::class)
-            ->setArguments([new Reference('aimd.rule.size.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // MaintainabilityRule (method level)
-        $container->register('aimd.rule.maintainability.options', MaintainabilityOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([MaintainabilityRule::NAME, MaintainabilityOptions::class])
-            ->setLazy(true);
-
-        $container->register(MaintainabilityRule::class)
-            ->setArguments([new Reference('aimd.rule.maintainability.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // LcomRule (class level)
-        $container->register('aimd.rule.lcom.options', LcomOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([LcomRule::NAME, LcomOptions::class])
-            ->setLazy(true);
-
-        $container->register(LcomRule::class)
-            ->setArguments([new Reference('aimd.rule.lcom.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // InheritanceRule (class level)
-        $container->register('aimd.rule.inheritance.options', InheritanceOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([InheritanceRule::NAME, InheritanceOptions::class])
-            ->setLazy(true);
-
-        $container->register(InheritanceRule::class)
-            ->setArguments([new Reference('aimd.rule.inheritance.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // WmcRule (class level)
-        $container->register('aimd.rule.wmc.options', WmcOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([WmcRule::NAME, WmcOptions::class])
-            ->setLazy(true);
-
-        $container->register(WmcRule::class)
-            ->setArguments([new Reference('aimd.rule.wmc.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // PropertyCountRule (class level)
-        $container->register('aimd.rule.propertyCount.options', PropertyCountOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([PropertyCountRule::NAME, PropertyCountOptions::class])
-            ->setLazy(true);
-
-        $container->register(PropertyCountRule::class)
-            ->setArguments([new Reference('aimd.rule.propertyCount.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // NocRule (class level - number of children)
-        $container->register('aimd.rule.noc.options', NocOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([NocRule::NAME, NocOptions::class])
-            ->setLazy(true);
-
-        $container->register(NocRule::class)
-            ->setArguments([new Reference('aimd.rule.noc.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // CouplingRule (hierarchical: class + namespace levels)
-        $container->register('aimd.rule.coupling.options', CouplingOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([CouplingRule::NAME, CouplingOptions::class])
-            ->setLazy(true);
-
-        $container->register(CouplingRule::class)
-            ->setArguments([new Reference('aimd.rule.coupling.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // DistanceRule (namespace level - distance from main sequence)
-        $container->register('aimd.rule.distance.options', DistanceOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([DistanceRule::NAME, DistanceOptions::class])
-            ->setLazy(true);
-
-        $container->register(DistanceRule::class)
-            ->setArguments([new Reference('aimd.rule.distance.options')])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
-
-        // CircularDependencyRule (architecture level)
-        $container->register('aimd.rule.circular.options', CircularDependencyOptions::class)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([CircularDependencyRule::NAME, CircularDependencyOptions::class])
-            ->setLazy(true);
-
-        $container->register(CircularDependencyRule::class)
-            ->setArguments([new Reference('aimd.rule.circular.options')])
+        // Register rule with options dependency
+        $container->register($ruleClass)
+            ->setArguments([new Reference($optionsServiceId)])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
     }

@@ -97,27 +97,7 @@ final class RfcVisitor extends NodeVisitorAbstract implements ResettableVisitorI
 
         // Track class-like types (skip anonymous classes)
         if ($this->isClassLikeNode($node)) {
-            $className = $this->extractClassLikeName($node);
-            $this->classStack[] = $className;
-
-            // Only create metrics for named classes
-            if ($className !== null) {
-                $fqn = $this->buildClassFqn($className);
-                $this->classes[$fqn] = new ClassRfcData(
-                    namespace: $this->currentNamespace,
-                    className: $className,
-                    line: $node->getStartLine(),
-                );
-
-                // Collect own methods (non-abstract only)
-                if ($node instanceof Class_) {
-                    foreach ($node->getMethods() as $method) {
-                        if (!$method->isAbstract()) {
-                            $this->classes[$fqn]->addOwnMethod($method->name->toString());
-                        }
-                    }
-                }
-            }
+            $this->handleClassLikeNode($node);
 
             return null;
         }
@@ -130,54 +110,109 @@ final class RfcVisitor extends NodeVisitorAbstract implements ResettableVisitorI
         }
 
         // Track external calls (only inside methods of named classes)
-        $currentClass = $this->getCurrentClass();
-        if ($this->insideMethod && $currentClass !== null) {
-            $fqn = $this->buildClassFqn($currentClass);
-
-            // Method calls: $var->method()
-            if ($node instanceof MethodCall) {
-                $methodName = $node->name instanceof Identifier ? $node->name->toString() : null;
-
-                if ($methodName !== null) {
-                    // Check if it's internal call ($this->method())
-                    $isInternalCall = $node->var instanceof Node\Expr\Variable
-                        && $node->var->name === 'this';
-
-                    if (!$isInternalCall) {
-                        // External method call
-                        $this->classes[$fqn]->addExternalMethod($methodName);
-                    }
-                }
-            }
-
-            // Static calls: Class::method()
-            if ($node instanceof StaticCall) {
-                $methodName = $node->name instanceof Identifier ? $node->name->toString() : null;
-
-                if ($methodName !== null && $node->class instanceof Name) {
-                    $className = $node->class->toString();
-
-                    // Ignore internal calls (self::, static::, parent::)
-                    if (!\in_array($className, ['self', 'static', 'parent'], true)) {
-                        $this->classes[$fqn]->addExternalMethod($className . '::' . $methodName);
-                    }
-                }
-            }
-
-            // Function calls: strlen(), array_map(), etc.
-            if ($node instanceof FuncCall && $node->name instanceof Name) {
-                $funcName = $node->name->toString();
-                $this->classes[$fqn]->addExternalMethod($funcName);
-            }
-
-            // Constructor calls: new SomeClass()
-            if ($node instanceof New_ && $node->class instanceof Name) {
-                $className = $node->class->toString();
-                $this->classes[$fqn]->addExternalMethod($className . '::__construct');
-            }
+        if ($this->insideMethod && $this->getCurrentClass() !== null) {
+            $this->handleExternalCall($node);
         }
 
         return null;
+    }
+
+    private function handleClassLikeNode(Node $node): void
+    {
+        $className = $this->extractClassLikeName($node);
+        $this->classStack[] = $className;
+
+        // Only create metrics for named classes
+        if ($className !== null) {
+            $fqn = $this->buildClassFqn($className);
+            $this->classes[$fqn] = new ClassRfcData(
+                namespace: $this->currentNamespace,
+                className: $className,
+                line: $node->getStartLine(),
+            );
+
+            // Collect own methods (non-abstract only)
+            if ($node instanceof Class_) {
+                $this->collectOwnMethods($node, $fqn);
+            }
+        }
+    }
+
+    private function collectOwnMethods(Class_ $class, string $fqn): void
+    {
+        foreach ($class->getMethods() as $method) {
+            if (!$method->isAbstract()) {
+                $this->classes[$fqn]->addOwnMethod($method->name->toString());
+            }
+        }
+    }
+
+    private function handleExternalCall(Node $node): void
+    {
+        $currentClass = $this->getCurrentClass();
+        if ($currentClass === null) {
+            return;
+        }
+
+        $fqn = $this->buildClassFqn($currentClass);
+
+        match (true) {
+            $node instanceof MethodCall => $this->handleMethodCall($node, $fqn),
+            $node instanceof StaticCall => $this->handleStaticCall($node, $fqn),
+            $node instanceof FuncCall => $this->handleFunctionCall($node, $fqn),
+            $node instanceof New_ => $this->handleConstructorCall($node, $fqn),
+            default => null,
+        };
+    }
+
+    private function handleMethodCall(MethodCall $node, string $fqn): void
+    {
+        $methodName = $node->name instanceof Identifier ? $node->name->toString() : null;
+        if ($methodName === null) {
+            return;
+        }
+
+        // Check if it's internal call ($this->method())
+        $isInternalCall = $node->var instanceof Node\Expr\Variable && $node->var->name === 'this';
+
+        if (!$isInternalCall) {
+            $this->classes[$fqn]->addExternalMethod($methodName);
+        }
+    }
+
+    private function handleStaticCall(StaticCall $node, string $fqn): void
+    {
+        $methodName = $node->name instanceof Identifier ? $node->name->toString() : null;
+        if ($methodName === null || !$node->class instanceof Name) {
+            return;
+        }
+
+        $className = $node->class->toString();
+
+        // Ignore internal calls (self::, static::, parent::)
+        if (!\in_array($className, ['self', 'static', 'parent'], true)) {
+            $this->classes[$fqn]->addExternalMethod($className . '::' . $methodName);
+        }
+    }
+
+    private function handleFunctionCall(FuncCall $node, string $fqn): void
+    {
+        if (!$node->name instanceof Name) {
+            return;
+        }
+
+        $funcName = $node->name->toString();
+        $this->classes[$fqn]->addExternalMethod($funcName);
+    }
+
+    private function handleConstructorCall(New_ $node, string $fqn): void
+    {
+        if (!$node->class instanceof Name) {
+            return;
+        }
+
+        $className = $node->class->toString();
+        $this->classes[$fqn]->addExternalMethod($className . '::__construct');
     }
 
     public function leaveNode(Node $node): ?int

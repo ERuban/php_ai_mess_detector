@@ -27,6 +27,7 @@ use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Violation\SymbolPath;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use SplFileInfo;
 
 final class Analyzer implements AnalyzerInterface
 {
@@ -72,17 +73,68 @@ final class Analyzer implements AnalyzerInterface
         ]);
 
         $repository = new InMemoryMetricRepository();
-        $filesAnalyzed = 0;
-        $filesSkipped = 0;
-
-        // Use provided file discovery or fall back to default
         $discovery = $fileDiscovery ?? $this->fileDiscovery;
 
         // Reset dependency collector before analysis run
         $this->dependencyCollector?->reset();
 
+        // Phase 1: Collection (metrics + dependencies)
+        $collectionResult = $this->collectMetrics($paths, $discovery, $repository);
+
+        // Phase 1.5: Build dependency graph
+        $this->logger->debug('Building dependency graph');
+        $graph = $this->buildDependencyGraph();
+
+        // Phase 2: Aggregation
+        $this->aggregateMetrics($repository);
+
+        // Phase 2.5: Global context collectors (coupling metrics, etc.)
+        if ($this->sortedGlobalCollectors !== []) {
+            $this->logger->debug('Running global collectors', [
+                'count' => \count($this->sortedGlobalCollectors),
+            ]);
+        }
+        $this->runGlobalCollectors($graph, $repository);
+
+        // Phase 3: Analysis
+        $violations = $this->analyzeWithRules($repository);
+
+        // Phase 4: Build result
+        $duration = microtime(true) - $startTime;
+
+        $this->logger->info('Analysis complete', [
+            'total_duration' => \sprintf('%.2fs', $duration),
+            'violations' => \count($violations),
+            'files_analyzed' => $collectionResult['filesAnalyzed'],
+            'files_skipped' => $collectionResult['filesSkipped'],
+        ]);
+
+        return new AnalysisResult(
+            violations: $violations,
+            filesAnalyzed: $collectionResult['filesAnalyzed'],
+            filesSkipped: $collectionResult['filesSkipped'],
+            duration: $duration,
+            metrics: $repository,
+        );
+    }
+
+    /**
+     * Phase 1: Collects metrics from discovered files.
+     *
+     * @param string|array<string> $paths
+     *
+     * @return array{filesAnalyzed: int, filesSkipped: int}
+     */
+    private function collectMetrics(
+        string|array $paths,
+        FileDiscoveryInterface $discovery,
+        InMemoryMetricRepository $repository,
+    ): array {
+        // Normalize paths to list if needed
+        $normalizedPaths = \is_array($paths) ? array_values($paths) : $paths;
+
         // Convert iterator to array for parallel processing
-        $files = iterator_to_array($discovery->discover($paths), false);
+        $files = iterator_to_array($discovery->discover($normalizedPaths), false);
 
         $this->logger->info('Discovered files', [
             'count' => \count($files),
@@ -91,70 +143,24 @@ final class Analyzer implements AnalyzerInterface
         // Start progress tracking
         $this->progress->start(\count($files));
 
-        // Phase 1: Collection (metrics + dependencies)
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting collection phase', [
             'files' => \count($files),
             'parallel' => $this->parallelCollector !== null && \count($files) >= 10,
         ]);
 
+        $filesAnalyzed = 0;
+        $filesSkipped = 0;
+
         // Use parallel collector if available and beneficial
         if ($this->parallelCollector !== null && \count($files) >= 10 && $this->dependencyCollector === null) {
-            // Parallel collection (without dependency tracking)
-            $results = $this->parallelCollector->collect($files);
-
-            // Register all collected metrics
-            foreach ($results as $result) {
-                $this->progress->setMessage('Analyzing ' . basename($result->filePath));
-                $this->registerFileResult($result, $repository);
-                $filesAnalyzed++;
-                $this->progress->advance();
-            }
+            $result = $this->collectMetricsInParallel($files, $repository);
+            $filesAnalyzed = $result['filesAnalyzed'];
+            $filesSkipped = $result['filesSkipped'];
         } else {
-            // Sequential collection (with optional dependency tracking)
-            foreach ($files as $file) {
-                $this->progress->setMessage('Analyzing ' . basename($file->getPathname()));
-
-                try {
-                    $this->logger->debug('Parsing file', [
-                        'file' => $file->getPathname(),
-                    ]);
-
-                    $ast = $this->fileParser->parse($file);
-
-                    // Reset collectors before processing new file
-                    $this->compositeCollector->reset();
-
-                    // Collect metrics
-                    $metrics = $this->compositeCollector->collect($file, $ast);
-
-                    // Collect dependencies (same AST traversal not possible, separate pass)
-                    $this->dependencyCollector?->collectFromFile($file, $ast);
-
-                    // Store file-level metrics
-                    $fileSymbol = SymbolPath::forFile($file->getPathname());
-                    $repository->add($fileSymbol, $metrics, $file->getPathname(), 1);
-
-                    // Extract and register method-level metrics from specialized collectors
-                    $this->registerMethodMetrics($repository, $file->getPathname());
-
-                    // Extract and register class-level metrics from specialized collectors
-                    $this->registerClassMetrics($repository, $file->getPathname());
-
-                    // Extract derived metrics (like MI) from file bag and add to method symbols
-                    $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
-
-                    $filesAnalyzed++;
-                } catch (ParseException $e) {
-                    $this->logger->warning('Failed to parse file', [
-                        'file' => $file->getPathname(),
-                        'error' => $e->getMessage(),
-                    ]);
-                    $filesSkipped++;
-                }
-
-                $this->progress->advance();
-            }
+            $result = $this->collectMetricsSequentially($files, $repository);
+            $filesAnalyzed = $result['filesAnalyzed'];
+            $filesSkipped = $result['filesSkipped'];
         }
 
         // Finish progress tracking
@@ -167,55 +173,139 @@ final class Analyzer implements AnalyzerInterface
             'duration' => \sprintf('%.2fs', $collectionTime),
         ]);
 
-        // Phase 1.5: Build dependency graph
-        $this->logger->debug('Building dependency graph');
-        $graph = $this->buildDependencyGraph();
+        return [
+            'filesAnalyzed' => $filesAnalyzed,
+            'filesSkipped' => $filesSkipped,
+        ];
+    }
 
-        // Phase 2: Aggregation
+    /**
+     * Collects metrics using parallel processing.
+     *
+     * @param list<SplFileInfo> $files
+     *
+     * @return array{filesAnalyzed: int, filesSkipped: int}
+     */
+    private function collectMetricsInParallel(array $files, InMemoryMetricRepository $repository): array
+    {
+        $filesAnalyzed = 0;
+
+        // ParallelCollector is guaranteed to be non-null here (checked before calling this method)
+        \assert($this->parallelCollector !== null);
+        $results = $this->parallelCollector->collect($files);
+
+        // Register all collected metrics
+        foreach ($results as $result) {
+            $this->progress->setMessage('Analyzing ' . basename($result->filePath));
+            $this->registerFileResult($result, $repository);
+            $filesAnalyzed++;
+            $this->progress->advance();
+        }
+
+        return [
+            'filesAnalyzed' => $filesAnalyzed,
+            'filesSkipped' => 0,
+        ];
+    }
+
+    /**
+     * Collects metrics sequentially (with optional dependency tracking).
+     *
+     * @param list<SplFileInfo> $files
+     *
+     * @return array{filesAnalyzed: int, filesSkipped: int}
+     */
+    private function collectMetricsSequentially(array $files, InMemoryMetricRepository $repository): array
+    {
+        $filesAnalyzed = 0;
+        $filesSkipped = 0;
+
+        foreach ($files as $file) {
+            $this->progress->setMessage('Analyzing ' . basename($file->getPathname()));
+
+            try {
+                $this->logger->debug('Parsing file', [
+                    'file' => $file->getPathname(),
+                ]);
+
+                $ast = $this->fileParser->parse($file);
+
+                // Reset collectors before processing new file
+                $this->compositeCollector->reset();
+
+                // Collect metrics
+                $metrics = $this->compositeCollector->collect($file, $ast);
+
+                // Collect dependencies (same AST traversal not possible, separate pass)
+                $this->dependencyCollector?->collectFromFile($file, $ast);
+
+                // Store file-level metrics
+                $fileSymbol = SymbolPath::forFile($file->getPathname());
+                $repository->add($fileSymbol, $metrics, $file->getPathname(), 1);
+
+                // Extract and register method-level metrics from specialized collectors
+                $this->registerMethodMetrics($repository, $file->getPathname());
+
+                // Extract and register class-level metrics from specialized collectors
+                $this->registerClassMetrics($repository, $file->getPathname());
+
+                // Extract derived metrics (like MI) from file bag and add to method symbols
+                $this->registerDerivedMethodMetrics($repository, $metrics, $file->getPathname());
+
+                $filesAnalyzed++;
+            } catch (ParseException $e) {
+                $this->logger->warning('Failed to parse file', [
+                    'file' => $file->getPathname(),
+                    'error' => $e->getMessage(),
+                ]);
+                $filesSkipped++;
+            }
+
+            $this->progress->advance();
+        }
+
+        return [
+            'filesAnalyzed' => $filesAnalyzed,
+            'filesSkipped' => $filesSkipped,
+        ];
+    }
+
+    /**
+     * Phase 2: Aggregates collected metrics.
+     */
+    private function aggregateMetrics(InMemoryMetricRepository $repository): void
+    {
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting aggregation phase');
+
         $this->aggregator->aggregate($repository);
+
         $aggregationTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Aggregation completed', [
             'duration' => \sprintf('%.2fs', $aggregationTime),
         ]);
+    }
 
-        // Phase 2.5: Global context collectors (coupling metrics, etc.)
-        if ($this->sortedGlobalCollectors !== []) {
-            $this->logger->debug('Running global collectors', [
-                'count' => \count($this->sortedGlobalCollectors),
-            ]);
-        }
-        $this->runGlobalCollectors($graph, $repository);
-
-        // Phase 3: Analysis
+    /**
+     * Phase 3: Analyzes collected metrics with rules.
+     *
+     * @return list<\AiMessDetector\Core\Violation\Violation>
+     */
+    private function analyzeWithRules(InMemoryMetricRepository $repository): array
+    {
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting analysis phase');
+
         $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
         $violations = $this->ruleExecutor->execute($context);
+
         $analysisTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Analysis completed', [
             'violations' => \count($violations),
             'duration' => \sprintf('%.2fs', $analysisTime),
         ]);
 
-        // Phase 4: Return result
-        $duration = microtime(true) - $startTime;
-
-        $this->logger->info('Analysis complete', [
-            'total_duration' => \sprintf('%.2fs', $duration),
-            'violations' => \count($violations),
-            'files_analyzed' => $filesAnalyzed,
-            'files_skipped' => $filesSkipped,
-        ]);
-
-        return new AnalysisResult(
-            violations: $violations,
-            filesAnalyzed: $filesAnalyzed,
-            filesSkipped: $filesSkipped,
-            duration: $duration,
-            metrics: $repository,
-        );
+        return $violations;
     }
 
     /**
