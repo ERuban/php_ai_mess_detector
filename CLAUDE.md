@@ -38,17 +38,28 @@ src/
 │   ├── Symbol/             # SymbolType, MethodInfo, ClassInfo
 │   ├── Violation/          # Violation, Severity, SymbolPath
 │   │   └── Filter/         # BaselineFilter, ViolationFilterInterface
+│   ├── Dependency/         # DependencyGraphInterface, Dependency, CycleInterface
+│   ├── Progress/           # ProgressReporter, NullProgressReporter
+│   ├── Util/               # StringSet, утилиты
+│   ├── Ast/                # FileParserInterface
+│   ├── Namespace_/         # NamespaceDetectorInterface
 │   └── Exception/
 │
 ├── Metrics/                # Коллекторы метрик (METRICS.md)
-│   ├── Complexity/         # CyclomaticComplexityCollector
+│   ├── Complexity/         # CyclomaticComplexityCollector, CognitiveComplexityCollector
 │   ├── Size/               # LocCollector, ClassCountCollector
-│   └── Halstead/           # [PLANNED]
+│   ├── Coupling/           # RfcCollector
+│   ├── Structure/          # TccLccCollector (cohesion)
+│   ├── Halstead/           # HalsteadCollector
+│   └── Maintainability/    # MaintainabilityIndexCollector
 │
 ├── Rules/                  # Правила анализа (RULES.md)
-│   ├── Complexity/         # ComplexityRule (hierarchical)
+│   ├── Complexity/         # ComplexityRule, CognitiveComplexityRule
 │   ├── Size/               # SizeRule (hierarchical)
-│   └── Module/             # [PLANNED]
+│   ├── Architecture/       # CircularDependencyRule
+│   ├── Coupling/           # CouplingRule, DistanceRule
+│   ├── Structure/          # CohesionRule (LCOM)
+│   └── Maintainability/    # MaintainabilityIndexRule
 │
 ├── Baseline/               # Baseline Support (BASELINE.md)
 │   ├── Baseline.php        # Value object для baseline
@@ -68,10 +79,12 @@ src/
 │   ├── Namespace_/         # PSR-4, Tokenizer детекторы
 │   ├── Collector/          # CompositeCollector
 │   ├── Aggregator/         # MetricAggregator
-│   └── Repository/         # InMemoryMetricRepository
+│   ├── Repository/         # InMemoryMetricRepository, SqliteMetricRepository
+│   ├── Dependency/         # DependencyGraphBuilder
+│   └── Parallel/           # ParallelExecutor, ParallelStrategyInterface
 │
 ├── Reporting/              # Вывод (REPORTING.md)
-│   └── Formatter/          # Text, JSON, Checkstyle
+│   └── Formatter/          # Text, JSON, Checkstyle, SARIF, GitLabCodeQuality
 │
 ├── Configuration/          # Конфигурация (CONFIGURATION.md)
 │   └── Loader/             # YamlConfigLoader
@@ -79,9 +92,35 @@ src/
 └── Infrastructure/         # CLI, DI, кеш (INFRASTRUCTURE.md, CACHING.md)
     ├── Ast/                # PhpFileParser, CachedFileParser
     ├── Cache/              # FileCache
+    ├── Storage/            # Sqlite storage для метрик
+    ├── Git/                # GitDiffParser, ChangedFilesProvider
+    ├── Logging/            # PSR-3 Logger, FileLogger
     ├── DependencyInjection/
-    └── Console/            # AnalyzeCommand, BaselineCleanupCommand
+    └── Console/            # AnalyzeCommand, BaselineCleanupCommand, Hook commands
+        ├── Command/        # Команды CLI
+        └── Progress/       # ConsoleProgressReporter
 ```
+
+---
+
+## Ключевые возможности
+
+### Метрики и правила
+- **Complexity**: Cyclomatic (CCN), Cognitive Complexity
+- **Maintainability**: Halstead, Maintainability Index
+- **Coupling**: RFC (Response for Class), Distance from Main Sequence
+- **Cohesion**: TCC/LCC (Tight/Loose Class Cohesion), LCOM4
+- **Size**: LOC, Class Count, Namespace Size
+- **Architecture**: Circular Dependency Detection, Dependency Graph
+
+### Инфраструктура
+- **Parallel Processing**: Multi-worker обработка файлов
+- **Git Integration**: Анализ только измененных файлов, staged files
+- **Baseline Support**: Игнорирование известных проблем, @aimd-ignore tags
+- **Multiple Formats**: Text, JSON, Checkstyle, SARIF, GitLab Code Quality
+- **Caching**: Кеширование AST для ускорения повторных запусков
+- **Progress Reporting**: Progress bar, PSR-3 logging
+- **Git Hooks**: Автоматическая проверка перед коммитом
 
 ---
 
@@ -181,8 +220,13 @@ if ($node instanceof Class_ && $node->name !== null) {
 
 ### Этап 3: Metrics
 1. CyclomaticComplexityCollector + Visitor
-2. ClassCountCollector
-3. LocCollector
+2. CognitiveComplexityCollector + Visitor
+3. ClassCountCollector
+4. LocCollector
+5. HalsteadCollector + Visitor (volume, difficulty, effort)
+6. MaintainabilityIndexCollector (MI = 171 - 5.2*ln(HV) - 0.23*CCN - 16.2*ln(LOC))
+7. RfcCollector (Response for Class)
+8. TccLccCollector (Tight/Loose Class Cohesion)
 
 **DoD:** Коллекторы возвращают корректные MetricBag
 
@@ -193,22 +237,34 @@ if ($node instanceof Class_ && $node->name !== null) {
 4. InMemoryMetricRepository
 5. MetricAggregator
 6. Analyzer
+7. DependencyGraphBuilder (граф зависимостей)
+8. ParallelExecutor (параллельная обработка)
 
 **DoD:** 4-фазный pipeline работает end-to-end
 
-> **[PLANNED]:** SqliteMetricRepository, MetricRepositoryFactory — для больших проектов
+> **Реализовано:** SqliteMetricRepository для больших проектов
 
 ### Этап 5: Rules
-1. ComplexityRule (hierarchical: method + class)
-2. NamespaceSizeRule
+1. ComplexityRule (hierarchical: method + class) — цикломатическая сложность
+2. CognitiveComplexityRule — когнитивная сложность
+3. SizeRule (hierarchical: class + namespace) — размер классов/пространств имен
+4. MaintainabilityIndexRule — индекс поддерживаемости
+5. CohesionRule — связность класса (LCOM4)
+6. CouplingRule — связанность (RFC, coupling metrics)
+7. DistanceRule — нормализованное расстояние от главной последовательности
+8. CircularDependencyRule — циклические зависимости между классами
 
 **DoD:** Правила генерируют корректные Violation
 
 ### Этап 6: Reporting
-1. TextFormatter
-2. FormatterRegistry
+1. TextFormatter — читаемый вывод для консоли
+2. JsonFormatter — структурированный JSON
+3. CheckstyleFormatter — совместимость с Checkstyle
+4. SarifFormatter — SARIF 2.1.0 (Static Analysis Results Interchange Format)
+5. GitLabCodeQualityFormatter — GitLab Code Quality Report
+6. FormatterRegistry — регистрация и выбор форматтеров
 
-**DoD:** Вывод читаемый, exit codes корректные
+**DoD:** Вывод читаемый, exit codes корректные, поддержка CI/CD
 
 ### Этап 7: Configuration
 1. YamlConfigLoader
@@ -219,10 +275,15 @@ if ($node instanceof Class_ && $node->name !== null) {
 
 ### Этап 8: Infrastructure/Console
 1. ContainerFactory + CompilerPasses
-2. AnalyzeCommand
-3. bin/aimd
+2. AnalyzeCommand (с Git, parallel, logging, progress)
+3. BaselineCleanupCommand
+4. HookInstallCommand, HookStatusCommand, HookUninstallCommand
+5. ConsoleProgressReporter (progress bar)
+6. FileLogger (PSR-3)
+7. GitDiffParser, ChangedFilesProvider
+8. bin/aimd
 
-**DoD:** `bin/aimd analyze src/` работает
+**DoD:** `bin/aimd analyze src/` работает, Git integration, parallel, hooks
 
 ---
 
@@ -234,6 +295,9 @@ if ($node instanceof Class_ && $node->name !== null) {
 | nikic/php-parser | ^5.0 | Парсинг AST |
 | symfony/console | ^8.0 | CLI |
 | symfony/dependency-injection | ^8.0 | DI контейнер |
+| symfony/yaml | ^8.0 | YAML конфигурация |
+| symfony/finder | ^8.0 | Поиск файлов |
+| psr/log | ^3.0 | PSR-3 логгирование |
 | PHPUnit | ^12.0 | Тесты |
 | PHPStan | ^2.0, level 8 | Статический анализ |
 | PHP-CS-Fixer | ^3.0 | Code style (PER-CS 2.0) |
@@ -262,6 +326,55 @@ composer check          # tests + phpstan + deptrac
 composer cs-fix         # PHP-CS-Fixer
 ```
 
+### Analysis Commands
+
+```bash
+# Базовый анализ
+bin/aimd analyze src/
+
+# Выбор формата вывода
+bin/aimd analyze src/ --format=json
+bin/aimd analyze src/ --format=checkstyle
+bin/aimd analyze src/ --format=sarif
+bin/aimd analyze src/ --format=gitlab
+
+# Параллельная обработка (auto-detect CPU cores)
+bin/aimd analyze src/ --workers=0
+
+# Явное указание количества воркеров
+bin/aimd analyze src/ --workers=4
+
+# Отключение параллелизма
+bin/aimd analyze src/ --workers=1
+
+# Настройка логирования
+bin/aimd analyze src/ --log-file=debug.log --log-level=debug
+
+# Отключение прогресс-бара
+bin/aimd analyze src/ --no-progress
+
+# Управление кешем
+bin/aimd analyze src/ --no-cache
+bin/aimd analyze src/ --clear-cache
+bin/aimd analyze src/ --cache-dir=.custom-cache
+```
+
+### Git Integration Commands
+
+```bash
+# Анализировать только staged файлы
+bin/aimd analyze src/ --staged
+
+# Анализировать все файлы, показать только violations в изменениях
+bin/aimd analyze src/ --diff=main
+
+# Полный контроль над scope
+bin/aimd analyze src/ --analyze=git:staged --report=git:main..HEAD
+
+# Strict mode - только точные совпадения (без parent namespaces)
+bin/aimd analyze src/ --report=git:main..HEAD --report-strict
+```
+
 ### Baseline Commands
 
 ```bash
@@ -285,6 +398,42 @@ bin/aimd analyze src/ --no-suppression
 
 # Очистить baseline от stale entries
 bin/aimd baseline:cleanup baseline.json
+```
+
+### Git Hook Commands
+
+```bash
+# Установить pre-commit hook
+bin/aimd hook:install
+
+# Проверить статус hook
+bin/aimd hook:status
+
+# Удалить pre-commit hook
+bin/aimd hook:uninstall
+```
+
+### Rule Configuration Commands
+
+```bash
+# Настройка пороговых значений для правил
+bin/aimd analyze src/ --cc-warning=10 --cc-error=20
+bin/aimd analyze src/ --cognitive-warning=15 --cognitive-error=30
+bin/aimd analyze src/ --mi-warning=65 --mi-error=50
+bin/aimd analyze src/ --lcom-warning=0.5 --lcom-error=0.3
+
+# Отключение конкретных правил
+bin/aimd analyze src/ --disable-rule=complexity
+bin/aimd analyze src/ --disable-rule=complexity.method
+bin/aimd analyze src/ --disable-rule=cognitive
+
+# Запуск только конкретных правил
+bin/aimd analyze src/ --only-rule=complexity
+bin/aimd analyze src/ --only-rule=complexity.method,cognitive
+
+# Специфичные опции для правил
+bin/aimd analyze src/ --rule-opt=circular:max_cycles=5
+bin/aimd analyze src/ --rule-opt=distance:instability_threshold=0.8
 ```
 
 ### Suppression Tags
@@ -342,6 +491,7 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 
 ## Связанные документы
 
+### Основная документация
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — общая архитектура
 - [CORE.md](docs/CORE.md) — контракты и примитивы
 - [METRICS.md](docs/METRICS.md) — коллекторы метрик
@@ -351,4 +501,22 @@ Co-Authored-By: Claude <noreply@anthropic.com>
 - [CONFIGURATION.md](docs/CONFIGURATION.md) — конфигурация
 - [INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) — CLI, DI
 - [CACHING.md](docs/CACHING.md) — кеширование
+- [QUICK_START.md](docs/QUICK_START.md) — быстрый старт
+- [GITHUB_ACTION.md](docs/GITHUB_ACTION.md) — GitHub Action интеграция
+
+### Планы реализации
+- [plans/0_IMPLEMENTATION_PLAN.md](docs/plans/0_IMPLEMENTATION_PLAN.md) — общий план развития
+- [plans/1.1_COGNITIVE_COMPLEXITY.md](docs/plans/1.1_COGNITIVE_COMPLEXITY.md) — когнитивная сложность
 - [plans/1.2_BASELINE.md](docs/plans/1.2_BASELINE.md) — baseline support
+- [plans/1.3_CIRCULAR_DEPS.md](docs/plans/1.3_CIRCULAR_DEPS.md) — обнаружение циклических зависимостей
+- [plans/1.5_QUICK_START.md](docs/plans/1.5_QUICK_START.md) — quick start features
+- [plans/2.1_TCC_LCC.md](docs/plans/2.1_TCC_LCC.md) — cohesion метрики (TCC/LCC)
+- [plans/2.2_RFC.md](docs/plans/2.2_RFC.md) — Response for Class метрика
+- [plans/3.1_GIT_INTEGRATION.md](docs/plans/3.1_GIT_INTEGRATION.md) — Git интеграция
+- [plans/3.2_FORMATTERS.md](docs/plans/3.2_FORMATTERS.md) — SARIF, GitLab форматтеры
+- [plans/4.1_STORAGE.md](docs/plans/4.1_STORAGE.md) — Sqlite storage
+- [plans/4.2_PARALLEL.md](docs/plans/4.2_PARALLEL.md) — параллельная обработка
+- [plans/4.3_LOGGER.md](docs/plans/4.3_LOGGER.md) — PSR-3 логгирование
+- [plans/4.4_PROGRESS.md](docs/plans/4.4_PROGRESS.md) — progress reporter
+- [plans/4.5_DOT_EXPORT.md](docs/plans/4.5_DOT_EXPORT.md) — экспорт графа зависимостей [PLANNED]
+- [plans/5.1_DEAD_CODE.md](docs/plans/5.1_DEAD_CODE.md) — обнаружение мертвого кода [PLANNED]
