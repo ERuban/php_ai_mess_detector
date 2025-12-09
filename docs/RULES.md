@@ -23,7 +23,9 @@ Rules/
 │   ├── ComplexityRule.php               # Hierarchical: method + class
 │   ├── ComplexityOptions.php
 │   ├── MethodComplexityOptions.php
-│   └── ClassComplexityOptions.php
+│   ├── ClassComplexityOptions.php
+│   ├── CognitiveComplexityRule.php      # Simple: метод (понимаемость)
+│   └── CognitiveComplexityOptions.php
 ├── Size/
 │   ├── SizeRule.php                    # Hierarchical: class + namespace
 │   ├── SizeOptions.php
@@ -36,6 +38,9 @@ Rules/
 │   ├── NamespaceCouplingOptions.php
 │   ├── DistanceRule.php                # Simple: namespace (distance from main sequence)
 │   └── DistanceOptions.php
+├── Architecture/
+│   ├── CircularDependencyRule.php       # Simple: обнаружение циклов
+│   └── CircularDependencyOptions.php
 └── Module/                              # [PLANNED]
     └── ModuleComplexityRule.php         # [PLANNED]
 ```
@@ -428,6 +433,305 @@ Distance = |A + I - 1|, где A = abstractness, I = instability.
 
 ---
 
+## Правило: Cognitive Complexity
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `cognitive` |
+| Category | `Complexity` |
+| Requires | `cognitive` |
+| Type | Simple (не иерархическое) |
+
+### Обзор
+
+Cognitive Complexity — метрика для измерения сложности **понимания** кода, разработанная SonarSource. В отличие от Cyclomatic Complexity, которая считает количество путей выполнения, Cognitive Complexity учитывает:
+
+- **Вложенность** — каждый уровень вложенности добавляет штраф
+- **Последовательные операторы** — `&&`/`||` цепочки считаются одним инкрементом
+- **Структурная сложность** — `switch` считается как +1, а не за каждый case
+
+**Отличия от CCN:**
+
+| Конструкция | CCN | Cognitive |
+|-------------|-----|-----------|
+| `a && b && c` | +3 | +1 (одна цепочка) |
+| Вложенность | Не учитывается | Инкремент за уровень |
+| `switch` (5 cases) | +5 | +1 (один выбор) |
+| Рекурсия | Не учитывается | +1 |
+
+### Алгоритм
+
+1. Итерация по всем методам через `context.metrics.all(SymbolType::Method)`
+2. Получение метрики `cognitive` для каждого метода
+3. Сравнение с порогом `threshold`
+4. Генерация `Violation` при превышении
+5. Severity зависит от степени превышения (>threshold — Warning, >2*threshold — Error)
+
+### Options
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включено ли правило |
+| `threshold` | int | 15 | Порог cognitive complexity для warning |
+
+### Violation
+
+- **Location:** файл + строка метода
+- **SymbolPath:** `forMethod(namespace, class, method)`
+- **Message:** `"Cognitive complexity {value} exceeds threshold {threshold}"`
+- **Context:** текущее значение и порог
+
+### Конфигурация
+
+```yaml
+rules:
+  cognitive:
+    threshold: 15       # default
+    enabled: true
+```
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `cognitive-threshold` | `threshold` |
+
+**Примеры:**
+
+```bash
+# Установить порог 20
+bin/aimd analyze src/ --cognitive-threshold=20
+
+# Отключить правило
+bin/aimd analyze src/ --disable-rule=cognitive
+```
+
+### Правила подсчёта
+
+**Базовые инкременты (+1):**
+- `if`, `elseif` (но НЕ `else`)
+- `for`, `foreach`, `while`, `do-while`
+- `switch` (+1 за весь switch, не за каждый case!)
+- `catch` блоки
+- Логические цепочки `&&`, `||` (вся цепочка = +1)
+- Тернарный оператор `?:`
+- Null coalescing `??`
+- Рекурсивные вызовы
+
+**Инкремент вложенности:**
+Каждый уровень вложенности добавляет дополнительный инкремент к базовым конструкциям:
+
+```php
+if ($a) {                    // +1 (nesting=0)
+    if ($b) {                // +2 (1 + nesting bonus=1)
+        foreach ($c as $d) { // +3 (1 + nesting bonus=2)
+            // ...
+        }
+    }
+}
+```
+
+Структуры, увеличивающие nesting:
+- `if`, `elseif`, `else`
+- `for`, `foreach`, `while`, `do-while`
+- `switch`, `match`
+- `catch`
+- Closures, arrow functions
+
+**Что НЕ увеличивает сложность:**
+- `finally` блоки
+- Простые guards (`if (!$x) return;`)
+- Последовательные `if` (без вложенности)
+
+### Примеры
+
+```php
+// Cognitive = 1
+function allTrue(bool $a, bool $b, bool $c): bool {
+    return $a && $b && $c;  // одна логическая цепочка
+}
+
+// Cognitive = 7
+function processOrder($order): void {
+    if (!$order) {                      // +1
+        return;
+    }
+
+    if ($order->isPaid()) {             // +1
+        foreach ($order->items as $item) {  // +2 (nesting=1)
+            if ($item->inStock()) {     // +3 (nesting=2)
+                $this->ship($item);
+            } else {                    // +1
+                $this->backorder($item);
+            }
+        }
+    } elseif ($order->isPending()) {    // +1
+        $this->remind($order);
+    }
+}
+```
+
+---
+
+## Правило: Circular Dependency
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `circular-dependency` |
+| Category | `Architecture` |
+| Requires | Dependency Graph |
+| Type | Simple (не иерархическое) |
+
+### Обзор
+
+Циклические зависимости (circular dependencies) — антипаттерн, когда компоненты зависят друг от друга напрямую или транзитивно:
+
+```
+A → B → C → A  (цикл длины 3)
+A → B → A      (цикл длины 2)
+```
+
+**Почему это проблема:**
+1. Невозможность изолированного тестирования — нельзя протестировать A без B
+2. Сложность понимания — unclear ownership и responsibilities
+3. Проблемы с загрузкой — autoloader issues, инициализация
+4. Архитектурный smell — признак tight coupling
+
+### Алгоритм
+
+1. Получение `DependencyGraph` из `AnalysisContext`
+2. Поиск циклов с помощью алгоритма Тарьяна (Tarjan's SCC)
+3. Каждая SCC размером > 1 — это цикл
+4. Для каждого цикла генерируется `Violation`
+5. Severity зависит от размера:
+   - **Error** для прямых циклов (A → B → A)
+   - **Warning** для транзитивных циклов (A → B → C → A)
+
+### Options
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `enabled` | bool | true | Включено ли правило |
+| `max_cycle_size` | int | 0 | Максимальный размер цикла для репорта (0 = все) |
+
+### Violation
+
+- **Location:** файл первого класса в цикле
+- **SymbolPath:** `forClass(namespace, class)` первого класса в цикле
+- **Message:** `"Circular dependency detected: A → B → C → A"`
+- **Severity:** Error для A→B→A, Warning для больших циклов
+- **Context:** размер цикла, полный путь, список классов
+
+### Конфигурация
+
+```yaml
+rules:
+  circular-dependency:
+    enabled: true
+    max_cycle_size: 0    # 0 = report all, или ограничение
+```
+
+### CLI aliases
+
+| Alias | Maps to |
+|-------|---------|
+| `no-circular-deps` | `enabled: false` |
+
+**Примеры:**
+
+```bash
+# Отключить проверку
+bin/aimd analyze src/ --disable-rule=circular-dependency
+
+# Или через alias
+bin/aimd analyze src/ --no-circular-deps
+
+# Не репортить циклы > 5 классов
+bin/aimd analyze src/ --max-cycle-size=5
+```
+
+### Вывод примеры
+
+**Text Formatter:**
+
+```
+ARCHITECTURE VIOLATIONS
+
+Circular dependency detected: UserService → OrderService → UserService
+  at src/Service/UserService.php
+  Cycle size: 2
+  Full path: App\Service\UserService → App\Service\OrderService → App\Service\UserService
+
+Circular dependency detected: A → B → C → D → A
+  at src/A.php
+  Cycle size: 4
+```
+
+**JSON Formatter:**
+
+```json
+{
+  "rule": "circular-dependency",
+  "message": "Circular dependency detected: UserService → OrderService → UserService",
+  "severity": "error",
+  "location": {
+    "file": "src/Service/UserService.php",
+    "line": 5
+  },
+  "context": {
+    "cycle_size": 2,
+    "full_path": "App\\Service\\UserService → App\\Service\\OrderService → App\\Service\\UserService",
+    "classes": [
+      "App\\Service\\UserService",
+      "App\\Service\\OrderService"
+    ]
+  }
+}
+```
+
+### Примеры циклов
+
+**Прямой цикл (2 класса):**
+```php
+// UserService.php
+class UserService {
+    public function __construct(private OrderService $orderService) {}
+}
+
+// OrderService.php
+class OrderService {
+    public function __construct(private UserService $userService) {}  // Цикл!
+}
+```
+
+**Транзитивный цикл (3+ класса):**
+```php
+// A → B → C → A
+class ServiceA {
+    public function __construct(private ServiceB $b) {}
+}
+class ServiceB {
+    public function __construct(private ServiceC $c) {}
+}
+class ServiceC {
+    public function __construct(private ServiceA $a) {}  // Цикл!
+}
+```
+
+### Как разбить цикл
+
+Типичные решения:
+1. **Introduce Interface** — создать интерфейс и зависимость от интерфейса
+2. **Extract Service** — выделить общую зависимость
+3. **Event-driven** — использовать события вместо прямых зависимостей
+4. **Dependency Injection** — перепроверить граф зависимостей
+
+---
+
 ## Правило: Module Complexity [PLANNED]
 
 > **Статус:** Не реализован. Раздел описывает планируемую функциональность.
@@ -499,6 +803,8 @@ Distance = |A + I - 1|, где A = abstractness, I = instability.
 
 ## Граничные случаи
 
+### Общие
+
 - Метод без метрики `ccn` → пропускать (коллектор не запущен)
 - Namespace без классов → `classCount = 0`, не генерировать violation
 - Глобальные функции → `SymbolPath::forGlobalFunction(namespace, name)`
@@ -507,3 +813,18 @@ Distance = |A + I - 1|, где A = abstractness, I = instability.
 - Уровень не указан в конфиге → уровень отключён
 - `--disable-rule=complexity` → отключает все уровни
 - `--disable-rule=complexity.class` → отключает только class-level
+
+### Cognitive Complexity
+
+- Метод без метрики `cognitive` → пропускать (коллектор не запущен)
+- Threshold = 0 → все методы будут violations
+- Guard clauses (e.g., `if (!$x) return;`) учитываются в полном объёме
+- Последовательные `if` без вложенности → каждый считается отдельно
+
+### Circular Dependency
+
+- DependencyGraph = null → пропустить (не собирались зависимости)
+- Self-loop (A → A) → может быть включён или нет в зависимости от реализации
+- Self-referencing через интерфейсы → считаются циклом
+- max_cycle_size = 0 → репортируются все циклы
+- max_cycle_size > 0 → репортируются только циклы размером ≤ limit
