@@ -40,17 +40,17 @@ Metrics/
 │   ├── LcomClassData.php
 │   ├── TccLccCollector.php              # TCC/LCC (Tight/Loose Class Cohesion)
 │   ├── TccLccVisitor.php
-│   ├── ClassCohesionData.php
+│   ├── TccLccClassData.php
 │   ├── InheritanceDepthCollector.php    # DIT (Depth of Inheritance Tree)
 │   ├── InheritanceDepthVisitor.php
-│   └── InheritanceClassInfo.php
+│   ├── InheritanceClassInfo.php
+│   ├── NocCollector.php                 # NOC (Number of Children)
+│   ├── RfcCollector.php                 # RFC (Response For Class)
+│   └── RfcVisitor.php
 └── Coupling/                            # GlobalContextCollectors
-    ├── CouplingCollector.php            # Ca, Ce, Instability
+    ├── CouplingCollector.php            # Ca, Ce, CBO, Instability
     ├── AbstractnessCollector.php        # Abstractness
-    ├── DistanceCollector.php            # Distance from main sequence
-    ├── RfcCollector.php                 # RFC (Response For Class)
-    ├── RfcVisitor.php
-    └── ClassRfcData.php
+    └── DistanceCollector.php            # Distance from main sequence
 ```
 
 ---

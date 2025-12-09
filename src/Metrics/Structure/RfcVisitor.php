@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Metrics\Coupling;
+namespace AiMessDetector\Metrics\Structure;
 
 use AiMessDetector\Metrics\ResettableVisitorInterface;
 use PhpParser\Node;

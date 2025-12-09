@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Metrics\Coupling;
+namespace AiMessDetector\Tests\Unit\Metrics\Structure;
 
 use AiMessDetector\Core\Metric\AggregationStrategy;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\SymbolLevel;
-use AiMessDetector\Metrics\Coupling\RfcCollector;
-use AiMessDetector\Metrics\Coupling\RfcVisitor;
+use AiMessDetector\Metrics\Structure\RfcCollector;
+use AiMessDetector\Metrics\Structure\RfcVisitor;
 use PhpParser\NodeTraverser;
 use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\CoversClass;

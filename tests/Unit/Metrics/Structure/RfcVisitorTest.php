@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Metrics\Coupling;
+namespace AiMessDetector\Tests\Unit\Metrics\Structure;
 
-use AiMessDetector\Metrics\Coupling\RfcVisitor;
+use AiMessDetector\Metrics\Structure\RfcVisitor;
 use PhpParser\NodeTraverser;
 use PhpParser\ParserFactory;
 use PHPUnit\Framework\Attributes\CoversClass;

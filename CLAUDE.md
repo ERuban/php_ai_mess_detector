@@ -48,8 +48,8 @@ src/
 ├── Metrics/                # Коллекторы метрик (README.md)
 │   ├── Complexity/         # CyclomaticComplexityCollector, CognitiveComplexityCollector
 │   ├── Size/               # LocCollector, ClassCountCollector
-│   ├── Coupling/           # RfcCollector
-│   ├── Structure/          # TccLccCollector (cohesion)
+│   ├── Coupling/           # GlobalContextCollectors (Ca, Ce, Instability, Abstractness, Distance)
+│   ├── Structure/          # TccLccCollector (cohesion), RfcCollector
 │   ├── Halstead/           # HalsteadCollector
 │   └── Maintainability/    # MaintainabilityIndexCollector
 │
