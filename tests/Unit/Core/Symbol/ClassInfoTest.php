@@ -76,7 +76,7 @@ final class ClassInfoTest extends TestCase
         self::assertSame('App\Service', $symbolPath->namespace);
         self::assertSame('UserService', $symbolPath->type);
         self::assertNull($symbolPath->member);
-        self::assertSame('App\Service\UserService', $symbolPath->toCanonical());
+        self::assertSame('class:App\Service\UserService', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForClassWithoutNamespace(): void
@@ -94,7 +94,7 @@ final class ClassInfoTest extends TestCase
 
         self::assertNull($symbolPath->namespace);
         self::assertSame('GlobalClass', $symbolPath->type);
-        self::assertSame('GlobalClass', $symbolPath->toCanonical());
+        self::assertSame('class:GlobalClass', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForInterface(): void
@@ -110,7 +110,7 @@ final class ClassInfoTest extends TestCase
 
         $symbolPath = $classInfo->getSymbolPath();
 
-        self::assertSame('App\Contract\UserRepositoryInterface', $symbolPath->toCanonical());
+        self::assertSame('class:App\Contract\UserRepositoryInterface', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForTrait(): void
@@ -126,7 +126,7 @@ final class ClassInfoTest extends TestCase
 
         $symbolPath = $classInfo->getSymbolPath();
 
-        self::assertSame('App\Trait\Timestampable', $symbolPath->toCanonical());
+        self::assertSame('class:App\Trait\Timestampable', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForEnum(): void
@@ -142,7 +142,7 @@ final class ClassInfoTest extends TestCase
 
         $symbolPath = $classInfo->getSymbolPath();
 
-        self::assertSame('App\Enum\Status', $symbolPath->toCanonical());
+        self::assertSame('class:App\Enum\Status', $symbolPath->toCanonical());
     }
 
     public function testClassInfoIsReadonly(): void

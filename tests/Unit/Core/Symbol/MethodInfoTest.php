@@ -48,7 +48,7 @@ final class MethodInfoTest extends TestCase
         self::assertSame('App\Service', $symbolPath->namespace);
         self::assertSame('UserService', $symbolPath->type);
         self::assertSame('calculate', $symbolPath->member);
-        self::assertSame('App\Service\UserService::calculate', $symbolPath->toCanonical());
+        self::assertSame('method:App\Service\UserService::calculate', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForMethodWithoutNamespace(): void
@@ -67,7 +67,7 @@ final class MethodInfoTest extends TestCase
         self::assertNull($symbolPath->namespace);
         self::assertSame('GlobalClass', $symbolPath->type);
         self::assertSame('method', $symbolPath->member);
-        self::assertSame('GlobalClass::method', $symbolPath->toCanonical());
+        self::assertSame('method:GlobalClass::method', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForConstructor(): void
@@ -84,7 +84,7 @@ final class MethodInfoTest extends TestCase
         $symbolPath = $methodInfo->getSymbolPath();
 
         self::assertSame('__construct', $symbolPath->member);
-        self::assertSame('App\Domain\User::__construct', $symbolPath->toCanonical());
+        self::assertSame('method:App\Domain\User::__construct', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForMagicMethod(): void
@@ -101,7 +101,7 @@ final class MethodInfoTest extends TestCase
         $symbolPath = $methodInfo->getSymbolPath();
 
         self::assertSame('__toString', $symbolPath->member);
-        self::assertSame('App\Model\User::__toString', $symbolPath->toCanonical());
+        self::assertSame('method:App\Model\User::__toString', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForStaticMethod(): void
@@ -117,7 +117,7 @@ final class MethodInfoTest extends TestCase
 
         $symbolPath = $methodInfo->getSymbolPath();
 
-        self::assertSame('App\Factory\UserFactory::create', $symbolPath->toCanonical());
+        self::assertSame('method:App\Factory\UserFactory::create', $symbolPath->toCanonical());
     }
 
     public function testMethodInfoIsReadonly(): void

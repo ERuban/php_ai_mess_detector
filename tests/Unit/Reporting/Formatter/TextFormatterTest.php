@@ -9,7 +9,6 @@ use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\SymbolPath;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Reporting\Formatter\TextFormatter;
-use AiMessDetector\Reporting\Report;
 use AiMessDetector\Reporting\ReportBuilder;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -39,20 +38,39 @@ final class TextFormatterTest extends TestCase
 
         $output = $this->formatter->format($report);
 
-        $expected = <<<'TEXT'
-AI Mess Detector Report
-==================================================
-
-No violations found.
-
---------------------------------------------------
-Files: 42 analyzed, 0 skipped | Errors: 0 | Warnings: 0 | Time: 0.15s
-TEXT;
-
-        self::assertSame($expected, $output);
+        self::assertSame('0 error(s), 0 warning(s) in 42 file(s)', $output);
     }
 
-    public function testFormatReportWithViolations(): void
+    public function testFormatSingleViolation(): void
+    {
+        $report = ReportBuilder::create()
+            ->addViolation(new Violation(
+                location: new Location('src/Service/UserService.php', 42),
+                symbolPath: SymbolPath::forMethod('App\Service', 'UserService', 'calculateDiscount'),
+                ruleName: 'cyclomatic-complexity',
+                message: 'Cyclomatic complexity of 25 exceeds threshold',
+                severity: Severity::Error,
+                metricValue: 25,
+            ))
+            ->filesAnalyzed(1)
+            ->filesSkipped(0)
+            ->duration(0.1)
+            ->build();
+
+        $output = $this->formatter->format($report);
+
+        $lines = explode("\n", $output);
+
+        self::assertCount(3, $lines);
+        self::assertSame(
+            'src/Service/UserService.php:42: error[cyclomatic-complexity]: Cyclomatic complexity of 25 exceeds threshold (UserService::calculateDiscount)',
+            $lines[0],
+        );
+        self::assertSame('', $lines[1]);
+        self::assertSame('1 error(s), 0 warning(s) in 1 file(s)', $lines[2]);
+    }
+
+    public function testFormatMultipleViolations(): void
     {
         $report = ReportBuilder::create()
             ->addViolation(new Violation(
@@ -71,34 +89,40 @@ TEXT;
                 severity: Severity::Warning,
                 metricValue: 12,
             ))
-            ->filesAnalyzed(42)
-            ->filesSkipped(1)
+            ->filesAnalyzed(1)
+            ->filesSkipped(0)
             ->duration(0.23)
             ->build();
 
         $output = $this->formatter->format($report);
 
-        $expected = <<<'TEXT'
-AI Mess Detector Report
-==================================================
+        $lines = explode("\n", $output);
 
-Violations:
+        self::assertCount(4, $lines);
+        self::assertStringStartsWith('src/Service/UserService.php:42: error[cyclomatic-complexity]:', $lines[0]);
+        self::assertStringStartsWith('src/Service/UserService.php:120: warning[cyclomatic-complexity]:', $lines[1]);
+        self::assertSame('', $lines[2]);
+        self::assertSame('1 error(s), 1 warning(s) in 1 file(s)', $lines[3]);
+    }
 
-  [ERROR] src/Service/UserService.php:42
-    App\Service\UserService::calculateDiscount
-    Rule: cyclomatic-complexity
-    Cyclomatic complexity of 25 exceeds threshold
+    public function testFormatClassLevelViolation(): void
+    {
+        $report = ReportBuilder::create()
+            ->addViolation(new Violation(
+                location: new Location('src/Service/UserService.php', 10),
+                symbolPath: SymbolPath::forClass('App\Service', 'UserService'),
+                ruleName: 'lcom',
+                message: 'LCOM is 5',
+                severity: Severity::Warning,
+            ))
+            ->filesAnalyzed(1)
+            ->filesSkipped(0)
+            ->duration(0.05)
+            ->build();
 
-  [WARNING] src/Service/UserService.php:120
-    App\Service\UserService::processOrder
-    Rule: cyclomatic-complexity
-    Cyclomatic complexity of 12 exceeds threshold
+        $output = $this->formatter->format($report);
 
---------------------------------------------------
-Files: 42 analyzed, 1 skipped | Errors: 1 | Warnings: 1 | Time: 0.23s
-TEXT;
-
-        self::assertSame($expected, $output);
+        self::assertStringContainsString('warning[lcom]: LCOM is 5 (UserService)', $output);
     }
 
     public function testFormatNamespaceLevelViolation(): void
@@ -108,9 +132,8 @@ TEXT;
                 location: new Location('src/Service/UserService.php'),
                 symbolPath: SymbolPath::forNamespace('App\Service'),
                 ruleName: 'namespace-size',
-                message: 'Namespace contains 16 classes (threshold: 10)',
+                message: 'Namespace contains 16 classes',
                 severity: Severity::Error,
-                metricValue: 16,
             ))
             ->filesAnalyzed(10)
             ->filesSkipped(0)
@@ -119,10 +142,30 @@ TEXT;
 
         $output = $this->formatter->format($report);
 
-        self::assertStringContainsString('[ERROR] src/Service/UserService.php', $output);
-        self::assertStringContainsString('App\Service', $output);
-        self::assertStringContainsString('Rule: namespace-size', $output);
-        self::assertStringContainsString('Namespace contains 16 classes', $output);
+        // Namespace-level violations have no symbol name in parentheses
+        self::assertStringContainsString('src/Service/UserService.php: error[namespace-size]: Namespace contains 16 classes', $output);
+        self::assertStringNotContainsString('(App\Service)', $output);
+    }
+
+    public function testFormatFileLevelViolation(): void
+    {
+        $report = ReportBuilder::create()
+            ->addViolation(new Violation(
+                location: new Location('src/Service/UserService.php'),
+                symbolPath: SymbolPath::forFile('src/Service/UserService.php'),
+                ruleName: 'file-size',
+                message: 'File is too large',
+                severity: Severity::Warning,
+            ))
+            ->filesAnalyzed(1)
+            ->filesSkipped(0)
+            ->duration(0.01)
+            ->build();
+
+        $output = $this->formatter->format($report);
+
+        // File-level violations have no line number and no symbol name
+        self::assertStringContainsString('src/Service/UserService.php: warning[file-size]: File is too large', $output);
     }
 
     public function testFormatGlobalFunctionViolation(): void
@@ -142,51 +185,36 @@ TEXT;
 
         $output = $this->formatter->format($report);
 
-        self::assertStringContainsString('[WARNING] src/functions.php:5', $output);
-        self::assertStringContainsString('::myComplexFunction', $output);
+        self::assertStringContainsString('src/functions.php:5: warning[cyclomatic-complexity]: Function has complexity of 20 (myComplexFunction)', $output);
     }
 
-    public function testFormatMultipleErrorsAndWarnings(): void
+    public function testOutputIsParseable(): void
     {
         $report = ReportBuilder::create()
             ->addViolation(new Violation(
-                location: new Location('a.php', 1),
-                symbolPath: SymbolPath::forClass('App', 'A'),
-                ruleName: 'test',
-                message: 'Error 1',
+                location: new Location('src/Foo.php', 10),
+                symbolPath: SymbolPath::forMethod('App', 'Foo', 'bar'),
+                ruleName: 'test-rule',
+                message: 'Test message',
                 severity: Severity::Error,
             ))
-            ->addViolation(new Violation(
-                location: new Location('b.php', 2),
-                symbolPath: SymbolPath::forClass('App', 'B'),
-                ruleName: 'test',
-                message: 'Error 2',
-                severity: Severity::Error,
-            ))
-            ->addViolation(new Violation(
-                location: new Location('c.php', 3),
-                symbolPath: SymbolPath::forClass('App', 'C'),
-                ruleName: 'test',
-                message: 'Warning 1',
-                severity: Severity::Warning,
-            ))
-            ->filesAnalyzed(3)
+            ->filesAnalyzed(1)
             ->filesSkipped(0)
-            ->duration(0.05)
+            ->duration(0.01)
             ->build();
 
         $output = $this->formatter->format($report);
+        $lines = explode("\n", $output);
+        $violationLine = $lines[0];
 
-        self::assertStringContainsString('Errors: 2', $output);
-        self::assertStringContainsString('Warnings: 1', $output);
-    }
+        // Parse using cut-like logic: file:line: severity[rule]: message (symbol)
+        preg_match('/^([^:]+):(\d+): (error|warning)\[([^\]]+)\]: (.+)$/', $violationLine, $matches);
 
-    public function testOutputContainsHeader(): void
-    {
-        $report = new Report([], 0, 0, 0.0, 0, 0);
-        $output = $this->formatter->format($report);
-
-        self::assertStringContainsString('AI Mess Detector Report', $output);
-        self::assertStringContainsString('==================================================', $output);
+        self::assertCount(6, $matches);
+        self::assertSame('src/Foo.php', $matches[1]);
+        self::assertSame('10', $matches[2]);
+        self::assertSame('error', $matches[3]);
+        self::assertSame('test-rule', $matches[4]);
+        self::assertSame('Test message (Foo::bar)', $matches[5]);
     }
 }

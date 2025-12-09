@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Core\Violation;
 
+use AiMessDetector\Core\Symbol\SymbolType;
+
 final readonly class SymbolPath
 {
     private function __construct(
@@ -60,48 +62,179 @@ final readonly class SymbolPath
     }
 
     /**
-     * Returns canonical string representation for baseline.
+     * Returns the type of symbol this path represents.
+     */
+    public function getType(): SymbolType
+    {
+        if ($this->filePath !== null) {
+            return SymbolType::File;
+        }
+
+        // Function: has member but no type (class)
+        if ($this->member !== null && $this->type === null) {
+            return SymbolType::Function_;
+        }
+
+        // Method: has member and type (class)
+        if ($this->member !== null && $this->type !== null) {
+            return SymbolType::Method;
+        }
+
+        // Class: has type but no member
+        if ($this->type !== null) {
+            return SymbolType::Class_;
+        }
+
+        return SymbolType::Namespace_;
+    }
+
+    /**
+     * Returns canonical string representation with type prefix.
+     *
+     * Format: {prefix}:{path}
+     *
+     * Examples:
+     * - method:App\Service\UserService::calculateTotal — method
+     * - class:App\Service\UserService — class
+     * - file:src/Service/UserService.php — file
+     * - ns:App\Service — namespace
+     * - func:App\Utils::helper — namespaced function
+     * - func::globalFunction — global function (no namespace)
+     */
+    public function toCanonical(): string
+    {
+        $type = $this->getType();
+
+        return match ($type) {
+            SymbolType::File => 'file:' . $this->filePath,
+            SymbolType::Function_ => $this->buildFunctionCanonical(),
+            SymbolType::Method => $this->buildMethodCanonical(),
+            SymbolType::Class_ => $this->buildClassCanonical(),
+            SymbolType::Namespace_ => 'ns:' . ($this->namespace ?? ''),
+        };
+    }
+
+    /**
+     * Returns human-readable string representation without type prefix.
      *
      * Examples:
      * - App\Service\UserService::calculateTotal — method
      * - App\Service\UserService — class
-     * - file:src/Service/UserService.php — file
+     * - src/Service/UserService.php — file
      * - App\Service — namespace
      * - App\Utils::helper — namespaced function
-     * - ::globalFunction — global function (no namespace)
+     * - helper — global function (no namespace)
      */
-    public function toCanonical(): string
+    public function toString(): string
     {
-        if ($this->filePath !== null) {
-            return 'file:' . $this->filePath;
+        $type = $this->getType();
+
+        return match ($type) {
+            SymbolType::File => $this->filePath ?? '',
+            SymbolType::Function_ => $this->buildFunctionString(),
+            SymbolType::Method => $this->buildMethodString(),
+            SymbolType::Class_ => $this->buildClassString(),
+            SymbolType::Namespace_ => $this->namespace ?? '',
+        };
+    }
+
+    /**
+     * Returns short symbol name without namespace.
+     *
+     * Examples:
+     * - UserService::calculateTotal — for method
+     * - UserService — for class
+     * - helper — for function
+     * - null — for file or namespace level symbols
+     */
+    public function getSymbolName(): ?string
+    {
+        $type = $this->getType();
+
+        return match ($type) {
+            SymbolType::Method => $this->type !== null
+                ? $this->type . '::' . $this->member
+                : $this->member,
+            SymbolType::Class_ => $this->type,
+            SymbolType::Function_ => $this->member,
+            SymbolType::File, SymbolType::Namespace_ => null,
+        };
+    }
+
+    private function buildFunctionCanonical(): string
+    {
+        if ($this->namespace !== null) {
+            return 'func:' . $this->namespace . '::' . $this->member;
         }
 
-        // Global function (no type, has member)
-        if ($this->member !== null && $this->type === null) {
-            if ($this->namespace !== null) {
-                return $this->namespace . '::' . $this->member;
-            }
+        return 'func::' . $this->member;
+    }
 
-            return '::' . $this->member;
+    private function buildMethodCanonical(): string
+    {
+        $parts = ['method:'];
+
+        if ($this->namespace !== null) {
+            $parts[] = $this->namespace;
+            $parts[] = '\\';
         }
 
+        $parts[] = $this->type;
+        $parts[] = '::';
+        $parts[] = $this->member;
+
+        return implode('', $parts);
+    }
+
+    private function buildClassCanonical(): string
+    {
+        $parts = ['class:'];
+
+        if ($this->namespace !== null) {
+            $parts[] = $this->namespace;
+            $parts[] = '\\';
+        }
+
+        $parts[] = $this->type;
+
+        return implode('', $parts);
+    }
+
+    private function buildFunctionString(): string
+    {
+        if ($this->namespace !== null) {
+            return $this->namespace . '\\' . $this->member;
+        }
+
+        return '::' . ($this->member ?? '');
+    }
+
+    private function buildMethodString(): string
+    {
         $parts = [];
 
         if ($this->namespace !== null) {
             $parts[] = $this->namespace;
+            $parts[] = '\\';
         }
 
-        if ($this->type !== null) {
-            if ($parts !== []) {
-                $parts[] = '\\';
-            }
-            $parts[] = $this->type;
+        $parts[] = $this->type;
+        $parts[] = '::';
+        $parts[] = $this->member;
+
+        return implode('', $parts);
+    }
+
+    private function buildClassString(): string
+    {
+        $parts = [];
+
+        if ($this->namespace !== null) {
+            $parts[] = $this->namespace;
+            $parts[] = '\\';
         }
 
-        if ($this->member !== null) {
-            $parts[] = '::';
-            $parts[] = $this->member;
-        }
+        $parts[] = $this->type;
 
         return implode('', $parts);
     }

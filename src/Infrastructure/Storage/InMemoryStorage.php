@@ -239,47 +239,19 @@ final class InMemoryStorage implements StorageInterface
 
     private function getStorageKey(SymbolPath $path): string
     {
-        if ($path->filePath !== null) {
-            return "file:{$path->filePath}";
-        }
-
-        $type = $this->getSymbolType($path);
-
-        if ($type === SymbolType::Namespace_) {
-            return 'namespace:' . $path->toCanonical();
-        }
-
         return $path->toCanonical();
-    }
-
-    private function getSymbolType(SymbolPath $path): SymbolType
-    {
-        if ($path->filePath !== null) {
-            return SymbolType::File;
-        }
-
-        if ($path->member !== null && $path->type !== null) {
-            return SymbolType::Method;
-        }
-
-        if ($path->type !== null) {
-            return SymbolType::Class_;
-        }
-
-        return SymbolType::Namespace_;
     }
 
     private function matchesType(string $storageKey, SymbolType $type): bool
     {
-        return match ($type) {
-            SymbolType::File => str_starts_with($storageKey, 'file:'),
-            SymbolType::Namespace_ => str_starts_with($storageKey, 'namespace:'),
-            SymbolType::Class_ => !str_contains($storageKey, '::')
-                && !str_starts_with($storageKey, 'file:')
-                && !str_starts_with($storageKey, 'namespace:'),
-            SymbolType::Method => str_contains($storageKey, '::')
-                && !str_starts_with($storageKey, 'file:')
-                && !str_starts_with($storageKey, 'namespace:'),
+        $prefix = match ($type) {
+            SymbolType::File => 'file:',
+            SymbolType::Namespace_ => 'ns:',
+            SymbolType::Class_ => 'class:',
+            SymbolType::Method => 'method:',
+            SymbolType::Function_ => 'func:',
         };
+
+        return str_starts_with($storageKey, $prefix);
     }
 }

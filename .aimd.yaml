@@ -3,10 +3,9 @@
 
 rules:
   # LCOM (Lack of Cohesion of Methods)
-  # Default: warning=2, error=3 (industry standard)
+  # Default: warn / ing=2, error=3 (industry standard)
   # Our project has many Visitor classes and DTOs which have naturally high LCOM
   lcom:
-    enabled: true
     warning: 3
     error: 5
 
@@ -14,7 +13,6 @@ rules:
   # Default: warning=35, error=50 (Chidamber-Kemerer standard)
   # Our AST visitors have many methods by design (Visitor pattern)
   wmc:
-    enabled: true
     warning: 40
     error: 70
 
@@ -22,7 +20,6 @@ rules:
   # Default: warning=10, error=15
   # Our Command and Analyzer classes use DI with many dependencies
   size.propertyCount:
-    enabled: true
     warning: 15
     error: 20
 
@@ -31,7 +28,6 @@ rules:
   # Core namespaces (primitives, exceptions) naturally fall in "Zone of Pain"
   # which is acceptable for stable primitives
   distance:
-    enabled: true
     max_distance_warning: 0.4
     max_distance_error: 0.6
     exclude_namespaces:
@@ -43,6 +39,5 @@ rules:
   # Default: warning=7, error=15
   # AbstractRule and AbstractCollector have many children by design (Template Method pattern)
   noc:
-    enabled: true
     warning: 12
     error: 20

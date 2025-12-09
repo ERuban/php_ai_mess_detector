@@ -27,7 +27,7 @@ final class MethodWithMetricsTest extends TestCase
         $symbolPath = $method->getSymbolPath();
 
         self::assertNotNull($symbolPath);
-        self::assertSame('App\\Service\\UserService::calculate', $symbolPath->toCanonical());
+        self::assertSame('method:App\\Service\\UserService::calculate', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForGlobalFunction(): void
@@ -45,7 +45,7 @@ final class MethodWithMetricsTest extends TestCase
         $symbolPath = $method->getSymbolPath();
 
         self::assertNotNull($symbolPath);
-        self::assertSame('App\\Utils::helper', $symbolPath->toCanonical());
+        self::assertSame('func:App\\Utils::helper', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathForGlobalFunctionWithoutNamespace(): void
@@ -63,7 +63,7 @@ final class MethodWithMetricsTest extends TestCase
         $symbolPath = $method->getSymbolPath();
 
         self::assertNotNull($symbolPath);
-        self::assertSame('::globalHelper', $symbolPath->toCanonical());
+        self::assertSame('func::globalHelper', $symbolPath->toCanonical());
     }
 
     public function testGetSymbolPathReturnsNullForClosure(): void

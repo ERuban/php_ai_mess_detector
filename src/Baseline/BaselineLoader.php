@@ -54,23 +54,23 @@ final readonly class BaselineLoader
         $this->validateStructure($data);
 
         $entries = [];
-        foreach ($data['violations'] as $file => $fileViolations) {
-            if (!\is_string($file)) {
-                throw new RuntimeException('Baseline violation keys must be file paths (strings)');
+        foreach ($data['violations'] as $key => $keyViolations) {
+            if (!\is_string($key)) {
+                throw new RuntimeException('Baseline violation keys must be strings');
             }
 
-            if (!\is_array($fileViolations)) {
-                throw new RuntimeException("Violations for file {$file} must be an array");
+            if (!\is_array($keyViolations)) {
+                throw new RuntimeException("Violations for key {$key} must be an array");
             }
 
-            $entries[$file] = [];
-            foreach ($fileViolations as $violation) {
+            $entries[$key] = [];
+            foreach ($keyViolations as $violation) {
                 if (!\is_array($violation)) {
                     throw new RuntimeException("Each violation must be an array");
                 }
 
                 $this->validateViolationEntry($violation);
-                $entries[$file][] = BaselineEntry::fromArray($violation);
+                $entries[$key][] = BaselineEntry::fromArray($violation);
             }
         }
 
@@ -86,7 +86,7 @@ final readonly class BaselineLoader
      *
      * @param array<mixed, mixed> $violation
      *
-     * @phpstan-assert array{rule: string, hash: string, line: int, symbol: string} $violation
+     * @phpstan-assert array{rule: string, hash: string} $violation
      */
     private function validateViolationEntry(array $violation): void
     {
@@ -96,14 +96,6 @@ final readonly class BaselineLoader
 
         if (!isset($violation['hash']) || !\is_string($violation['hash'])) {
             throw new RuntimeException('Violation entry must have "hash" field (string)');
-        }
-
-        if (!isset($violation['line']) || !\is_int($violation['line'])) {
-            throw new RuntimeException('Violation entry must have "line" field (int)');
-        }
-
-        if (!isset($violation['symbol']) || !\is_string($violation['symbol'])) {
-            throw new RuntimeException('Violation entry must have "symbol" field (string)');
         }
     }
 
@@ -120,8 +112,8 @@ final readonly class BaselineLoader
             throw new RuntimeException('Baseline "version" must be an integer');
         }
 
-        if ($data['version'] !== 1) {
-            throw new RuntimeException("Unsupported baseline version: {$data['version']}");
+        if ($data['version'] !== 2) {
+            throw new RuntimeException("Unsupported baseline version: {$data['version']}. Expected version 2.");
         }
 
         if (!isset($data['generated'])) {

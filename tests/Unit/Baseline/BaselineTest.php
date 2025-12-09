@@ -19,13 +19,13 @@ final class BaselineTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
 
-        self::assertTrue($baseline->contains('src/Foo.php', 'a1b2c3d4'));
+        self::assertTrue($baseline->contains('method:App\Foo::bar', 'a1b2c3d4'));
     }
 
     public function testContainsReturnsFalseForNonExistingViolation(): void
@@ -34,13 +34,13 @@ final class BaselineTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
 
-        self::assertFalse($baseline->contains('src/Foo.php', 'different'));
+        self::assertFalse($baseline->contains('method:App\Foo::bar', 'different'));
     }
 
     public function testContainsReturnsFalseForNonExistingFile(): void
@@ -49,13 +49,13 @@ final class BaselineTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
 
-        self::assertFalse($baseline->contains('src/Bar.php', 'a1b2c3d4'));
+        self::assertFalse($baseline->contains('method:App\Bar::baz', 'a1b2c3d4'));
     }
 
     public function testCountReturnsCorrectTotal(): void
@@ -64,12 +64,14 @@ final class BaselineTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
-                    new BaselineEntry('size', 'e5f6g7h8', 10, 'App\Foo'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
-                'src/Bar.php' => [
-                    new BaselineEntry('coupling', 'i9j0k1l2', 20, 'App\Bar'),
+                'class:App\Foo' => [
+                    new BaselineEntry('size', 'e5f6g7h8'),
+                ],
+                'class:App\Bar' => [
+                    new BaselineEntry('coupling', 'i9j0k1l2'),
                 ],
             ],
         );
@@ -90,30 +92,31 @@ final class BaselineTest extends TestCase
 
     public function testDiffReturnsResolvedViolations(): void
     {
-        $entry1 = new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar');
-        $entry2 = new BaselineEntry('size', 'e5f6g7h8', 10, 'App\Foo');
-        $entry3 = new BaselineEntry('coupling', 'i9j0k1l2', 20, 'App\Bar');
+        $entry1 = new BaselineEntry('complexity', 'a1b2c3d4');
+        $entry2 = new BaselineEntry('size', 'e5f6g7h8');
+        $entry3 = new BaselineEntry('coupling', 'i9j0k1l2');
 
         $baseline = new Baseline(
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [$entry1, $entry2],
-                'src/Bar.php' => [$entry3],
+                'method:App\Foo::bar' => [$entry1],
+                'class:App\Foo' => [$entry2],
+                'class:App\Bar' => [$entry3],
             ],
         );
 
         // Current run has only entry1 and entry3 (entry2 was fixed)
         $currentHashes = [
-            'src/Foo.php' => ['a1b2c3d4'],
-            'src/Bar.php' => ['i9j0k1l2'],
+            'method:App\Foo::bar' => ['a1b2c3d4'],
+            'class:App\Bar' => ['i9j0k1l2'],
         ];
 
         $resolved = $baseline->diff($currentHashes);
 
-        self::assertArrayHasKey('src/Foo.php', $resolved);
-        self::assertCount(1, $resolved['src/Foo.php']);
-        self::assertSame($entry2, $resolved['src/Foo.php'][0]);
+        self::assertArrayHasKey('class:App\Foo', $resolved);
+        self::assertCount(1, $resolved['class:App\Foo']);
+        self::assertSame($entry2, $resolved['class:App\Foo'][0]);
     }
 
     public function testDiffReturnsEmptyWhenNothingResolved(): void
@@ -122,14 +125,14 @@ final class BaselineTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
 
         $currentHashes = [
-            'src/Foo.php' => ['a1b2c3d4'],
+            'method:App\Foo::bar' => ['a1b2c3d4'],
         ];
 
         $resolved = $baseline->diff($currentHashes);
@@ -137,47 +140,47 @@ final class BaselineTest extends TestCase
         self::assertEmpty($resolved);
     }
 
-    public function testGetStaleFilesReturnsNonExistentFiles(): void
+    public function testGetStaleKeysReturnsNonExistentKeys(): void
     {
         $baseline = new Baseline(
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
-                'src/Bar.php' => [
-                    new BaselineEntry('size', 'e5f6g7h8', 10, 'App\Bar'),
+                'class:App\Bar' => [
+                    new BaselineEntry('size', 'e5f6g7h8'),
                 ],
-                'src/Deleted.php' => [
-                    new BaselineEntry('coupling', 'i9j0k1l2', 20, 'App\Deleted'),
+                'class:App\Deleted' => [
+                    new BaselineEntry('coupling', 'i9j0k1l2'),
                 ],
             ],
         );
 
-        $existingFiles = ['src/Foo.php', 'src/Bar.php'];
+        $existingKeys = ['method:App\Foo::bar', 'class:App\Bar'];
 
-        $staleFiles = $baseline->getStaleFiles($existingFiles);
+        $staleKeys = $baseline->getStaleKeys($existingKeys);
 
-        self::assertSame(['src/Deleted.php'], $staleFiles);
+        self::assertSame(['class:App\Deleted'], $staleKeys);
     }
 
-    public function testGetStaleFilesReturnsEmptyWhenAllFilesExist(): void
+    public function testGetStaleKeysReturnsEmptyWhenAllKeysExist(): void
     {
         $baseline = new Baseline(
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
 
-        $existingFiles = ['src/Foo.php'];
+        $existingKeys = ['method:App\Foo::bar'];
 
-        $staleFiles = $baseline->getStaleFiles($existingFiles);
+        $staleKeys = $baseline->getStaleKeys($existingKeys);
 
-        self::assertEmpty($staleFiles);
+        self::assertEmpty($staleKeys);
     }
 }

@@ -90,7 +90,7 @@ final class JsonFormatter implements FormatterInterface
             'beginLine' => $violation->location->line,
             'endLine' => $violation->location->line,
             'rule' => $violation->ruleName,
-            'symbol' => $violation->symbolPath->toCanonical(),
+            'symbol' => $violation->symbolPath->toString(),
             'priority' => $this->severityToPriority($violation->severity),
             'severity' => $this->severityToString($violation->severity),
             'description' => $violation->message,

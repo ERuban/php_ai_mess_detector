@@ -28,7 +28,7 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
     public function all(SymbolType $type): iterable
     {
         foreach ($this->symbolInfos as $info) {
-            if ($this->matchesType($info->symbolPath, $type)) {
+            if ($info->symbolPath->getType() === $type) {
                 yield $info;
             }
         }
@@ -121,15 +121,5 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
         }
 
         return $merged;
-    }
-
-    private function matchesType(SymbolPath $path, SymbolType $type): bool
-    {
-        return match ($type) {
-            SymbolType::Method => $path->member !== null && $path->type !== null,
-            SymbolType::Class_ => $path->type !== null && $path->member === null,
-            SymbolType::File => str_starts_with($path->toCanonical(), 'file:'),
-            SymbolType::Namespace_ => $path->namespace !== null && $path->type === null && $path->member === null,
-        };
     }
 }

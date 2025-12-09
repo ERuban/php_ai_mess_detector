@@ -27,9 +27,9 @@ final readonly class BaselineFilter implements ViolationFilterInterface
     public function shouldInclude(Violation $violation): bool
     {
         $hash = $this->hasher->hash($violation);
-        $file = $violation->location->file;
+        $canonical = $violation->symbolPath->toCanonical();
 
-        return !$this->baseline->contains($file, $hash);
+        return !$this->baseline->contains($canonical, $hash);
     }
 
     /**
@@ -38,18 +38,18 @@ final readonly class BaselineFilter implements ViolationFilterInterface
      *
      * @param list<Violation> $violations Current violations from analysis
      *
-     * @return array<string, list<\AiMessDetector\Baseline\BaselineEntry>> file => resolved entries
+     * @return array<string, list<\AiMessDetector\Baseline\BaselineEntry>> canonical => resolved entries
      */
     public function getResolvedFromBaseline(array $violations): array
     {
         $currentHashes = [];
 
         foreach ($violations as $violation) {
-            $file = $violation->location->file;
+            $canonical = $violation->symbolPath->toCanonical();
             $hash = $this->hasher->hash($violation);
 
-            $currentHashes[$file] ??= [];
-            $currentHashes[$file][] = $hash;
+            $currentHashes[$canonical] ??= [];
+            $currentHashes[$canonical][] = $hash;
         }
 
         return $this->baseline->diff($currentHashes);

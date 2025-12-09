@@ -37,8 +37,8 @@ final class BaselineWriterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable('2025-12-08T10:00:00+00:00'),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
@@ -56,7 +56,7 @@ final class BaselineWriterTest extends TestCase
         self::assertSame(1, $data['version']);
         self::assertSame('2025-12-08T10:00:00+00:00', $data['generated']);
         self::assertSame(1, $data['count']);
-        self::assertArrayHasKey('src/Foo.php', $data['violations']);
+        self::assertArrayHasKey('method:App\Foo::bar', $data['violations']);
     }
 
     public function testCreatesDirectoryIfNotExists(): void
@@ -80,8 +80,8 @@ final class BaselineWriterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
@@ -103,8 +103,8 @@ final class BaselineWriterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable('2025-12-08T10:00:00+00:00'),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'a1b2c3d4', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'a1b2c3d4'),
                 ],
             ],
         );
@@ -115,8 +115,8 @@ final class BaselineWriterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable('2025-12-08T11:00:00+00:00'),
             entries: [
-                'src/Bar.php' => [
-                    new BaselineEntry('size', 'e5f6g7h8', 10, 'App\Bar'),
+                'class:App\Bar' => [
+                    new BaselineEntry('size', 'e5f6g7h8'),
                 ],
             ],
         );
@@ -127,8 +127,8 @@ final class BaselineWriterTest extends TestCase
 
         $data = json_decode($content, true);
         self::assertSame('2025-12-08T11:00:00+00:00', $data['generated']);
-        self::assertArrayHasKey('src/Bar.php', $data['violations']);
-        self::assertArrayNotHasKey('src/Foo.php', $data['violations']);
+        self::assertArrayHasKey('class:App\Bar', $data['violations']);
+        self::assertArrayNotHasKey('method:App\Foo::bar', $data['violations']);
     }
 
     public function testWritesEmptyBaseline(): void

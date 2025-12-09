@@ -37,10 +37,10 @@ final class BaselineGeneratorTest extends TestCase
 
         $baseline = $this->generator->generate($violations);
 
-        self::assertSame(1, $baseline->version);
+        self::assertSame(2, $baseline->version);
         self::assertCount(1, $baseline->entries);
-        self::assertArrayHasKey('src/Foo.php', $baseline->entries);
-        self::assertCount(1, $baseline->entries['src/Foo.php']);
+        self::assertArrayHasKey('method:App\Foo::bar', $baseline->entries);
+        self::assertCount(1, $baseline->entries['method:App\Foo::bar']);
     }
 
     public function testGroupsViolationsByFile(): void
@@ -71,12 +71,13 @@ final class BaselineGeneratorTest extends TestCase
 
         $baseline = $this->generator->generate($violations);
 
-        self::assertCount(2, $baseline->entries);
-        self::assertCount(2, $baseline->entries['src/Foo.php']);
-        self::assertCount(1, $baseline->entries['src/Bar.php']);
+        self::assertCount(3, $baseline->entries);
+        self::assertCount(1, $baseline->entries['method:App\Foo::bar']);
+        self::assertCount(1, $baseline->entries['class:App\Foo']);
+        self::assertCount(1, $baseline->entries['method:App\Bar::baz']);
     }
 
-    public function testSortsEntriesByLine(): void
+    public function testSortsEntriesByRuleAndHash(): void
     {
         $violations = [
             new Violation(
@@ -87,16 +88,16 @@ final class BaselineGeneratorTest extends TestCase
                 severity: Severity::Warning,
             ),
             new Violation(
-                location: new Location('src/Foo.php', 10),
-                symbolPath: SymbolPath::forMethod('App', 'Foo', 'first'),
-                ruleName: 'complexity',
+                location: new Location('src/Foo.php', 50),
+                symbolPath: SymbolPath::forMethod('App', 'Foo', 'third'),
+                ruleName: 'coupling',
                 message: 'Test message',
                 severity: Severity::Warning,
             ),
             new Violation(
-                location: new Location('src/Foo.php', 30),
-                symbolPath: SymbolPath::forMethod('App', 'Foo', 'second'),
-                ruleName: 'complexity',
+                location: new Location('src/Foo.php', 10),
+                symbolPath: SymbolPath::forMethod('App', 'Foo', 'third'),
+                ruleName: 'size',
                 message: 'Test message',
                 severity: Severity::Warning,
             ),
@@ -104,10 +105,12 @@ final class BaselineGeneratorTest extends TestCase
 
         $baseline = $this->generator->generate($violations);
 
-        $entries = $baseline->entries['src/Foo.php'];
-        self::assertSame(10, $entries[0]->line);
-        self::assertSame(30, $entries[1]->line);
-        self::assertSame(50, $entries[2]->line);
+        // All violations are for the same method, so they're in the same key
+        // Sorted by rule name: complexity, coupling, size
+        $entries = $baseline->entries['method:App\Foo::third'];
+        self::assertSame('complexity', $entries[0]->rule);
+        self::assertSame('coupling', $entries[1]->rule);
+        self::assertSame('size', $entries[2]->rule);
     }
 
     public function testGeneratesEmptyBaselineForNoViolations(): void
@@ -132,7 +135,7 @@ final class BaselineGeneratorTest extends TestCase
 
         $baseline = $this->generator->generate($violations);
 
-        $entry = $baseline->entries['src/Foo.php'][0];
-        self::assertSame(1, $entry->line, 'Should default to line 1 when no line number');
+        $entry = $baseline->entries['ns:App'][0];
+        self::assertSame('namespace-size', $entry->rule);
     }
 }

@@ -42,8 +42,8 @@ final class BaselineFilterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', $hash, 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', $hash),
                 ],
             ],
         );
@@ -88,8 +88,8 @@ final class BaselineFilterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', 'different', 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', 'different'),
                 ],
             ],
         );
@@ -122,23 +122,24 @@ final class BaselineFilterTest extends TestCase
         $hash1 = $this->hasher->hash($violation1);
         $hash2 = $this->hasher->hash($violation2);
 
-        $entry1 = new BaselineEntry('complexity', $hash1, 45, 'App\Foo::bar');
-        $entry2 = new BaselineEntry('size', $hash2, 10, 'App\Foo');
+        $entry1 = new BaselineEntry('complexity', $hash1);
+        $entry2 = new BaselineEntry('size', $hash2);
 
         $baseline = new Baseline(
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [$entry1, $entry2],
+                'method:App\Foo::bar' => [$entry1],
+                'class:App\Foo' => [$entry2],
             ],
         );
 
         $filter = new BaselineFilter($baseline, $this->hasher);
         $resolved = $filter->getResolvedFromBaseline([$violation1]); // Only violation1, violation2 was fixed
 
-        self::assertArrayHasKey('src/Foo.php', $resolved);
-        self::assertCount(1, $resolved['src/Foo.php']);
-        self::assertSame('size', $resolved['src/Foo.php'][0]->rule);
+        self::assertArrayHasKey('class:App\Foo', $resolved);
+        self::assertCount(1, $resolved['class:App\Foo']);
+        self::assertSame('size', $resolved['class:App\Foo'][0]->rule);
     }
 
     public function testReturnsEmptyWhenNothingResolved(): void
@@ -157,8 +158,8 @@ final class BaselineFilterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', $hash, 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', $hash),
                 ],
             ],
         );
@@ -186,8 +187,8 @@ final class BaselineFilterTest extends TestCase
             version: 1,
             generated: new DateTimeImmutable(),
             entries: [
-                'src/Foo.php' => [
-                    new BaselineEntry('complexity', $hash, 45, 'App\Foo::bar'),
+                'method:App\Foo::bar' => [
+                    new BaselineEntry('complexity', $hash),
                 ],
             ],
         );

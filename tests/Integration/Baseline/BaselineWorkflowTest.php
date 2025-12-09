@@ -73,8 +73,9 @@ final class BaselineWorkflowTest extends TestCase
         $baseline = $generator->generate($violations);
 
         $this->assertSame(2, $baseline->count());
-        $this->assertArrayHasKey(__FILE__, $baseline->entries);
-        $this->assertCount(2, $baseline->entries[__FILE__]);
+        // Check that entries exist for both canonical paths
+        $this->assertArrayHasKey('method:App\Service\UserService::calculateDiscount', $baseline->entries);
+        $this->assertArrayHasKey('class:App\Service\UserService', $baseline->entries);
 
         // Step 2: Write baseline to file
         $writer = new BaselineWriter();
@@ -156,9 +157,9 @@ final class BaselineWorkflowTest extends TestCase
         $resolved = $filter->getResolvedFromBaseline($currentViolations);
 
         // Should detect that method2 was resolved
-        $this->assertArrayHasKey(__FILE__, $resolved);
-        $this->assertCount(1, $resolved[__FILE__]);
-        $this->assertSame('App\Service\UserService::method2', $resolved[__FILE__][0]->symbol);
+        $methodKey = 'method:App\Service\UserService::method2';
+        $this->assertArrayHasKey($methodKey, $resolved);
+        $this->assertCount(1, $resolved[$methodKey]);
     }
 
     public function testStableHashAcrossLineChanges(): void

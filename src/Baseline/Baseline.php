@@ -11,11 +11,13 @@ use DateTimeImmutable;
  *
  * Baseline contains a snapshot of known violations that should be ignored.
  * This allows introducing the tool into legacy projects without fixing all existing issues first.
+ *
+ * Version 2: Keys are canonical symbol paths (e.g., "class:App\\Service\\UserService")
  */
 final readonly class Baseline
 {
     /**
-     * @param array<string, list<BaselineEntry>> $entries file => entries
+     * @param array<string, list<BaselineEntry>> $entries canonical => entries
      */
     public function __construct(
         public int $version,
@@ -24,15 +26,15 @@ final readonly class Baseline
     ) {}
 
     /**
-     * Checks if baseline contains a violation with given hash in specified file.
+     * Checks if baseline contains a violation with given hash for specified canonical path.
      */
-    public function contains(string $file, string $hash): bool
+    public function contains(string $canonical, string $hash): bool
     {
-        if (!isset($this->entries[$file])) {
+        if (!isset($this->entries[$canonical])) {
             return false;
         }
 
-        foreach ($this->entries[$file] as $entry) {
+        foreach ($this->entries[$canonical] as $entry) {
             if ($entry->hash === $hash) {
                 return true;
             }
@@ -53,21 +55,21 @@ final readonly class Baseline
      * Returns violations that were in baseline but are not in current hashes.
      * Useful for tracking debt payoff progress.
      *
-     * @param array<string, list<string>> $currentHashes file => hashes
+     * @param array<string, list<string>> $currentHashes canonical => hashes
      *
-     * @return array<string, list<BaselineEntry>> file => resolved entries
+     * @return array<string, list<BaselineEntry>> canonical => resolved entries
      */
     public function diff(array $currentHashes): array
     {
         $resolved = [];
 
-        foreach ($this->entries as $file => $entries) {
-            $fileCurrentHashes = $currentHashes[$file] ?? [];
+        foreach ($this->entries as $canonical => $entries) {
+            $canonicalCurrentHashes = $currentHashes[$canonical] ?? [];
 
             foreach ($entries as $entry) {
-                if (!\in_array($entry->hash, $fileCurrentHashes, true)) {
-                    $resolved[$file] ??= [];
-                    $resolved[$file][] = $entry;
+                if (!\in_array($entry->hash, $canonicalCurrentHashes, true)) {
+                    $resolved[$canonical] ??= [];
+                    $resolved[$canonical][] = $entry;
                 }
             }
         }
@@ -76,23 +78,23 @@ final readonly class Baseline
     }
 
     /**
-     * Returns list of files in baseline that no longer exist.
+     * Returns list of canonical keys in baseline that no longer have corresponding symbols.
      *
-     * @param list<string> $existingFiles
+     * @param list<string> $existingCanonicals
      *
      * @return list<string>
      */
-    public function getStaleFiles(array $existingFiles): array
+    public function getStaleKeys(array $existingCanonicals): array
     {
-        $existingSet = array_flip($existingFiles);
-        $staleFiles = [];
+        $existingSet = array_flip($existingCanonicals);
+        $staleKeys = [];
 
-        foreach (array_keys($this->entries) as $file) {
-            if (!isset($existingSet[$file])) {
-                $staleFiles[] = $file;
+        foreach (array_keys($this->entries) as $canonical) {
+            if (!isset($existingSet[$canonical])) {
+                $staleKeys[] = $canonical;
             }
         }
 
-        return $staleFiles;
+        return $staleKeys;
     }
 }

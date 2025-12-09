@@ -64,6 +64,6 @@ $application->addCommands([
     $hookUninstallCommand,
     $hookStatusCommand,
 ]);
-$application->setDefaultCommand('analyze');
+// No default command - show help/list when run without arguments
 
 exit($application->run());

@@ -216,6 +216,7 @@ final class ContainerFactoryTest extends TestCase
 
         $expectedFormatters = [
             'text',
+            'text-verbose',
             'json',
             'checkstyle',
             'sarif',

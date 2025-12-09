@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Core\Violation;
 
+use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,32 +26,32 @@ final class SymbolPathTest extends TestCase
     {
         yield 'method with namespace' => [
             SymbolPath::forMethod('App\Service', 'UserService', 'calculateTotal'),
-            'App\Service\UserService::calculateTotal',
+            'method:App\Service\UserService::calculateTotal',
         ];
 
         yield 'method without namespace' => [
             SymbolPath::forMethod('', 'UserService', 'calculate'),
-            'UserService::calculate',
+            'method:UserService::calculate',
         ];
 
         yield 'class with namespace' => [
             SymbolPath::forClass('App\Service', 'UserService'),
-            'App\Service\UserService',
+            'class:App\Service\UserService',
         ];
 
         yield 'class without namespace' => [
             SymbolPath::forClass('', 'UserService'),
-            'UserService',
+            'class:UserService',
         ];
 
         yield 'namespace' => [
             SymbolPath::forNamespace('App\Service'),
-            'App\Service',
+            'ns:App\Service',
         ];
 
         yield 'empty namespace' => [
             SymbolPath::forNamespace(''),
-            '',
+            'ns:',
         ];
 
         yield 'file' => [
@@ -60,7 +61,12 @@ final class SymbolPathTest extends TestCase
 
         yield 'global function' => [
             SymbolPath::forGlobalFunction('', 'globalFunction'),
-            '::globalFunction',
+            'func::globalFunction',
+        ];
+
+        yield 'namespaced function' => [
+            SymbolPath::forGlobalFunction('App\Utils', 'helper'),
+            'func:App\Utils::helper',
         ];
     }
 
@@ -107,5 +113,114 @@ final class SymbolPathTest extends TestCase
         self::assertNull($symbolPath->namespace);
         self::assertNull($symbolPath->type);
         self::assertSame('myFunction', $symbolPath->member);
+    }
+
+    #[DataProvider('typeDataProvider')]
+    public function testGetType(SymbolPath $symbolPath, SymbolType $expected): void
+    {
+        self::assertSame($expected, $symbolPath->getType());
+    }
+
+    /**
+     * @return iterable<string, array{SymbolPath, SymbolType}>
+     */
+    public static function typeDataProvider(): iterable
+    {
+        yield 'method' => [
+            SymbolPath::forMethod('App\Service', 'UserService', 'calculate'),
+            SymbolType::Method,
+        ];
+
+        yield 'method without namespace' => [
+            SymbolPath::forMethod('', 'UserService', 'calculate'),
+            SymbolType::Method,
+        ];
+
+        yield 'class' => [
+            SymbolPath::forClass('App\Service', 'UserService'),
+            SymbolType::Class_,
+        ];
+
+        yield 'class without namespace' => [
+            SymbolPath::forClass('', 'UserService'),
+            SymbolType::Class_,
+        ];
+
+        yield 'namespace' => [
+            SymbolPath::forNamespace('App\Service'),
+            SymbolType::Namespace_,
+        ];
+
+        yield 'empty namespace' => [
+            SymbolPath::forNamespace(''),
+            SymbolType::Namespace_,
+        ];
+
+        yield 'file' => [
+            SymbolPath::forFile('src/test.php'),
+            SymbolType::File,
+        ];
+
+        yield 'global function' => [
+            SymbolPath::forGlobalFunction('', 'strlen'),
+            SymbolType::Function_,
+        ];
+
+        yield 'namespaced function' => [
+            SymbolPath::forGlobalFunction('App\Utils', 'helper'),
+            SymbolType::Function_,
+        ];
+    }
+
+    #[DataProvider('symbolNameDataProvider')]
+    public function testGetSymbolName(SymbolPath $symbolPath, ?string $expected): void
+    {
+        self::assertSame($expected, $symbolPath->getSymbolName());
+    }
+
+    /**
+     * @return iterable<string, array{SymbolPath, ?string}>
+     */
+    public static function symbolNameDataProvider(): iterable
+    {
+        yield 'method with namespace' => [
+            SymbolPath::forMethod('App\Service', 'UserService', 'calculate'),
+            'UserService::calculate',
+        ];
+
+        yield 'method without namespace' => [
+            SymbolPath::forMethod('', 'UserService', 'calculate'),
+            'UserService::calculate',
+        ];
+
+        yield 'class with namespace' => [
+            SymbolPath::forClass('App\Service', 'UserService'),
+            'UserService',
+        ];
+
+        yield 'class without namespace' => [
+            SymbolPath::forClass('', 'UserService'),
+            'UserService',
+        ];
+
+        yield 'namespace' => [
+            SymbolPath::forNamespace('App\Service'),
+            null,
+        ];
+
+        yield 'file' => [
+            SymbolPath::forFile('src/test.php'),
+            null,
+        ];
+
+        yield 'global function' => [
+            SymbolPath::forGlobalFunction('', 'strlen'),
+            'strlen',
+        ];
+
+        yield 'namespaced function' => [
+            SymbolPath::forGlobalFunction('App\Utils', 'helper'),
+            'helper',
+        ];
     }
 }

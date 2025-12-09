@@ -39,22 +39,20 @@ final class BaselineLoaderTest extends TestCase
     {
         $json = <<<'JSON'
         {
-            "version": 1,
+            "version": 2,
             "generated": "2025-12-08T10:00:00+00:00",
             "count": 2,
             "violations": {
-                "src/Foo.php": [
+                "method:App\\Foo::bar": [
                     {
                         "rule": "complexity",
-                        "hash": "a1b2c3d4",
-                        "line": 45,
-                        "symbol": "App\\Foo::bar"
-                    },
+                        "hash": "a1b2c3d4"
+                    }
+                ],
+                "class:App\\Foo": [
                     {
                         "rule": "size",
-                        "hash": "e5f6g7h8",
-                        "line": 10,
-                        "symbol": "App\\Foo"
+                        "hash": "e5f6g7h8"
                     }
                 ]
             }
@@ -66,10 +64,11 @@ final class BaselineLoaderTest extends TestCase
 
         $baseline = $this->loader->load($path);
 
-        self::assertSame(1, $baseline->version);
+        self::assertSame(2, $baseline->version);
         self::assertSame('2025-12-08T10:00:00+00:00', $baseline->generated->format('c'));
-        self::assertCount(1, $baseline->entries);
-        self::assertCount(2, $baseline->entries['src/Foo.php']);
+        self::assertCount(2, $baseline->entries);
+        self::assertCount(1, $baseline->entries['method:App\Foo::bar']);
+        self::assertCount(1, $baseline->entries['class:App\Foo']);
     }
 
     public function testThrowsWhenFileNotFound(): void
@@ -113,7 +112,7 @@ final class BaselineLoaderTest extends TestCase
     {
         $json = <<<'JSON'
         {
-            "version": 2,
+            "version": 99,
             "generated": "2025-12-08T10:00:00+00:00",
             "violations": {}
         }
@@ -123,7 +122,7 @@ final class BaselineLoaderTest extends TestCase
         file_put_contents($path, $json);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('Unsupported baseline version: 2');
+        $this->expectExceptionMessage('Unsupported baseline version: 99');
 
         $this->loader->load($path);
     }
@@ -132,7 +131,7 @@ final class BaselineLoaderTest extends TestCase
     {
         $json = <<<'JSON'
         {
-            "version": 1,
+            "version": 2,
             "violations": {}
         }
         JSON;
@@ -150,7 +149,7 @@ final class BaselineLoaderTest extends TestCase
     {
         $json = <<<'JSON'
         {
-            "version": 1,
+            "version": 2,
             "generated": "2025-12-08T10:00:00+00:00"
         }
         JSON;
@@ -168,7 +167,7 @@ final class BaselineLoaderTest extends TestCase
     {
         $json = <<<'JSON'
         {
-            "version": 1,
+            "version": 2,
             "generated": "2025-12-08T10:00:00+00:00",
             "count": 0,
             "violations": {}

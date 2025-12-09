@@ -26,26 +26,24 @@ final readonly class BaselineGenerator
         $entries = [];
 
         foreach ($violations as $violation) {
-            $file = $violation->location->file;
+            $canonical = $violation->symbolPath->toCanonical();
             $hash = $this->hasher->hash($violation);
 
-            $entries[$file] ??= [];
-            $entries[$file][] = new BaselineEntry(
+            $entries[$canonical] ??= [];
+            $entries[$canonical][] = new BaselineEntry(
                 rule: $violation->ruleName,
                 hash: $hash,
-                line: $violation->location->line ?? 1,
-                symbol: $violation->symbolPath->toCanonical(),
             );
         }
 
-        // Sort files and entries for deterministic output
+        // Sort keys and entries for deterministic output
         ksort($entries);
-        foreach ($entries as $file => $fileEntries) {
-            usort($entries[$file], fn(BaselineEntry $a, BaselineEntry $b) => $a->line <=> $b->line);
+        foreach ($entries as $key => $keyEntries) {
+            usort($entries[$key], fn(BaselineEntry $a, BaselineEntry $b) => $a->rule <=> $b->rule ?: $a->hash <=> $b->hash);
         }
 
         return new Baseline(
-            version: 1,
+            version: 2,
             generated: new DateTimeImmutable(),
             entries: $entries,
         );

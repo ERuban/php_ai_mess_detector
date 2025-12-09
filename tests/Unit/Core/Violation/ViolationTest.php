@@ -27,7 +27,7 @@ final class ViolationTest extends TestCase
         );
 
         self::assertSame(
-            'cyclomatic-complexity:App\Service\UserService::calculate',
+            'cyclomatic-complexity:method:App\Service\UserService::calculate',
             $violation->getFingerprint(),
         );
     }
@@ -43,7 +43,7 @@ final class ViolationTest extends TestCase
         );
 
         self::assertSame(
-            'class-size:App\Service\UserService',
+            'class-size:class:App\Service\UserService',
             $violation->getFingerprint(),
         );
     }
@@ -60,7 +60,7 @@ final class ViolationTest extends TestCase
         );
 
         self::assertSame(
-            'namespace-size:App\Service',
+            'namespace-size:ns:App\Service',
             $violation->getFingerprint(),
         );
     }
@@ -92,7 +92,7 @@ final class ViolationTest extends TestCase
         );
 
         self::assertSame(
-            'cyclomatic-complexity:::myFunction',
+            'cyclomatic-complexity:func::myFunction',
             $violation->getFingerprint(),
         );
     }

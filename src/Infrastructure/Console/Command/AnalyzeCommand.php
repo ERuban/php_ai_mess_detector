@@ -629,7 +629,7 @@ final class AnalyzeCommand extends Command
     }
 
     /**
-     * Handles stale baseline entries (files that no longer exist).
+     * Handles stale baseline entries (symbols that no longer exist).
      *
      * @param list<\AiMessDetector\Core\Violation\Violation> $violations
      *
@@ -642,24 +642,24 @@ final class AnalyzeCommand extends Command
         InputInterface $input,
         OutputInterface $output,
     ): bool {
-        $analyzedFiles = array_map(
-            fn($v) => $v->location->file,
+        $existingCanonicals = array_map(
+            fn($v) => $v->symbolPath->toCanonical(),
             $violations,
         );
-        $staleFiles = $baseline->getStaleFiles(array_values(array_unique($analyzedFiles)));
+        $staleKeys = $baseline->getStaleKeys(array_values(array_unique($existingCanonicals)));
 
-        if ($staleFiles === []) {
+        if ($staleKeys === []) {
             return true;
         }
 
         $staleCount = 0;
-        foreach ($staleFiles as $file) {
-            $staleCount += \count($baseline->entries[$file] ?? []);
+        foreach ($staleKeys as $key) {
+            $staleCount += \count($baseline->entries[$key] ?? []);
         }
 
         if ($input->getOption('baseline-ignore-stale')) {
             $output->writeln(\sprintf(
-                '<comment>Warning: Baseline contains %d stale entries (files no longer exist)</comment>',
+                '<comment>Warning: Baseline contains %d stale entries (symbols no longer exist)</comment>',
                 $staleCount,
             ));
             $output->writeln(\sprintf(
@@ -671,12 +671,12 @@ final class AnalyzeCommand extends Command
         }
 
         $output->writeln(\sprintf(
-            '<error>Error: Baseline contains %d stale entries (files no longer exist):</error>',
+            '<error>Error: Baseline contains %d stale entries (symbols no longer exist):</error>',
             $staleCount,
         ));
-        foreach ($staleFiles as $file) {
-            $count = \count($baseline->entries[$file] ?? []);
-            $output->writeln(\sprintf('  - %s (%d entries)', $file, $count));
+        foreach ($staleKeys as $key) {
+            $count = \count($baseline->entries[$key] ?? []);
+            $output->writeln(\sprintf('  - %s (%d entries)', $key, $count));
         }
         $output->writeln('');
         $output->writeln(\sprintf('Run `bin/aimd baseline:cleanup %s` to remove stale entries.', $baselinePath));

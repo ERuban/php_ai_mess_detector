@@ -448,7 +448,7 @@ final class SqliteStorage implements StorageInterface
     private function getTableAndColumn(SymbolPath|SymbolType $pathOrType): array
     {
         if ($pathOrType instanceof SymbolPath) {
-            $type = $this->getSymbolType($pathOrType);
+            $type = $pathOrType->getType();
         } else {
             $type = $pathOrType;
         }
@@ -457,37 +457,16 @@ final class SqliteStorage implements StorageInterface
             SymbolType::File => ['file_metrics fm JOIN files f ON fm.file_id = f.id', 'f.path'],
             SymbolType::Class_ => ['class_metrics', 'symbol_path'],
             SymbolType::Method => ['method_metrics', 'symbol_path'],
+            SymbolType::Function_ => ['method_metrics', 'symbol_path'], // Functions stored with methods
             SymbolType::Namespace_ => ['aggregated_metrics', 'scope'],
         };
     }
 
-    private function getSymbolType(SymbolPath $path): SymbolType
-    {
-        if ($path->filePath !== null) {
-            return SymbolType::File;
-        }
-
-        if ($path->member !== null && $path->type !== null) {
-            return SymbolType::Method;
-        }
-
-        if ($path->type !== null) {
-            return SymbolType::Class_;
-        }
-
-        return SymbolType::Namespace_;
-    }
-
     private function getStorageKey(SymbolPath $path): string
     {
+        // For file metrics, we use the raw file path (not canonical) for DB lookup
         if ($path->filePath !== null) {
             return $path->filePath;
-        }
-
-        $type = $this->getSymbolType($path);
-
-        if ($type === SymbolType::Namespace_) {
-            return 'namespace:' . $path->toCanonical();
         }
 
         return $path->toCanonical();

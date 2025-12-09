@@ -9,40 +9,31 @@ use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Reporting\Report;
 
 /**
- * Formats report as human-readable text output.
+ * Formats report as compact, parseable text output (one line per violation).
  *
- * Compatible with PHPMD text output format.
+ * Output format: file:line: severity[rule]: message (symbol)
+ *
+ * This format is:
+ * - Compatible with GCC/Clang error format
+ * - Parseable by grep, awk, cut and similar tools
+ * - Clickable in IDEs and terminals
+ *
+ * Use --format=text-verbose for human-readable multi-line output.
  */
 final class TextFormatter implements FormatterInterface
 {
-    private const HEADER = 'AI Mess Detector Report';
-    private const SEPARATOR_DOUBLE = '==================================================';
-    private const SEPARATOR_SINGLE = '--------------------------------------------------';
-
     public function format(Report $report): string
     {
         $lines = [];
 
-        // Header
-        $lines[] = self::HEADER;
-        $lines[] = self::SEPARATOR_DOUBLE;
-        $lines[] = '';
-
-        // Violations or empty message
-        if ($report->isEmpty()) {
-            $lines[] = 'No violations found.';
-            $lines[] = '';
-        } else {
-            $lines[] = 'Violations:';
-            $lines[] = '';
-
-            foreach ($report->violations as $violation) {
-                $lines = [...$lines, ...$this->formatViolation($violation)];
-            }
+        foreach ($report->violations as $violation) {
+            $lines[] = $this->formatViolation($violation);
         }
 
-        // Summary
-        $lines[] = self::SEPARATOR_SINGLE;
+        // Summary line at the end
+        if ($lines !== []) {
+            $lines[] = '';
+        }
         $lines[] = $this->formatSummary($report);
 
         return implode("\n", $lines);
@@ -53,42 +44,47 @@ final class TextFormatter implements FormatterInterface
         return 'text';
     }
 
-    /**
-     * @return list<string>
-     */
-    private function formatViolation(Violation $violation): array
+    private function formatViolation(Violation $violation): string
     {
+        $file = $violation->location->file;
+        $line = $violation->location->line;
         $severity = $this->formatSeverity($violation->severity);
-        $location = $violation->location->toString();
-        $symbol = $violation->symbolPath->toCanonical();
+        $rule = $violation->ruleName;
+        $message = $violation->message;
+        $symbol = $this->formatSymbol($violation);
 
-        $lines = [];
-        $lines[] = \sprintf('  [%s] %s', $severity, $location);
-        $lines[] = \sprintf('    %s', $symbol);
-        $lines[] = \sprintf('    Rule: %s', $violation->ruleName);
-        $lines[] = \sprintf('    %s', $violation->message);
-        $lines[] = '';
+        // Format: file:line: severity[rule]: message (symbol)
+        $location = $line !== null ? "{$file}:{$line}" : $file;
 
-        return $lines;
+        return \sprintf('%s: %s[%s]: %s%s', $location, $severity, $rule, $message, $symbol);
     }
 
     private function formatSeverity(Severity $severity): string
     {
         return match ($severity) {
-            Severity::Error => 'ERROR',
-            Severity::Warning => 'WARNING',
+            Severity::Error => 'error',
+            Severity::Warning => 'warning',
         };
+    }
+
+    private function formatSymbol(Violation $violation): string
+    {
+        $symbol = $violation->symbolPath->getSymbolName();
+
+        if ($symbol === null || $symbol === '') {
+            return '';
+        }
+
+        return " ({$symbol})";
     }
 
     private function formatSummary(Report $report): string
     {
         return \sprintf(
-            'Files: %d analyzed, %d skipped | Errors: %d | Warnings: %d | Time: %.2fs',
-            $report->filesAnalyzed,
-            $report->filesSkipped,
+            '%d error(s), %d warning(s) in %d file(s)',
             $report->errorCount,
             $report->warningCount,
-            $report->duration,
+            $report->filesAnalyzed,
         );
     }
 }

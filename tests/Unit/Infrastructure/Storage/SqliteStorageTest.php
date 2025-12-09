@@ -170,8 +170,8 @@ final class SqliteStorageTest extends TestCase
         $classMetrics = iterator_to_array($this->storage->allMetrics(SymbolType::Class_));
 
         $this->assertCount(2, $classMetrics);
-        $this->assertArrayHasKey('App\Foo', $classMetrics);
-        $this->assertArrayHasKey('App\Bar', $classMetrics);
+        $this->assertArrayHasKey('class:App\Foo', $classMetrics);
+        $this->assertArrayHasKey('class:App\Bar', $classMetrics);
     }
 
     public function testRemoveFileDeletesMetricsCascade(): void
