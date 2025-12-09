@@ -33,8 +33,8 @@ final readonly class SizeOptions implements HierarchicalRuleOptionsInterface
                 class: new ClassSizeOptions(enabled: false),
                 namespace: new NamespaceLevelOptions(
                     enabled: (bool) ($config['enabled'] ?? true),
-                    warning: (int) ($config['warningThreshold'] ?? 10),
-                    error: (int) ($config['errorThreshold'] ?? 15),
+                    warning: (int) ($config['warningThreshold'] ?? 15),
+                    error: (int) ($config['errorThreshold'] ?? 25),
                 ),
             );
         }

@@ -229,7 +229,7 @@ final class LcomRuleTest extends TestCase
 
         self::assertTrue($options->enabled);
         self::assertSame(2, $options->warning);
-        self::assertSame(4, $options->error);
+        self::assertSame(3, $options->error);
     }
 
     #[DataProvider('thresholdDataProvider')]

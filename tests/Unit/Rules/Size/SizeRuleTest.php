@@ -245,7 +245,8 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $metricBag = (new MetricBag())->with('classCount.sum', 12);
+        // 18 classes is above warning (15) but below error (25)
+        $metricBag = (new MetricBag())->with('classCount.sum', 18);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -260,8 +261,8 @@ final class SizeRuleTest extends TestCase
 
         self::assertCount(1, $violations);
         self::assertSame(Severity::Warning, $violations[0]->severity);
-        self::assertSame('Namespace has 12 classes', $violations[0]->message);
-        self::assertSame(12, $violations[0]->metricValue);
+        self::assertSame('Namespace has 18 classes', $violations[0]->message);
+        self::assertSame(18, $violations[0]->metricValue);
         self::assertSame('size', $violations[0]->ruleName);
         self::assertSame(RuleLevel::Namespace_, $violations[0]->level);
     }
@@ -273,7 +274,8 @@ final class SizeRuleTest extends TestCase
         $symbolPath = SymbolPath::forNamespace('App\Service');
         $namespaceInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 0);
 
-        $metricBag = (new MetricBag())->with('classCount.sum', 20);
+        // 30 classes is above error threshold (25)
+        $metricBag = (new MetricBag())->with('classCount.sum', 30);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -288,7 +290,7 @@ final class SizeRuleTest extends TestCase
 
         self::assertCount(1, $violations);
         self::assertSame(Severity::Error, $violations[0]->severity);
-        self::assertSame('Namespace has 20 classes', $violations[0]->message);
+        self::assertSame('Namespace has 30 classes', $violations[0]->message);
     }
 
     // Legacy analyze() method

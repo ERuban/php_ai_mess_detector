@@ -133,8 +133,8 @@ final class MaintainabilityRuleTest extends TestCase
         $symbolPath = SymbolPath::forMethod('App\Service', 'UserService', 'calculate');
         $methodInfo = new SymbolInfo($symbolPath, 'src/Service/UserService.php', 10);
 
-        // MI of 40 is below error threshold (50)
-        $metricBag = (new MetricBag())->with('mi', 40.0);
+        // MI of 15 is below error threshold (20) - very poor maintainability
+        $metricBag = (new MetricBag())->with('mi', 15.0);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -149,7 +149,7 @@ final class MaintainabilityRuleTest extends TestCase
 
         self::assertCount(1, $violations);
         self::assertSame(Severity::Error, $violations[0]->severity);
-        self::assertSame(40, $violations[0]->metricValue);
+        self::assertSame(15, $violations[0]->metricValue);
     }
 
     public function testAnalyzeNoViolationForHighMi(): void
@@ -228,7 +228,7 @@ final class MaintainabilityRuleTest extends TestCase
 
         self::assertTrue($options->enabled);
         self::assertSame(65.0, $options->warning);
-        self::assertSame(50.0, $options->error);
+        self::assertSame(20.0, $options->error);
     }
 
     #[DataProvider('thresholdDataProvider')]

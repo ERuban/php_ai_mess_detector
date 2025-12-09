@@ -10,17 +10,19 @@ use AiMessDetector\Core\Violation\Severity;
 /**
  * Options for InheritanceRule.
  *
- * DIT (Depth of Inheritance Tree) thresholds:
- * - DIT <= 4: normal
- * - DIT > 4: warning
- * - DIT > 6: error
+ * DIT (Depth of Inheritance Tree) thresholds based on Lorenz & Kidd research:
+ * - DIT <= 3: good inheritance design (no violation)
+ * - DIT = 4-5: moderate depth, review needed (warning)
+ * - DIT >= 6: deep hierarchy, likely design issue (error)
+ *
+ * Deep hierarchies increase coupling and reduce understandability.
  */
 final readonly class InheritanceOptions implements RuleOptionsInterface
 {
     public function __construct(
         public bool $enabled = true,
-        public int $warning = 5,
-        public int $error = 7,
+        public int $warning = 4,
+        public int $error = 6,
     ) {}
 
     /**
@@ -34,8 +36,8 @@ final readonly class InheritanceOptions implements RuleOptionsInterface
 
         return new self(
             enabled: (bool) ($config['enabled'] ?? true),
-            warning: (int) ($config['warning'] ?? 5),
-            error: (int) ($config['error'] ?? 7),
+            warning: (int) ($config['warning'] ?? 4),
+            error: (int) ($config['error'] ?? 6),
         );
     }
 

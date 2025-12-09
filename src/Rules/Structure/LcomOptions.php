@@ -10,17 +10,19 @@ use AiMessDetector\Core\Violation\Severity;
 /**
  * Options for LcomRule.
  *
- * LCOM (Lack of Cohesion of Methods) thresholds:
- * - LCOM = 1: perfectly cohesive (no violation)
- * - LCOM > 1: warning (class could be split)
- * - LCOM > 3: error (class does too much)
+ * LCOM4 (Lack of Cohesion of Methods) thresholds:
+ * - LCOM4 = 1: perfectly cohesive (no violation)
+ * - LCOM4 = 2: warning (class may have two responsibilities)
+ * - LCOM4 >= 3: error (class clearly does too much, should be split)
+ *
+ * Industry standard: LCOM4 >= 3 indicates serious cohesion problems.
  */
 final readonly class LcomOptions implements RuleOptionsInterface
 {
     public function __construct(
         public bool $enabled = true,
         public int $warning = 2,
-        public int $error = 4,
+        public int $error = 3,
     ) {}
 
     /**
@@ -35,7 +37,7 @@ final readonly class LcomOptions implements RuleOptionsInterface
         return new self(
             enabled: (bool) ($config['enabled'] ?? true),
             warning: (int) ($config['warning'] ?? 2),
-            error: (int) ($config['error'] ?? 4),
+            error: (int) ($config['error'] ?? 3),
         );
     }
 

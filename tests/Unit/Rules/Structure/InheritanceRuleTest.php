@@ -227,8 +227,8 @@ final class InheritanceRuleTest extends TestCase
         $options = new InheritanceOptions();
 
         self::assertTrue($options->enabled);
-        self::assertSame(5, $options->warning);
-        self::assertSame(7, $options->error);
+        self::assertSame(4, $options->warning);
+        self::assertSame(6, $options->error);
     }
 
     #[DataProvider('thresholdDataProvider')]
