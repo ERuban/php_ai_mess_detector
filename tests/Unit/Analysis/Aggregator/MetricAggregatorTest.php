@@ -7,10 +7,12 @@ namespace AiMessDetector\Tests\Unit\Analysis\Aggregator;
 use AiMessDetector\Analysis\Aggregator\MetricAggregator;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use AiMessDetector\Core\Violation\SymbolPath;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
 use AiMessDetector\Metrics\Size\ClassCountCollector;
 use AiMessDetector\Metrics\Size\LocCollector;
+use ArrayIterator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -260,6 +262,156 @@ final class MetricAggregatorTest extends TestCase
 
         self::assertSame(2, (int) $nsMetrics->get('classCount.sum'));
         self::assertSame(1, (int) $nsMetrics->get('interfaceCount.sum'));
+    }
+
+    #[Test]
+    public function itHandlesCollectorsWithNoDefinitions(): void
+    {
+        // Create a collector that returns no metric definitions
+        $collectorWithoutDefinitions = $this->createMock(MetricCollectorInterface::class);
+        $collectorWithoutDefinitions->method('getMetricDefinitions')->willReturn([]);
+        $collectorWithoutDefinitions->method('getName')->willReturn('empty');
+
+        $repository = new InMemoryMetricRepository();
+
+        // Add some data
+        $method1 = (new MetricBag())->with('test', 1);
+        $repository->add(
+            SymbolPath::forMethod('App', 'Service', 'method'),
+            $method1,
+            'test.php',
+            10,
+        );
+
+        $aggregator = new MetricAggregator([$collectorWithoutDefinitions]);
+        $aggregator->aggregate($repository);
+
+        // Should not crash, no class-level metrics should be added
+        $classMetrics = $repository->get(SymbolPath::forClass('App', 'Service'));
+        self::assertSame([], $classMetrics->all());
+    }
+
+    #[Test]
+    public function itSkipsAggregationForClassesWithoutMethods(): void
+    {
+        $repository = new InMemoryMetricRepository();
+
+        // Add only class without methods
+        $classMetrics = new MetricBag();
+        $repository->add(
+            SymbolPath::forClass('App\\Service', 'EmptyClass'),
+            $classMetrics,
+            'src/Service/EmptyClass.php',
+            1,
+        );
+
+        $aggregator = $this->createAggregator();
+        $aggregator->aggregate($repository);
+
+        // Should not have aggregated metrics since there are no methods
+        $classResult = $repository->get(SymbolPath::forClass('App\\Service', 'EmptyClass'));
+        // Original class metrics should be unchanged (no ccn.sum, etc.)
+        self::assertNull($classResult->get('ccn.sum'));
+    }
+
+    #[Test]
+    public function itHandlesEmptyNamespace(): void
+    {
+        $repository = new InMemoryMetricRepository();
+
+        // Add class in global namespace (empty namespace)
+        $method = (new MetricBag())->with('ccn', 5);
+        $repository->add(
+            SymbolPath::forMethod('', 'GlobalClass', 'method'),
+            $method,
+            'global.php',
+            10,
+        );
+
+        $aggregator = $this->createAggregator();
+        $aggregator->aggregate($repository);
+
+        // Should aggregate to class in empty namespace
+        $classMetrics = $repository->get(SymbolPath::forClass('', 'GlobalClass'));
+        self::assertSame(5, (int) $classMetrics->get('ccn.sum'));
+    }
+
+    #[Test]
+    public function itAcceptsIterableCollectors(): void
+    {
+        // Test with ArrayIterator instead of array
+        $collectors = new ArrayIterator([
+            new CyclomaticComplexityCollector(),
+            new LocCollector(),
+        ]);
+
+        $aggregator = new MetricAggregator($collectors);
+        $repository = new InMemoryMetricRepository();
+
+        // Add test data
+        $method = (new MetricBag())->with('ccn', 3);
+        $repository->add(
+            SymbolPath::forMethod('App', 'Test', 'method'),
+            $method,
+            'test.php',
+            10,
+        );
+
+        $aggregator->aggregate($repository);
+
+        // Should work same as with array
+        $classMetrics = $repository->get(SymbolPath::forClass('App', 'Test'));
+        self::assertSame(3, (int) $classMetrics->get('ccn.sum'));
+    }
+
+    #[Test]
+    public function itHandlesMultipleNamespaces(): void
+    {
+        $repository = new InMemoryMetricRepository();
+
+        // Namespace 1 with 2 classes
+        $method1 = (new MetricBag())->with('ccn', 5);
+        $repository->add(
+            SymbolPath::forMethod('App\\Service', 'ServiceA', 'execute'),
+            $method1,
+            'src/Service/ServiceA.php',
+            10,
+        );
+
+        $method2 = (new MetricBag())->with('ccn', 3);
+        $repository->add(
+            SymbolPath::forMethod('App\\Service', 'ServiceB', 'run'),
+            $method2,
+            'src/Service/ServiceB.php',
+            10,
+        );
+
+        // Namespace 2 with 1 class
+        $method3 = (new MetricBag())->with('ccn', 8);
+        $repository->add(
+            SymbolPath::forMethod('App\\Repository', 'UserRepo', 'find'),
+            $method3,
+            'src/Repository/UserRepo.php',
+            10,
+        );
+
+        $aggregator = $this->createAggregator();
+        $aggregator->aggregate($repository);
+
+        // Check namespace 1
+        $ns1Metrics = $repository->get(SymbolPath::forNamespace('App\\Service'));
+        self::assertSame(2, $ns1Metrics->get('symbolClassCount'));
+        self::assertSame(8, (int) $ns1Metrics->get('ccn.sum')); // 5 + 3
+
+        // Check namespace 2
+        $ns2Metrics = $repository->get(SymbolPath::forNamespace('App\\Repository'));
+        self::assertSame(1, $ns2Metrics->get('symbolClassCount'));
+        self::assertSame(8, (int) $ns2Metrics->get('ccn.sum'));
+
+        // Check project level
+        $projectMetrics = $repository->get(SymbolPath::forNamespace(''));
+        self::assertSame(3, $projectMetrics->get('symbolClassCount'));
+        self::assertSame(16, (int) $projectMetrics->get('ccn.sum')); // 8 + 8
     }
 
     private function createAggregator(): MetricAggregator
