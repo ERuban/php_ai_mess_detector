@@ -46,6 +46,9 @@ use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookInstallCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookStatusCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookUninstallCommand;
 use AiMessDetector\Infrastructure\Console\Progress\DelegatingProgressReporter;
 use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
@@ -588,6 +591,18 @@ final class ContainerFactory
                 new Reference(BaselineLoader::class),
                 new Reference(BaselineWriter::class),
             ])
+            ->setPublic(true);
+
+        // HookInstallCommand (no dependencies)
+        $container->register(HookInstallCommand::class)
+            ->setPublic(true);
+
+        // HookUninstallCommand (no dependencies)
+        $container->register(HookUninstallCommand::class)
+            ->setPublic(true);
+
+        // HookStatusCommand (no dependencies)
+        $container->register(HookStatusCommand::class)
             ->setPublic(true);
     }
 }

@@ -8,6 +8,9 @@ namespace AiMessDetector;
 use AiMessDetector\Infrastructure\Console\Application;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookInstallCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookStatusCommand;
+use AiMessDetector\Infrastructure\Console\Command\HookUninstallCommand;
 use AiMessDetector\Infrastructure\DependencyInjection\ContainerFactory;
 
 // Find autoloader
@@ -41,10 +44,22 @@ $container = $containerFactory->create();
 $analyzeCommand = $container->get(AnalyzeCommand::class);
 /** @var BaselineCleanupCommand $baselineCleanupCommand */
 $baselineCleanupCommand = $container->get(BaselineCleanupCommand::class);
+/** @var HookInstallCommand $hookInstallCommand */
+$hookInstallCommand = $container->get(HookInstallCommand::class);
+/** @var HookUninstallCommand $hookUninstallCommand */
+$hookUninstallCommand = $container->get(HookUninstallCommand::class);
+/** @var HookStatusCommand $hookStatusCommand */
+$hookStatusCommand = $container->get(HookStatusCommand::class);
 
 // Create and run application
 $application = new Application();
-$application->addCommands([$analyzeCommand, $baselineCleanupCommand]);
-$application->setDefaultCommand('analyze', true);
+$application->addCommands([
+    $analyzeCommand,
+    $baselineCleanupCommand,
+    $hookInstallCommand,
+    $hookUninstallCommand,
+    $hookStatusCommand,
+]);
+$application->setDefaultCommand('analyze');
 
 exit($application->run());
