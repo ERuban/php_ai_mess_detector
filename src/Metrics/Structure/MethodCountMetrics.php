@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AiMessDetector\Metrics\Structure;
 
 /**
- * Value object holding method count metrics for a class.
+ * Value object holding method count and property count metrics for a class.
  *
  * Note: This is mutable during collection phase, but treated as immutable after.
  */
@@ -17,6 +17,13 @@ final class MethodCountMetrics
     public int $methodCountPrivate = 0;
     public int $getterCount = 0;
     public int $setterCount = 0;
+
+    // Property count metrics
+    public int $propertyCount = 0;
+    public int $propertyCountPublic = 0;
+    public int $propertyCountProtected = 0;
+    public int $propertyCountPrivate = 0;
+    public int $promotedPropertyCount = 0;
 
     public function __construct(
         public readonly ?string $namespace = null,
@@ -30,5 +37,24 @@ final class MethodCountMetrics
     public function methodCount(): int
     {
         return $this->methodCountPublic + $this->methodCountProtected + $this->methodCountPrivate;
+    }
+
+    /**
+     * Add a property to the metrics.
+     */
+    public function addProperty(int $visibility, bool $isPromoted = false): void
+    {
+        $this->propertyCount++;
+
+        match ($visibility) {
+            \PhpParser\Node\Stmt\Class_::MODIFIER_PUBLIC => $this->propertyCountPublic++,
+            \PhpParser\Node\Stmt\Class_::MODIFIER_PROTECTED => $this->propertyCountProtected++,
+            \PhpParser\Node\Stmt\Class_::MODIFIER_PRIVATE => $this->propertyCountPrivate++,
+            default => $this->propertyCountPublic++,
+        };
+
+        if ($isPromoted) {
+            $this->promotedPropertyCount++;
+        }
     }
 }

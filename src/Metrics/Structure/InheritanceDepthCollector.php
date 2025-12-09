@@ -133,6 +133,9 @@ final class InheritanceDepthCollector extends AbstractCollector implements Class
         foreach ($classParents as $classFqn => $parentFqn) {
             $dit = $this->calculateDit($classFqn, $classParents);
             $bag = $bag->with(self::METRIC_DIT . ':' . $classFqn, $dit);
+
+            // Note: Parent information is stored in dependency graph as DependencyType::Extends
+            // NocCollector will use that information for NOC calculation
         }
 
         return $bag;
@@ -152,6 +155,9 @@ final class InheritanceDepthCollector extends AbstractCollector implements Class
             $dit = $this->calculateDit($classFqn, $classParents);
 
             $bag = (new MetricBag())->with(self::METRIC_DIT, $dit);
+
+            // Note: Parent information is stored in dependency graph as DependencyType::Extends
+            // NocCollector will use that information for NOC calculation
 
             $result[] = new ClassWithMetrics(
                 namespace: $info->namespace,

@@ -42,7 +42,7 @@ final class CouplingCollectorTest extends TestCase
     #[Test]
     public function provides_returnsCouplingMetrics(): void
     {
-        self::assertSame(['ca', 'ce', 'instability'], $this->collector->provides());
+        self::assertSame(['ca', 'ce', 'cbo', 'instability'], $this->collector->provides());
     }
 
     #[Test]
@@ -180,6 +180,107 @@ final class CouplingCollectorTest extends TestCase
 
         self::assertSame(0, $metrics->get('ca'));
         self::assertSame(1, $metrics->get('ce'));
+    }
+
+    #[Test]
+    public function calculate_computesCbo(): void
+    {
+        // App\Service has Ca = 1 (App\Controller depends on it)
+        // App\Service has Ce = 2 (depends on Vendor\A and Vendor\B)
+        // CBO = Ca + Ce = 1 + 2 = 3
+        $deps = [
+            $this->dep('App\\Controller', 'App\\Service'),
+            $this->dep('App\\Service', 'Vendor\\A'),
+            $this->dep('App\\Service', 'Vendor\\B'),
+        ];
+
+        $graph = $this->graphBuilder->build($deps);
+        $repository = new InMemoryMetricRepository();
+
+        $this->collector->calculate($graph, $repository);
+
+        $servicePath = SymbolPath::forClass('App', 'Service');
+        $serviceMetrics = $repository->get($servicePath);
+
+        self::assertSame(1, $serviceMetrics->get('ca'));
+        self::assertSame(2, $serviceMetrics->get('ce'));
+        self::assertSame(3, $serviceMetrics->get('cbo'));
+    }
+
+    #[Test]
+    public function calculate_cboZeroForIsolatedClass(): void
+    {
+        // Class with no dependencies
+        $deps = [
+            $this->dep('App\\Foo', 'App\\Bar'),
+        ];
+
+        $graph = $this->graphBuilder->build($deps);
+        $repository = new InMemoryMetricRepository();
+
+        $this->collector->calculate($graph, $repository);
+
+        // Create an isolated class (only for testing - normally it would not appear in graph)
+        // Instead, test Bar which only has incoming dependency
+        $barPath = SymbolPath::forClass('App', 'Bar');
+        $barMetrics = $repository->get($barPath);
+
+        self::assertSame(1, $barMetrics->get('ca'));
+        self::assertSame(0, $barMetrics->get('ce'));
+        self::assertSame(1, $barMetrics->get('cbo'));
+    }
+
+    #[Test]
+    public function calculate_cboHighForHighlyCoupledClass(): void
+    {
+        // App\Service has high coupling
+        // Ca = 3 (App\A, App\B, App\C depend on it)
+        // Ce = 4 (depends on Vendor\W, Vendor\X, Vendor\Y, Vendor\Z)
+        // CBO = 3 + 4 = 7
+        $deps = [
+            $this->dep('App\\A', 'App\\Service'),
+            $this->dep('App\\B', 'App\\Service'),
+            $this->dep('App\\C', 'App\\Service'),
+            $this->dep('App\\Service', 'Vendor\\W'),
+            $this->dep('App\\Service', 'Vendor\\X'),
+            $this->dep('App\\Service', 'Vendor\\Y'),
+            $this->dep('App\\Service', 'Vendor\\Z'),
+        ];
+
+        $graph = $this->graphBuilder->build($deps);
+        $repository = new InMemoryMetricRepository();
+
+        $this->collector->calculate($graph, $repository);
+
+        $servicePath = SymbolPath::forClass('App', 'Service');
+        $serviceMetrics = $repository->get($servicePath);
+
+        self::assertSame(3, $serviceMetrics->get('ca'));
+        self::assertSame(4, $serviceMetrics->get('ce'));
+        self::assertSame(7, $serviceMetrics->get('cbo'));
+    }
+
+    #[Test]
+    public function calculate_computesCboForNamespace(): void
+    {
+        // App namespace has Ca = 0, Ce = 2
+        // CBO = 2
+        $deps = [
+            $this->dep('App\\Foo', 'Vendor\\Bar'),
+            $this->dep('App\\Baz', 'Vendor\\Qux'),
+        ];
+
+        $graph = $this->graphBuilder->build($deps);
+        $repository = new InMemoryMetricRepository();
+
+        $this->collector->calculate($graph, $repository);
+
+        $appNsPath = SymbolPath::forNamespace('App');
+        $appNsMetrics = $repository->get($appNsPath);
+
+        self::assertSame(0, $appNsMetrics->get('ca'));
+        self::assertSame(2, $appNsMetrics->get('ce'));
+        self::assertSame(2, $appNsMetrics->get('cbo'));
     }
 
     private function dep(string $source, string $target): Dependency

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Coupling;
 
+use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\HierarchicalRuleInterface;
 use AiMessDetector\Core\Rule\RuleCategory;
@@ -11,6 +12,7 @@ use AiMessDetector\Core\Rule\RuleLevel;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
 use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\Location;
+use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\Violation;
 use AiMessDetector\Rules\AbstractRule;
 use InvalidArgumentException;
@@ -31,6 +33,7 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
     private const string METRIC_INSTABILITY = 'instability';
     private const string METRIC_CA = 'ca';
     private const string METRIC_CE = 'ce';
+    private const string METRIC_CBO = 'cbo';
 
     public function __construct(
         RuleOptionsInterface $options,
@@ -63,7 +66,7 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
      */
     public function requires(): array
     {
-        return [self::METRIC_INSTABILITY, self::METRIC_CA, self::METRIC_CE];
+        return [self::METRIC_INSTABILITY, self::METRIC_CA, self::METRIC_CE, self::METRIC_CBO];
     }
 
     /**
@@ -134,6 +137,10 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
             'coupling-class-error' => 'class.max_instability_error',
             'coupling-ns-warning' => 'namespace.max_instability_warning',
             'coupling-ns-error' => 'namespace.max_instability_error',
+            'cbo-class-warning' => 'class.cbo_warning_threshold',
+            'cbo-class-error' => 'class.cbo_error_threshold',
+            'cbo-ns-warning' => 'namespace.cbo_warning_threshold',
+            'cbo-ns-error' => 'namespace.cbo_error_threshold',
         ];
     }
 
@@ -151,6 +158,18 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
 
         foreach ($context->metrics->all(SymbolType::Class_) as $classInfo) {
             $metrics = $context->metrics->get($classInfo->symbolPath);
+
+            // Check CBO
+            $cbo = $metrics->get(self::METRIC_CBO);
+            if ($cbo !== null) {
+                $cboValue = (int) $cbo;
+                $cboViolation = $this->checkCbo($cboValue, $classInfo, $metrics, $classOptions);
+                if ($cboViolation !== null) {
+                    $violations[] = $cboViolation;
+                }
+            }
+
+            // Check Instability
             $instability = $metrics->get(self::METRIC_INSTABILITY);
 
             if ($instability === null) {
@@ -198,6 +217,18 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
 
         foreach ($context->metrics->all(SymbolType::Namespace_) as $nsInfo) {
             $metrics = $context->metrics->get($nsInfo->symbolPath);
+
+            // Check CBO
+            $cbo = $metrics->get(self::METRIC_CBO);
+            if ($cbo !== null) {
+                $cboValue = (int) $cbo;
+                $cboViolation = $this->checkCbo($cboValue, $nsInfo, $metrics, $namespaceOptions);
+                if ($cboViolation !== null) {
+                    $violations[] = $cboViolation;
+                }
+            }
+
+            // Check Instability
             $instability = $metrics->get(self::METRIC_INSTABILITY);
 
             if ($instability === null) {
@@ -229,5 +260,62 @@ final class CouplingRule extends AbstractRule implements HierarchicalRuleInterfa
         }
 
         return $violations;
+    }
+
+    /**
+     * Checks CBO (Coupling Between Objects) threshold for a symbol.
+     */
+    private function checkCbo(
+        int $cbo,
+        \AiMessDetector\Core\Symbol\SymbolInfo $symbolInfo,
+        MetricBag $metrics,
+        ClassCouplingOptions|NamespaceCouplingOptions $options,
+    ): ?Violation {
+        $ca = (int) ($metrics->get(self::METRIC_CA) ?? 0);
+        $ce = (int) ($metrics->get(self::METRIC_CE) ?? 0);
+
+        // Namespace has type=null, class has type=<ClassName>
+        $isNamespace = $symbolInfo->symbolPath->type === null && $symbolInfo->symbolPath->member === null;
+        $symbolType = $isNamespace ? 'Namespace' : 'Class';
+
+        if ($cbo > $options->cboErrorThreshold) {
+            return new Violation(
+                location: new Location($symbolInfo->file, $symbolInfo->line),
+                symbolPath: $symbolInfo->symbolPath,
+                ruleName: $this->getName(),
+                message: \sprintf(
+                    '%s has CBO (Coupling Between Objects) of %d (Ca=%d, Ce=%d), exceeds threshold of %d',
+                    $symbolType,
+                    $cbo,
+                    $ca,
+                    $ce,
+                    $options->cboErrorThreshold,
+                ),
+                severity: Severity::Error,
+                metricValue: (float) $cbo,
+                level: $isNamespace ? RuleLevel::Namespace_ : RuleLevel::Class_,
+            );
+        }
+
+        if ($cbo > $options->cboWarningThreshold) {
+            return new Violation(
+                location: new Location($symbolInfo->file, $symbolInfo->line),
+                symbolPath: $symbolInfo->symbolPath,
+                ruleName: $this->getName(),
+                message: \sprintf(
+                    '%s has CBO (Coupling Between Objects) of %d (Ca=%d, Ce=%d), exceeds threshold of %d',
+                    $symbolType,
+                    $cbo,
+                    $ca,
+                    $ce,
+                    $options->cboWarningThreshold,
+                ),
+                severity: Severity::Warning,
+                metricValue: (float) $cbo,
+                level: $isNamespace ? RuleLevel::Namespace_ : RuleLevel::Class_,
+            );
+        }
+
+        return null;
     }
 }

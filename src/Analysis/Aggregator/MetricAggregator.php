@@ -115,6 +115,12 @@ final class MetricAggregator
             // Apply aggregation strategies and create MetricBag for class
             $classBag = $this->applyAggregations($metricValues, $methodDefinitions, SymbolLevel::Class_);
 
+            // Add WMC alias (WMC = ccn.sum)
+            $ccnSum = $classBag->get('ccn.sum');
+            if ($ccnSum !== null) {
+                $classBag = $classBag->with('wmc', $ccnSum);
+            }
+
             // Add method symbol count for class-level rules (distinct from methodCount quality metric)
             $classBag = $classBag->with('symbolMethodCount', \count($methodInfos));
 

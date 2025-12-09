@@ -8,6 +8,7 @@ use AiMessDetector\Analysis\Analyzer;
 use AiMessDetector\Analysis\AnalyzerInterface;
 use AiMessDetector\Analysis\Collector\CompositeCollector;
 use AiMessDetector\Analysis\Dependency\DependencyCollector;
+use AiMessDetector\Analysis\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
@@ -46,6 +47,7 @@ use AiMessDetector\Infrastructure\Cache\CacheInterface;
 use AiMessDetector\Infrastructure\Cache\CacheKeyGenerator;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Command\GraphExportCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookInstallCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookStatusCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookUninstallCommand;
@@ -63,6 +65,7 @@ use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector;
 use AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector;
+use AiMessDetector\Metrics\Complexity\NpathComplexityCollector;
 use AiMessDetector\Metrics\Coupling\AbstractnessCollector;
 use AiMessDetector\Metrics\Coupling\CouplingCollector;
 use AiMessDetector\Metrics\Coupling\DistanceCollector;
@@ -84,14 +87,20 @@ use AiMessDetector\Rules\Complexity\CognitiveComplexityOptions;
 use AiMessDetector\Rules\Complexity\CognitiveComplexityRule;
 use AiMessDetector\Rules\Complexity\ComplexityOptions;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
+use AiMessDetector\Rules\Complexity\NpathComplexityOptions;
+use AiMessDetector\Rules\Complexity\NpathComplexityRule;
 use AiMessDetector\Rules\Maintainability\MaintainabilityOptions;
 use AiMessDetector\Rules\Maintainability\MaintainabilityRule;
+use AiMessDetector\Rules\Size\PropertyCountOptions;
+use AiMessDetector\Rules\Size\PropertyCountRule;
 use AiMessDetector\Rules\Size\SizeOptions;
 use AiMessDetector\Rules\Size\SizeRule;
 use AiMessDetector\Rules\Structure\InheritanceOptions;
 use AiMessDetector\Rules\Structure\InheritanceRule;
 use AiMessDetector\Rules\Structure\LcomOptions;
 use AiMessDetector\Rules\Structure\LcomRule;
+use AiMessDetector\Rules\Structure\WmcOptions;
+use AiMessDetector\Rules\Structure\WmcRule;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -328,6 +337,9 @@ final class ContainerFactory
         $container->register(CognitiveComplexityCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
+        $container->register(NpathComplexityCollector::class)
+            ->addTag(CollectorCompilerPass::TAG);
+
         $container->register(ClassCountCollector::class)
             ->addTag(CollectorCompilerPass::TAG);
 
@@ -434,6 +446,17 @@ final class ContainerFactory
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
 
+        // NpathComplexityRule (hierarchical: method + class levels)
+        $container->register('aimd.rule.npath.options', NpathComplexityOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([NpathComplexityRule::NAME, NpathComplexityOptions::class])
+            ->setLazy(true);
+
+        $container->register(NpathComplexityRule::class)
+            ->setArguments([new Reference('aimd.rule.npath.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
         // SizeRule (hierarchical: class + namespace levels)
         $container->register('aimd.rule.size.options', SizeOptions::class)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
@@ -475,6 +498,28 @@ final class ContainerFactory
 
         $container->register(InheritanceRule::class)
             ->setArguments([new Reference('aimd.rule.inheritance.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // WmcRule (class level)
+        $container->register('aimd.rule.wmc.options', WmcOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([WmcRule::NAME, WmcOptions::class])
+            ->setLazy(true);
+
+        $container->register(WmcRule::class)
+            ->setArguments([new Reference('aimd.rule.wmc.options')])
+            ->addTag(RuleCompilerPass::TAG)
+            ->setLazy(true);
+
+        // PropertyCountRule (class level)
+        $container->register('aimd.rule.propertyCount.options', PropertyCountOptions::class)
+            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
+            ->setArguments([PropertyCountRule::NAME, PropertyCountOptions::class])
+            ->setLazy(true);
+
+        $container->register(PropertyCountRule::class)
+            ->setArguments([new Reference('aimd.rule.propertyCount.options')])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
     }
@@ -616,6 +661,19 @@ final class ContainerFactory
 
         // HookStatusCommand (no dependencies)
         $container->register(HookStatusCommand::class)
+            ->setPublic(true);
+
+        // GraphExportCommand
+        $container->register(DependencyGraphBuilder::class);
+
+        $container->register(GraphExportCommand::class)
+            ->setArguments([
+                new Reference(FileDiscoveryInterface::class),
+                new Reference(FileParserInterface::class),
+                new Reference(DependencyCollectorInterface::class),
+                new Reference(DependencyGraphBuilder::class),
+                new Reference(DelegatingLogger::class),
+            ])
             ->setPublic(true);
     }
 }

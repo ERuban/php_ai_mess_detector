@@ -16,7 +16,7 @@ use PhpParser\Node;
 use SplFileInfo;
 
 /**
- * Collects method count metrics for classes.
+ * Collects method count and property count metrics for classes.
  *
  * Metrics per class:
  * - methodCount: methods excluding getters/setters
@@ -26,6 +26,11 @@ use SplFileInfo;
  * - methodCountPrivate: private methods (excluding getters/setters)
  * - getterCount: getter methods (get*, is*, has*)
  * - setterCount: setter methods (set*)
+ * - propertyCount: total number of properties
+ * - propertyCountPublic: public properties
+ * - propertyCountProtected: protected properties
+ * - propertyCountPrivate: private properties
+ * - promotedPropertyCount: constructor promoted properties (PHP 8+)
  *
  * Anonymous classes are ignored.
  */
@@ -40,6 +45,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
     private const METRIC_METHOD_COUNT_PRIVATE = 'methodCountPrivate';
     private const METRIC_GETTER_COUNT = 'getterCount';
     private const METRIC_SETTER_COUNT = 'setterCount';
+    private const METRIC_PROPERTY_COUNT = 'propertyCount';
+    private const METRIC_PROPERTY_COUNT_PUBLIC = 'propertyCountPublic';
+    private const METRIC_PROPERTY_COUNT_PROTECTED = 'propertyCountProtected';
+    private const METRIC_PROPERTY_COUNT_PRIVATE = 'propertyCountPrivate';
+    private const METRIC_PROMOTED_PROPERTY_COUNT = 'promotedPropertyCount';
 
     public function __construct()
     {
@@ -64,6 +74,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
             self::METRIC_METHOD_COUNT_PRIVATE,
             self::METRIC_GETTER_COUNT,
             self::METRIC_SETTER_COUNT,
+            self::METRIC_PROPERTY_COUNT,
+            self::METRIC_PROPERTY_COUNT_PUBLIC,
+            self::METRIC_PROPERTY_COUNT_PROTECTED,
+            self::METRIC_PROPERTY_COUNT_PRIVATE,
+            self::METRIC_PROMOTED_PROPERTY_COUNT,
         ];
     }
 
@@ -84,7 +99,12 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 ->with(self::METRIC_METHOD_COUNT_PROTECTED . ':' . $classFqn, $metrics->methodCountProtected)
                 ->with(self::METRIC_METHOD_COUNT_PRIVATE . ':' . $classFqn, $metrics->methodCountPrivate)
                 ->with(self::METRIC_GETTER_COUNT . ':' . $classFqn, $metrics->getterCount)
-                ->with(self::METRIC_SETTER_COUNT . ':' . $classFqn, $metrics->setterCount);
+                ->with(self::METRIC_SETTER_COUNT . ':' . $classFqn, $metrics->setterCount)
+                ->with(self::METRIC_PROPERTY_COUNT . ':' . $classFqn, $metrics->propertyCount)
+                ->with(self::METRIC_PROPERTY_COUNT_PUBLIC . ':' . $classFqn, $metrics->propertyCountPublic)
+                ->with(self::METRIC_PROPERTY_COUNT_PROTECTED . ':' . $classFqn, $metrics->propertyCountProtected)
+                ->with(self::METRIC_PROPERTY_COUNT_PRIVATE . ':' . $classFqn, $metrics->propertyCountPrivate)
+                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT . ':' . $classFqn, $metrics->promotedPropertyCount);
         }
 
         return $bag;
@@ -107,7 +127,12 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 ->with(self::METRIC_METHOD_COUNT_PROTECTED, $metrics->methodCountProtected)
                 ->with(self::METRIC_METHOD_COUNT_PRIVATE, $metrics->methodCountPrivate)
                 ->with(self::METRIC_GETTER_COUNT, $metrics->getterCount)
-                ->with(self::METRIC_SETTER_COUNT, $metrics->setterCount);
+                ->with(self::METRIC_SETTER_COUNT, $metrics->setterCount)
+                ->with(self::METRIC_PROPERTY_COUNT, $metrics->propertyCount)
+                ->with(self::METRIC_PROPERTY_COUNT_PUBLIC, $metrics->propertyCountPublic)
+                ->with(self::METRIC_PROPERTY_COUNT_PROTECTED, $metrics->propertyCountProtected)
+                ->with(self::METRIC_PROPERTY_COUNT_PRIVATE, $metrics->propertyCountPrivate)
+                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT, $metrics->promotedPropertyCount);
 
             $result[] = new ClassWithMetrics(
                 namespace: $metrics->namespace,
@@ -172,6 +197,31 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
             ),
             new MetricDefinition(
                 name: self::METRIC_SETTER_COUNT,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_PROPERTY_COUNT,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_PROPERTY_COUNT_PUBLIC,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_PROPERTY_COUNT_PROTECTED,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_PROPERTY_COUNT_PRIVATE,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_PROMOTED_PROPERTY_COUNT,
                 collectedAt: SymbolLevel::Class_,
                 aggregations: $aggregations,
             ),

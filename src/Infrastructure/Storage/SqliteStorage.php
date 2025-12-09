@@ -303,7 +303,7 @@ final class SqliteStorage implements StorageInterface
     public function getDependencies(string $class): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT to_class as to, type FROM dependencies WHERE from_class = :class',
+            'SELECT to_class as "to", type FROM dependencies WHERE from_class = :class',
         );
         $stmt->execute(['class' => $class]);
 
@@ -314,7 +314,7 @@ final class SqliteStorage implements StorageInterface
     public function getDependents(string $class): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT from_class as from, type FROM dependencies WHERE to_class = :class',
+            'SELECT from_class as "from", type FROM dependencies WHERE to_class = :class',
         );
         $stmt->execute(['class' => $class]);
 
@@ -327,7 +327,7 @@ final class SqliteStorage implements StorageInterface
      */
     public function getAllDependencies(): iterable
     {
-        $stmt = $this->pdo->query('SELECT from_class as from, to_class as to, type FROM dependencies');
+        $stmt = $this->pdo->query('SELECT from_class as "from", to_class as "to", type FROM dependencies');
 
         if ($stmt === false) {
             return;

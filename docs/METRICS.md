@@ -1008,6 +1008,516 @@ new MetricDefinition(
 
 ---
 
+## Коллектор: WMC (Weighted Methods per Class)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `wmc` |
+| Provides | `wmc` |
+
+### Описание
+
+WMC (Weighted Methods per Class) — метрика, измеряющая сложность класса как сумму сложностей его методов. В отличие от простого подсчёта методов, WMC учитывает внутреннюю сложность каждого метода.
+
+### Формула
+
+```
+WMC = Σ CCN(method_i)
+
+Где CCN — Cyclomatic Complexity каждого метода
+```
+
+### Отличия от Method Count
+
+| Метрика | Что считает | Пример |
+|---------|-------------|--------|
+| Method Count | Количество методов | 10 методов = 10 |
+| WMC | Сумму сложностей методов | 10 методов × CCN=5 = 50 |
+
+### Интерпретация
+
+| WMC | Интерпретация |
+|-----|---------------|
+| 0-20 | Простой класс |
+| 20-50 | Средняя сложность |
+| 50-100 | Сложный класс |
+| > 100 | Очень сложный класс, рефакторинг необходим |
+
+### Почему это важно
+
+1. **Тестируемость** — чем выше WMC, тем сложнее протестировать класс полностью
+2. **Понятность** — высокий WMC = много сложной логики в одном классе
+3. **SRP нарушение** — высокий WMC часто означает, что класс делает слишком много
+4. **Рефакторинг** — высокий WMC подсказывает, где нужно разбить класс
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'wmc',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Sum, Average, Max],
+        SymbolLevel::Project->value => [Sum, Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: CBO (Coupling Between Objects)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `cbo` |
+| Provides | `cbo` |
+
+### Описание
+
+CBO (Coupling Between Objects) — метрика связанности класса, измеряющая количество других классов, с которыми класс связан через:
+- Наследование
+- Использование типов в сигнатурах методов (параметры, возвращаемые типы)
+- Обращения к свойствам и методам других классов
+
+### Формула
+
+```
+CBO = количество уникальных классов, с которыми класс связан
+```
+
+### Что учитывается
+
+**Связи через наследование:**
+- extends
+- implements
+- use (traits)
+
+**Связи через типы:**
+- Параметры методов
+- Возвращаемые типы
+- Типы свойств
+- catch блоки
+- instanceof проверки
+
+**Связи через использование:**
+- new ClassName()
+- ClassName::staticMethod()
+- ClassName::$staticProperty
+
+**Что НЕ учитывается:**
+- Встроенные PHP классы (Exception, DateTime, и т.д.)
+- Самообращения (self::, static::, parent::, $this->)
+
+### Примеры
+
+**Низкий CBO (хорошо):**
+
+```php
+class Calculator
+{
+    public function add(int $a, int $b): int
+    {
+        return $a + $b;
+    }
+}
+
+// CBO = 0 (нет зависимостей от других классов)
+```
+
+**Высокий CBO (проблема):**
+
+```php
+class OrderProcessor
+{
+    public function __construct(
+        private UserRepository $userRepo,        // +1
+        private Validator $validator,            // +1
+        private InventoryService $inventory,     // +1
+        private PriceCalculator $calculator,     // +1
+        private DiscountService $discount,       // +1
+        private PaymentGateway $payment,         // +1
+        private NotificationService $notify,     // +1
+        private Logger $logger,                  // +1
+    ) {}
+
+    public function process(Order $order): Result  // +2 (Order, Result)
+    {
+        // ...
+    }
+}
+
+// CBO = 10
+```
+
+### Интерпретация
+
+| CBO | Интерпретация |
+|-----|---------------|
+| 0-5 | Низкая связанность (хорошо) |
+| 6-10 | Средняя связанность |
+| 11-20 | Высокая связанность (внимание) |
+| > 20 | Очень высокая связанность (проблема) |
+
+### Почему это важно
+
+1. **Тестируемость** — высокий CBO = много моков в тестах
+2. **Change propagation** — изменения распространяются на много классов
+3. **Переиспользуемость** — сложно использовать класс в другом контексте
+4. **Понятность** — трудно понять класс без понимания его зависимостей
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'cbo',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: Property Count
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `property-count` |
+| Provides | `propertyCount`, `propertyCountPublic`, `propertyCountProtected`, `propertyCountPrivate`, `propertyCountStatic` |
+
+### Метрики
+
+| Метрика | Описание |
+|---------|----------|
+| `propertyCount` | Общее количество свойств класса |
+| `propertyCountPublic` | Public свойства |
+| `propertyCountProtected` | Protected свойства |
+| `propertyCountPrivate` | Private свойства |
+| `propertyCountStatic` | Static свойства (любой видимости) |
+
+### Что учитывается
+
+- Обычные свойства
+- Promoted properties (PHP 8.0+)
+- Static свойства
+- Typed и untyped свойства
+
+**Что НЕ учитывается:**
+- Dynamic properties (`$this->dynamicProp = 1`)
+- Constants
+
+### Интерпретация
+
+| Property Count | Интерпретация |
+|----------------|---------------|
+| 0-5 | Нормально |
+| 6-10 | Средняя сложность |
+| 11-15 | Много свойств, возможно нарушение SRP |
+| > 15 | Слишком много состояния, рефакторинг необходим |
+
+### Почему это важно
+
+1. **SRP** — много свойств часто означает, что класс делает слишком много
+2. **Cohesion** — больше свойств = сложнее обеспечить связность методов
+3. **Memory** — каждое свойство занимает память в каждом экземпляре
+4. **Тестируемость** — больше свойств = больше состояний для тестирования
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'propertyCount',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Sum, Average, Max],
+        SymbolLevel::Project->value => [Sum, Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: NPath Complexity
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `npath-complexity` |
+| Provides | `npath` |
+
+### Описание
+
+NPath Complexity — метрика, измеряющая количество **ациклических** путей выполнения через функцию или метод. В отличие от Cyclomatic Complexity (количество независимых путей), NPath показывает **все возможные комбинации** выполнения.
+
+### Отличия от Cyclomatic Complexity
+
+| Аспект | CCN | NPath |
+|--------|-----|-------|
+| Что считает | Независимые пути (линейно) | Все комбинации (экспоненциально) |
+| Вложенность | Не учитывается | Мультипликация |
+| if + if | +2 | ×2 (2 пути × 2 пути = 4) |
+| Рост | Линейный | Экспоненциальный |
+
+### Алгоритм
+
+**Базовый путь:** NPath = 1 (пустая функция)
+
+**Последовательность:** NPath = NPath(A) × NPath(B)
+
+**Ветвление (if/else):**
+
+```php
+if (cond) {         // NPath = NPath(cond) + NPath(then) + NPath(else)
+    // then block
+} else {
+    // else block
+}
+```
+
+**Циклы:**
+
+```php
+while (cond) {      // NPath = NPath(cond) + NPath(body)
+    // body
+}
+```
+
+**Switch:**
+
+```php
+switch ($x) {       // NPath = Σ NPath(case_i)
+    case A: ...
+    case B: ...
+}
+```
+
+**Тернарный оператор:**
+
+```php
+$x = $a ? $b : $c;  // NPath = NPath($a) + NPath($b) + NPath($c)
+```
+
+### Примеры
+
+**Простая функция:**
+
+```php
+function simple(int $x): int
+{
+    return $x + 1;
+}
+
+// NPath = 1 (один путь выполнения)
+```
+
+**Одно ветвление:**
+
+```php
+function withIf(int $x): int
+{
+    if ($x > 0) {
+        return $x;
+    }
+    return 0;
+}
+
+// NPath = 2 (путь через if + путь мимо if)
+```
+
+**Вложенные условия:**
+
+```php
+function nested(int $x, int $y): int
+{
+    if ($x > 0) {           // 2 пути
+        if ($y > 0) {       // × 2 пути = 4 комбинации
+            return $x + $y;
+        }
+        return $x;
+    }
+    return 0;
+}
+
+// NPath = 4 (комбинации: x>0∧y>0, x>0∧y≤0, x≤0, ...)
+// CCN = 3 для сравнения
+```
+
+**Экспоненциальный рост:**
+
+```php
+function manyIfs(bool $a, bool $b, bool $c, bool $d): int
+{
+    $result = 0;
+    if ($a) $result += 1;
+    if ($b) $result += 2;
+    if ($c) $result += 4;
+    if ($d) $result += 8;
+    return $result;
+}
+
+// NPath = 2^4 = 16 (все комбинации true/false)
+// CCN = 5 для сравнения
+```
+
+### Интерпретация
+
+| NPath | Интерпретация |
+|-------|---------------|
+| 1-10 | Простая функция |
+| 11-50 | Средняя сложность |
+| 51-200 | Сложная функция, много путей |
+| > 200 | Очень сложная функция, практически невозможно протестировать все пути |
+
+### Почему это важно
+
+1. **Тестируемость** — NPath показывает, сколько тестов нужно для полного покрытия путей
+2. **Понятность** — высокий NPath = трудно предсказать поведение
+3. **Отладка** — больше путей = больше мест, где может быть баг
+4. **Экспоненциальный рост** — вложенность быстро увеличивает NPath
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'npath',
+    collectedAt: SymbolLevel::Method,
+    aggregations: [
+        SymbolLevel::Class_->value => [Average, Max],
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
+---
+
+## Коллектор: NOC (Number of Children)
+
+### Характеристики
+
+| Атрибут | Значение |
+|---------|----------|
+| Name | `noc` |
+| Type | `GlobalContextCollectorInterface` |
+| Requires | — (строит граф наследования) |
+| Provides | `noc` |
+
+### Описание
+
+NOC (Number of Children) — метрика, измеряющая количество **прямых** наследников класса. Это показатель того, насколько широко класс используется как базовый.
+
+### Формула
+
+```
+NOC = количество классов, которые напрямую extends/implements данный класс
+```
+
+### Что учитывается
+
+- Классы, наследующие через extends
+- Классы, реализующие через implements
+- Только прямые наследники (не транзитивные)
+
+**Что НЕ учитывается:**
+- Встроенные PHP классы (Exception, DateTime, и т.д.)
+- Traits (use)
+- Транзитивные наследники (внуки и т.д.)
+
+### Примеры
+
+**Без наследников:**
+
+```php
+class Calculator
+{
+    // ...
+}
+
+// NOC = 0 (нет наследников)
+```
+
+**С прямыми наследниками:**
+
+```php
+interface PaymentGateway
+{
+    // ...
+}
+
+class StripeGateway implements PaymentGateway { }  // +1
+class PayPalGateway implements PaymentGateway { }  // +1
+class BraintreeGateway implements PaymentGateway { }  // +1
+
+// NOC(PaymentGateway) = 3
+```
+
+**Глубокая иерархия:**
+
+```php
+class Base { }
+
+class Child1 extends Base { }  // NOC(Base) = 1
+class Child2 extends Base { }  // NOC(Base) = 2
+
+class GrandChild1 extends Child1 { }  // NOC(Child1) = 1, NOC(Base) не меняется
+
+// NOC(Base) = 2 (только прямые дети)
+// NOC(Child1) = 1
+// NOC(Child2) = 0
+```
+
+### Интерпретация
+
+| NOC | Интерпретация |
+|-----|---------------|
+| 0 | Leaf-класс (не используется как базовый) |
+| 1-5 | Нормальная иерархия |
+| 6-10 | Широкая иерархия (внимание) |
+| > 10 | Слишком много наследников (проблема) |
+
+### Почему это важно
+
+1. **Change impact** — изменения в базовом классе влияют на все наследники
+2. **Тестирование** — нужно тестировать поведение с учётом всех наследников
+3. **Понятность** — много наследников = нужно понимать их всех
+4. **Composition vs Inheritance** — высокий NOC может намекать на необходимость использовать композицию
+
+### Когда высокий NOC — это нормально
+
+- **Интерфейсы стратегий** (PaymentGateway, Logger, etc.)
+- **Abstract factory patterns**
+- **Plugin architectures**
+
+### Когда высокий NOC — это проблема
+
+- **God class** — базовый класс делает слишком много
+- **Fragile Base Class Problem** — изменения в базовом классе ломают наследников
+- **Liskov Substitution нарушение** — наследники не могут заменить базовый класс
+
+### MetricDefinition
+
+```php
+new MetricDefinition(
+    name: 'noc',
+    collectedAt: SymbolLevel::Class_,
+    aggregations: [
+        SymbolLevel::Namespace_->value => [Average, Max],
+        SymbolLevel::Project->value => [Average, Max],
+    ],
+)
+```
+
+---
+
 ## Создание нового коллектора
 
 ### Чеклист

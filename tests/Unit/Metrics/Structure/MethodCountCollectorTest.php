@@ -44,6 +44,11 @@ final class MethodCountCollectorTest extends TestCase
         self::assertContains('methodCountPrivate', $provides);
         self::assertContains('getterCount', $provides);
         self::assertContains('setterCount', $provides);
+        self::assertContains('propertyCount', $provides);
+        self::assertContains('propertyCountPublic', $provides);
+        self::assertContains('propertyCountProtected', $provides);
+        self::assertContains('propertyCountPrivate', $provides);
+        self::assertContains('promotedPropertyCount', $provides);
     }
 
     public function testEmptyClass(): void
@@ -392,7 +397,7 @@ PHP;
     {
         $definitions = $this->collector->getMetricDefinitions();
 
-        self::assertCount(7, $definitions);
+        self::assertCount(12, $definitions);
 
         $metricNames = array_map(fn($d) => $d->name, $definitions);
         self::assertContains('methodCount', $metricNames);
@@ -402,6 +407,11 @@ PHP;
         self::assertContains('methodCountPrivate', $metricNames);
         self::assertContains('getterCount', $metricNames);
         self::assertContains('setterCount', $metricNames);
+        self::assertContains('propertyCount', $metricNames);
+        self::assertContains('propertyCountPublic', $metricNames);
+        self::assertContains('propertyCountProtected', $metricNames);
+        self::assertContains('propertyCountPrivate', $metricNames);
+        self::assertContains('promotedPropertyCount', $metricNames);
 
         // Check collected at level
         foreach ($definitions as $def) {
@@ -487,6 +497,233 @@ PHP;
         self::assertSame(5, $metrics->get('getterCount:App\EdgeCases')); // get, is, has, getting, isset
         self::assertSame(2, $metrics->get('setterCount:App\EdgeCases')); // set, setting
         self::assertSame(0, $metrics->get('methodCount:App\EdgeCases'));
+    }
+
+    public function testCountsPublicProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class WithPublicProperties
+{
+    public string $name;
+    public int $age;
+    public bool $active;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(3, $metrics->get('propertyCount:App\WithPublicProperties'));
+        self::assertSame(3, $metrics->get('propertyCountPublic:App\WithPublicProperties'));
+        self::assertSame(0, $metrics->get('propertyCountProtected:App\WithPublicProperties'));
+        self::assertSame(0, $metrics->get('propertyCountPrivate:App\WithPublicProperties'));
+    }
+
+    public function testCountsProtectedProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class WithProtectedProperties
+{
+    protected string $name;
+    protected int $age;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(2, $metrics->get('propertyCount:App\WithProtectedProperties'));
+        self::assertSame(0, $metrics->get('propertyCountPublic:App\WithProtectedProperties'));
+        self::assertSame(2, $metrics->get('propertyCountProtected:App\WithProtectedProperties'));
+        self::assertSame(0, $metrics->get('propertyCountPrivate:App\WithProtectedProperties'));
+    }
+
+    public function testCountsPrivateProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class WithPrivateProperties
+{
+    private string $name;
+    private int $age;
+    private bool $active;
+    private array $data;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(4, $metrics->get('propertyCount:App\WithPrivateProperties'));
+        self::assertSame(0, $metrics->get('propertyCountPublic:App\WithPrivateProperties'));
+        self::assertSame(0, $metrics->get('propertyCountProtected:App\WithPrivateProperties'));
+        self::assertSame(4, $metrics->get('propertyCountPrivate:App\WithPrivateProperties'));
+    }
+
+    public function testCountsPromotedProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class WithPromotedProperties
+{
+    public function __construct(
+        public string $name,
+        private int $age,
+        protected bool $active,
+    ) {}
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(3, $metrics->get('propertyCount:App\WithPromotedProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPublic:App\WithPromotedProperties'));
+        self::assertSame(1, $metrics->get('propertyCountProtected:App\WithPromotedProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPrivate:App\WithPromotedProperties'));
+        self::assertSame(3, $metrics->get('promotedPropertyCount:App\WithPromotedProperties'));
+    }
+
+    public function testMultiplePropsInDeclaration(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class MultiDeclaration
+{
+    public $a, $b, $c;
+    private $x, $y;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(5, $metrics->get('propertyCount:App\MultiDeclaration'));
+        self::assertSame(3, $metrics->get('propertyCountPublic:App\MultiDeclaration'));
+        self::assertSame(2, $metrics->get('propertyCountPrivate:App\MultiDeclaration'));
+    }
+
+    public function testStaticPropertiesIncluded(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class WithStaticProperties
+{
+    public static string $instance;
+    private static int $counter = 0;
+    protected $regular;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(3, $metrics->get('propertyCount:App\WithStaticProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPublic:App\WithStaticProperties'));
+        self::assertSame(1, $metrics->get('propertyCountProtected:App\WithStaticProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPrivate:App\WithStaticProperties'));
+    }
+
+    public function testTypedProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class TypedProperties
+{
+    public string $name;
+    public int $age;
+    public ?bool $active = null;
+    public array $items = [];
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(4, $metrics->get('propertyCount:App\TypedProperties'));
+    }
+
+    public function testReadonlyProperties(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class ReadonlyProperties
+{
+    public readonly string $name;
+    private readonly int $age;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(2, $metrics->get('propertyCount:App\ReadonlyProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPublic:App\ReadonlyProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPrivate:App\ReadonlyProperties'));
+    }
+
+    public function testNoPropertiesReturnsZero(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class NoProperties
+{
+    public function method(): void {}
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(0, $metrics->get('propertyCount:App\NoProperties'));
+        self::assertSame(0, $metrics->get('propertyCountPublic:App\NoProperties'));
+        self::assertSame(0, $metrics->get('promotedPropertyCount:App\NoProperties'));
+    }
+
+    public function testMixedPropertiesAndPromoted(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class MixedProperties
+{
+    private string $regular;
+
+    public function __construct(
+        private string $promoted,
+        public int $publicPromoted,
+    ) {}
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(3, $metrics->get('propertyCount:App\MixedProperties'));
+        self::assertSame(1, $metrics->get('propertyCountPublic:App\MixedProperties'));
+        self::assertSame(2, $metrics->get('propertyCountPrivate:App\MixedProperties'));
+        self::assertSame(2, $metrics->get('promotedPropertyCount:App\MixedProperties'));
     }
 
     private function collectMetrics(string $code): MetricBag

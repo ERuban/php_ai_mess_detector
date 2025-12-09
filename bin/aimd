@@ -8,6 +8,7 @@ namespace AiMessDetector;
 use AiMessDetector\Infrastructure\Console\Application;
 use AiMessDetector\Infrastructure\Console\Command\AnalyzeCommand;
 use AiMessDetector\Infrastructure\Console\Command\BaselineCleanupCommand;
+use AiMessDetector\Infrastructure\Console\Command\GraphExportCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookInstallCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookStatusCommand;
 use AiMessDetector\Infrastructure\Console\Command\HookUninstallCommand;
@@ -44,6 +45,8 @@ $container = $containerFactory->create();
 $analyzeCommand = $container->get(AnalyzeCommand::class);
 /** @var BaselineCleanupCommand $baselineCleanupCommand */
 $baselineCleanupCommand = $container->get(BaselineCleanupCommand::class);
+/** @var GraphExportCommand $graphExportCommand */
+$graphExportCommand = $container->get(GraphExportCommand::class);
 /** @var HookInstallCommand $hookInstallCommand */
 $hookInstallCommand = $container->get(HookInstallCommand::class);
 /** @var HookUninstallCommand $hookUninstallCommand */
@@ -56,6 +59,7 @@ $application = new Application();
 $application->addCommands([
     $analyzeCommand,
     $baselineCleanupCommand,
+    $graphExportCommand,
     $hookInstallCommand,
     $hookUninstallCommand,
     $hookStatusCommand,

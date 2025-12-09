@@ -61,7 +61,8 @@ Infrastructure/
     │   └── NullProgressReporter.php # No-op для non-TTY
     └── Command/
         ├── AnalyzeCommand.php       # Команда analyze
-        └── BaselineCleanupCommand.php # Команда baseline:cleanup
+        ├── BaselineCleanupCommand.php # Команда baseline:cleanup
+        └── GraphExportCommand.php   # Команда graph:export
 ```
 
 ---
@@ -840,6 +841,36 @@ bin/aimd analyze src/ -q
   --storage=sqlite \
   --cache-dir=.cache
 ```
+
+### Dependency Graph Export
+
+```bash
+# Экспорт графа зависимостей в DOT формат
+./vendor/bin/aimd graph:export src/ --output=graph.dot
+
+# С фильтрацией по namespace
+./vendor/bin/aimd graph:export src/ --output=graph.dot --namespace=App\\Service
+
+# Генерация PNG изображения через Graphviz
+./vendor/bin/aimd graph:export src/ --output=graph.dot
+dot -Tpng graph.dot -o graph.png
+
+# Генерация SVG (интерактивный)
+./vendor/bin/aimd graph:export src/ --output=graph.dot
+dot -Tsvg graph.dot -o graph.svg
+```
+
+**GraphExportCommand:**
+
+| Опция | Описание |
+|-------|----------|
+| `--output` | Путь к выходному файлу (default: stdout) |
+| `--namespace` | Фильтр по namespace prefix |
+
+**Формат вывода:**
+- DOT format (Graphviz)
+- Циклические зависимости выделены красным цветом
+- Кластеризация по namespace
 
 ---
 

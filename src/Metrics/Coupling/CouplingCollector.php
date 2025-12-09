@@ -19,6 +19,7 @@ use AiMessDetector\Core\Violation\SymbolPath;
  * Metrics computed:
  * - ca: Afferent Coupling (incoming dependencies)
  * - ce: Efferent Coupling (outgoing dependencies)
+ * - cbo: Coupling Between Objects (Ca + Ce)
  * - instability: I = Ce / (Ca + Ce), range [0, 1]
  *
  * Computes metrics for both classes and namespaces.
@@ -37,7 +38,7 @@ final class CouplingCollector implements GlobalContextCollectorInterface
 
     public function provides(): array
     {
-        return ['ca', 'ce', 'instability'];
+        return ['ca', 'ce', 'cbo', 'instability'];
     }
 
     public function getMetricDefinitions(): array
@@ -55,6 +56,22 @@ final class CouplingCollector implements GlobalContextCollectorInterface
                 collectedAt: SymbolLevel::Class_,
                 aggregations: [
                     SymbolLevel::Namespace_->value => [AggregationStrategy::Sum],
+                ],
+            ),
+            new MetricDefinition(
+                name: 'cbo',
+                collectedAt: SymbolLevel::Class_,
+                aggregations: [
+                    SymbolLevel::Namespace_->value => [
+                        AggregationStrategy::Sum,
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Max,
+                    ],
+                    SymbolLevel::Project->value => [
+                        AggregationStrategy::Sum,
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Max,
+                    ],
                 ],
             ),
             new MetricDefinition(
@@ -79,7 +96,7 @@ final class CouplingCollector implements GlobalContextCollectorInterface
     }
 
     /**
-     * Computes Ca, Ce, Instability for each class in the graph.
+     * Computes Ca, Ce, CBO, Instability for each class in the graph.
      */
     private function computeClassMetrics(
         DependencyGraphInterface $graph,
@@ -88,11 +105,13 @@ final class CouplingCollector implements GlobalContextCollectorInterface
         foreach ($graph->getAllClasses() as $className) {
             $ca = $graph->getClassCa($className);
             $ce = $graph->getClassCe($className);
+            $cbo = $ca + $ce;
             $instability = $this->computeInstability($ca, $ce);
 
             $metrics = (new MetricBag())
                 ->with('ca', $ca)
                 ->with('ce', $ce)
+                ->with('cbo', $cbo)
                 ->with('instability', $instability);
 
             // Parse class name to get namespace and type
@@ -104,7 +123,7 @@ final class CouplingCollector implements GlobalContextCollectorInterface
     }
 
     /**
-     * Computes Ca, Ce, Instability for each namespace in the graph.
+     * Computes Ca, Ce, CBO, Instability for each namespace in the graph.
      */
     private function computeNamespaceMetrics(
         DependencyGraphInterface $graph,
@@ -113,11 +132,13 @@ final class CouplingCollector implements GlobalContextCollectorInterface
         foreach ($graph->getAllNamespaces() as $namespace) {
             $ca = $graph->getNamespaceCa($namespace);
             $ce = $graph->getNamespaceCe($namespace);
+            $cbo = $ca + $ce;
             $instability = $this->computeInstability($ca, $ce);
 
             $metrics = (new MetricBag())
                 ->with('ca', $ca)
                 ->with('ce', $ce)
+                ->with('cbo', $cbo)
                 ->with('instability', $instability);
 
             $symbolPath = SymbolPath::forNamespace($namespace);

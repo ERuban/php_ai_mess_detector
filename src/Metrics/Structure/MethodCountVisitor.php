@@ -6,15 +6,17 @@ namespace AiMessDetector\Metrics\Structure;
 
 use AiMessDetector\Metrics\ResettableVisitorInterface;
 use PhpParser\Node;
+use PhpParser\Node\Param;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\Interface_;
+use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Trait_;
 use PhpParser\NodeVisitorAbstract;
 
 /**
- * Visitor for counting methods in classes by visibility.
+ * Visitor for counting methods and properties in classes by visibility.
  *
  * Collects metrics per class:
  * - methodCountTotal: all methods including getters/setters
@@ -24,6 +26,11 @@ use PhpParser\NodeVisitorAbstract;
  * - methodCountPrivate: private methods (excluding getters/setters)
  * - getterCount: getter methods (get*, is*, has*)
  * - setterCount: setter methods (set*)
+ * - propertyCount: total number of properties
+ * - propertyCountPublic: public properties
+ * - propertyCountProtected: protected properties
+ * - propertyCountPrivate: private properties
+ * - promotedPropertyCount: constructor promoted properties (PHP 8+)
  *
  * Anonymous classes are ignored.
  */
@@ -95,6 +102,11 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
                     className: $className,
                     line: $node->getStartLine(),
                 );
+
+                // Process promoted properties from constructor
+                if ($node instanceof Class_) {
+                    $this->processConstructorPromotedProperties($node, $fqn);
+                }
             }
 
             return null;
@@ -104,6 +116,13 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
         $currentClass = $this->getCurrentClass();
         if ($node instanceof ClassMethod && $currentClass !== null) {
             $this->countMethod($node, $currentClass);
+
+            return null;
+        }
+
+        // Count properties (only for named classes)
+        if ($node instanceof Property && $currentClass !== null) {
+            $this->countProperty($node, $currentClass);
 
             return null;
         }
@@ -217,5 +236,90 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
         }
 
         return $className;
+    }
+
+    /**
+     * Count properties in a property declaration.
+     * Note: One Property node can contain multiple properties (e.g., public $a, $b, $c).
+     */
+    private function countProperty(Property $property, string $className): void
+    {
+        $fqn = $this->buildClassFqn($className);
+
+        if (!isset($this->classMetrics[$fqn])) {
+            return;
+        }
+
+        $visibility = $this->getPropertyVisibility($property);
+
+        // Each property declaration can have multiple properties: public $a, $b;
+        $count = \count($property->props);
+
+        for ($i = 0; $i < $count; $i++) {
+            $this->classMetrics[$fqn]->addProperty($visibility);
+        }
+    }
+
+    /**
+     * Process promoted properties from constructor.
+     */
+    private function processConstructorPromotedProperties(Class_ $class, string $fqn): void
+    {
+        $constructor = $class->getMethod('__construct');
+
+        if ($constructor === null) {
+            return;
+        }
+
+        foreach ($constructor->params as $param) {
+            if ($this->isPromotedProperty($param)) {
+                $visibility = $this->getParamVisibility($param);
+                $this->classMetrics[$fqn]->addProperty($visibility, isPromoted: true);
+            }
+        }
+    }
+
+    /**
+     * Check if parameter is a promoted property.
+     */
+    private function isPromotedProperty(Param $param): bool
+    {
+        return $param->flags !== 0; // Has visibility modifier
+    }
+
+    /**
+     * Get visibility from parameter flags.
+     */
+    private function getParamVisibility(Param $param): int
+    {
+        if (($param->flags & Class_::MODIFIER_PUBLIC) !== 0) {
+            return Class_::MODIFIER_PUBLIC;
+        }
+        if (($param->flags & Class_::MODIFIER_PROTECTED) !== 0) {
+            return Class_::MODIFIER_PROTECTED;
+        }
+        if (($param->flags & Class_::MODIFIER_PRIVATE) !== 0) {
+            return Class_::MODIFIER_PRIVATE;
+        }
+
+        return Class_::MODIFIER_PUBLIC; // default
+    }
+
+    /**
+     * Get visibility from property.
+     */
+    private function getPropertyVisibility(Property $property): int
+    {
+        if ($property->isPublic()) {
+            return Class_::MODIFIER_PUBLIC;
+        }
+        if ($property->isProtected()) {
+            return Class_::MODIFIER_PROTECTED;
+        }
+        if ($property->isPrivate()) {
+            return Class_::MODIFIER_PRIVATE;
+        }
+
+        return Class_::MODIFIER_PUBLIC; // default
     }
 }
