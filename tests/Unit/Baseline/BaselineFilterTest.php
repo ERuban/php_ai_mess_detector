@@ -6,8 +6,8 @@ namespace AiMessDetector\Tests\Unit\Baseline;
 
 use AiMessDetector\Baseline\Baseline;
 use AiMessDetector\Baseline\BaselineEntry;
+use AiMessDetector\Baseline\Filter\BaselineFilter;
 use AiMessDetector\Baseline\ViolationHasher;
-use AiMessDetector\Core\Violation\Filter\BaselineFilter;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\Severity;
 use AiMessDetector\Core\Violation\SymbolPath;

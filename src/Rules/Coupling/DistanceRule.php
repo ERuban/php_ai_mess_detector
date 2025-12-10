@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Rules\Coupling;
 
-use AiMessDetector\Core\Namespace_\ProjectNamespaceResolver;
+use AiMessDetector\Core\Namespace_\ProjectNamespaceResolverInterface;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use AiMessDetector\Core\Rule\RuleCategory;
 use AiMessDetector\Core\Rule\RuleOptionsInterface;
@@ -40,11 +40,11 @@ final class DistanceRule extends AbstractRule
     private const string METRIC_ABSTRACTNESS = 'abstractness';
     private const string METRIC_INSTABILITY = 'instability';
 
-    private ProjectNamespaceResolver $namespaceResolver;
+    private ?ProjectNamespaceResolverInterface $namespaceResolver;
 
     public function __construct(
         RuleOptionsInterface $options,
-        ?ProjectNamespaceResolver $namespaceResolver = null,
+        ?ProjectNamespaceResolverInterface $namespaceResolver = null,
     ) {
         if (!$options instanceof DistanceOptions) {
             throw new InvalidArgumentException(
@@ -53,10 +53,8 @@ final class DistanceRule extends AbstractRule
         }
         parent::__construct($options);
 
-        // Initialize namespace resolver based on options
-        $this->namespaceResolver = $namespaceResolver ?? new ProjectNamespaceResolver(
-            overridePrefixes: $options->includeNamespaces,
-        );
+        // Store namespace resolver (lazily initialized if not provided)
+        $this->namespaceResolver = $namespaceResolver;
     }
 
     public function getName(): string
@@ -144,7 +142,9 @@ final class DistanceRule extends AbstractRule
      *
      * Logic:
      * 1. Check explicit excludeNamespaces list first
-     * 2. Use ProjectNamespaceResolver to check if it's a project namespace
+     * 2. If includeNamespaces is set, check against that list
+     * 3. If ProjectNamespaceResolver is provided, use it
+     * 4. Otherwise, include all namespaces
      */
     private function shouldAnalyzeNamespace(string $namespace): bool
     {
@@ -157,8 +157,23 @@ final class DistanceRule extends AbstractRule
             }
         }
 
-        // Use resolver to determine if it's a project namespace
-        return $this->namespaceResolver->isProjectNamespace($namespace);
+        // If explicit includes are set, check against them
+        if ($this->options->includeNamespaces !== null && $this->options->includeNamespaces !== []) {
+            foreach ($this->options->includeNamespaces as $includePrefix) {
+                if ($this->namespaceMatchesPrefix($namespace, $includePrefix)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Use resolver if available
+        if ($this->namespaceResolver !== null) {
+            return $this->namespaceResolver->isProjectNamespace($namespace);
+        }
+
+        // Include all namespaces by default
+        return true;
     }
 
     /**

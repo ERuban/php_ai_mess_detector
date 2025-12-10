@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Core\Namespace_;
+namespace AiMessDetector\Analysis\Namespace_;
 
+use AiMessDetector\Core\Namespace_\ProjectNamespaceResolverInterface;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -13,7 +14,7 @@ use RuntimeException;
  * Determines which namespaces belong to the project (not external dependencies)
  * by reading autoload.psr-4 and autoload-dev.psr-4 sections.
  */
-final class ProjectNamespaceResolver
+final class ProjectNamespaceResolver implements ProjectNamespaceResolverInterface
 {
     /**
      * @var list<string>

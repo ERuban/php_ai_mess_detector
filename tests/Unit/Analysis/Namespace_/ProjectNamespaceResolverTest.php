@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Core\Namespace_;
+namespace AiMessDetector\Tests\Unit\Analysis\Namespace_;
 
-use AiMessDetector\Core\Namespace_\ProjectNamespaceResolver;
+use AiMessDetector\Analysis\Namespace_\ProjectNamespaceResolver;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;

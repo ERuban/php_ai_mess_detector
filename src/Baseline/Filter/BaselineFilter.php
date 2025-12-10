@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Core\Violation\Filter;
+namespace AiMessDetector\Baseline\Filter;
 
 use AiMessDetector\Baseline\Baseline;
+use AiMessDetector\Baseline\BaselineEntry;
 use AiMessDetector\Baseline\ViolationHasher;
+use AiMessDetector\Core\Violation\Filter\ViolationFilterInterface;
 use AiMessDetector\Core\Violation\Violation;
 
 /**
@@ -38,7 +40,7 @@ final readonly class BaselineFilter implements ViolationFilterInterface
      *
      * @param list<Violation> $violations Current violations from analysis
      *
-     * @return array<string, list<\AiMessDetector\Baseline\BaselineEntry>> canonical => resolved entries
+     * @return array<string, list<BaselineEntry>> canonical => resolved entries
      */
     public function getResolvedFromBaseline(array $violations): array
     {
