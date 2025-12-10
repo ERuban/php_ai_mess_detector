@@ -110,8 +110,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // NPath = cond(1) + then(1) + else(1) = 3
-        self::assertSame(3, $metrics->get('npath:App\Test::check'));
+        // NPath = then(1) + else(1) = 2
+        self::assertSame(2, $metrics->get('npath:App\Test::check'));
     }
 
     public function testMethodWithIfElse(): void
@@ -136,8 +136,8 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // NPath = cond(1) + then(1) + else(1) = 3
-        self::assertSame(3, $metrics->get('npath:App\Test::check'));
+        // NPath = then(1) + else(1) = 2
+        self::assertSame(2, $metrics->get('npath:App\Test::check'));
     }
 
     public function testMethodWithTwoSequentialIfs(): void
@@ -163,10 +163,10 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // First if: NPath = 1 + 1 + 1 = 3
-        // Second if: NPath = 1 + 1 + 1 = 3
-        // Sequence: 3 × 3 = 9
-        self::assertSame(9, $metrics->get('npath:App\Test::check'));
+        // First if: NPath = 1 + 1 = 2
+        // Second if: NPath = 1 + 1 = 2
+        // Sequence: 2 × 2 = 4
+        self::assertSame(4, $metrics->get('npath:App\Test::check'));
     }
 
     public function testMethodWithNestedIf(): void
@@ -191,9 +191,9 @@ PHP;
 
         $metrics = $this->collectMetrics($code);
 
-        // Inner if: 1 + 1 + 1 = 3
-        // Outer if: 1 + 3 + 1 = 5
-        self::assertSame(5, $metrics->get('npath:App\Test::check'));
+        // Inner if: 1 + 1 = 2
+        // Outer if: 2 + 1 = 3
+        self::assertSame(3, $metrics->get('npath:App\Test::check'));
     }
 
     public function testMethodWithWhileLoop(): void
@@ -444,9 +444,9 @@ PHP;
     public function testMaxValueCap(): void
     {
         // Create many sequential ifs to exceed MAX_NPATH
-        // Each if has NPath = 3, so 21 sequential ifs give 3^21 = 10,460,353,203 > 10^9
+        // Each if has NPath = 2, so 30 sequential ifs give 2^30 = 1,073,741,824 > 10^9
         $code = '<?php class Test { public function deep() {';
-        for ($i = 0; $i < 21; $i++) {
+        for ($i = 0; $i < 30; $i++) {
             $code .= ' if ($x' . $i . ') { $a = 1; } ';
         }
         $code .= ' } }';

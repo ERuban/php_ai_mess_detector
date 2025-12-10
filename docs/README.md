@@ -50,9 +50,10 @@
 
 ## Development
 
-Отчёты о качестве и планы реализации функций.
+Отчёты о качестве, бенчмарки и планы реализации функций.
 
 - **[Test Quality Report](TEST_QUALITY_REPORT.md)** — отчёт о покрытии и качестве тестов
+- **[Benchmarks](BENCHMARKS.md)** — сравнительный анализ с конкурентами (PHPMD, PDepend, PHPMetrics)
 - **[Implementation Plans](plans/)** — планы реализации функций по версиям:
   - [0. Master Implementation Plan](plans/0_IMPLEMENTATION_PLAN.md) — общий план проекта
   - [1.1 Cognitive Complexity Rule](plans/1.1_COGNITIVE_COMPLEXITY.md)
@@ -158,4 +159,4 @@ bin/aimd analyze src/ --help  # See all options
 
 ---
 
-**Последнее обновление:** 2025-12-09
+**Последнее обновление:** 2025-12-10

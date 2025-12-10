@@ -15,14 +15,59 @@ use Override;
 use SplFileInfo;
 
 /**
- * Collects Halstead complexity metrics for methods and functions.
+ * Halstead Complexity Metrics Collector
  *
- * Halstead metrics measure program complexity based on operators and operands:
- * - halstead.volume: information content of the code
- * - halstead.difficulty: error-proneness
- * - halstead.effort: mental effort required
- * - halstead.bugs: estimated number of bugs
- * - halstead.time: estimated implementation time
+ * Реализует метрики сложности по методологии Maurice Halstead (1977).
+ *
+ * ## Методология
+ *
+ * AIMD использует **семантический подход** к классификации токенов:
+ *
+ * ### Операторы (n1, N1) — действия над данными:
+ * - Арифметические: +, -, *, /, %, **
+ * - Логические: &&, ||, !, and, or, xor
+ * - Сравнения: ==, ===, !=, <, >, <=, >=, <=>
+ * - Присваивания: =, +=, -=, *=, /=, ??=
+ * - Битовые: &, |, ^, ~, <<, >>
+ * - Control flow: if, else, switch, case, for, foreach, while, do, return, throw, try, catch
+ * - Доступ: ->, ::, ??
+ * - Вызовы: function call, method call, new
+ * - Массивы: [], array()
+ *
+ * ### Операнды (n2, N2) — данные:
+ * - Переменные: $var, $this
+ * - Литералы: числа, строки, true, false, null
+ * - Константы: CONST_NAME, self::CONST
+ * - Идентификаторы: имена функций, методов, классов
+ *
+ * ### НЕ считается (синтаксический "шум"):
+ * - Точка с запятой: ;
+ * - Скобки: (, ), {, }, [, ]
+ * - Запятые: ,
+ * - Двоеточия в типах: : int
+ *
+ * ## Сравнение с PDepend
+ *
+ * PDepend использует токен-ориентированный подход, считая синтаксические
+ * элементы (;, (, ,) как операторы. Это приводит к завышенным значениям:
+ * - Difficulty: +75-220%
+ * - Effort: +100-350%
+ *
+ * AIMD следует оригинальной методологии Halstead, измеряя семантическую
+ * сложность кода, а не синтаксическую плотность.
+ *
+ * ## Формулы
+ *
+ * - Vocabulary: n = n1 + n2
+ * - Length: N = N1 + N2
+ * - Volume: V = N × log₂(n)
+ * - Difficulty: D = (n1/2) × (N2/n2)
+ * - Effort: E = D × V
+ * - Time: T = E / 18 (секунды)
+ * - Bugs: B = V / 3000 (ожидаемое количество ошибок)
+ *
+ * @see https://en.wikipedia.org/wiki/Halstead_complexity_measures
+ * @see Halstead, M.H. (1977). "Elements of Software Science". Elsevier.
  */
 final class HalsteadCollector extends AbstractCollector implements MethodMetricsProviderInterface
 {

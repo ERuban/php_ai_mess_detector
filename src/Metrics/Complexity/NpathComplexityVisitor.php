@@ -31,10 +31,10 @@ use PhpParser\NodeVisitorAbstract;
  * NPath Complexity counts the number of acyclic execution paths through a method.
  * Unlike Cyclomatic Complexity (additive), NPath is multiplicative and grows exponentially.
  *
- * Algorithm:
+ * Algorithm (per Nejmeh, 1988):
  * - Sequence: NPath(S1) × NPath(S2)
- * - if-then: NPath(cond) + NPath(then) + 1 (implicit else)
- * - if-else: NPath(cond) + NPath(then) + NPath(else)
+ * - if-then: NPath(then) + 1 (1 = skip-path)
+ * - if-else: NPath(then) + NPath(else)
  * - while/for/foreach: NPath(cond) + NPath(body) + 1
  * - switch: Σ NPath(case_i)
  * - try-catch: NPath(try) + Σ NPath(catch_i) + 1
@@ -234,22 +234,20 @@ final class NpathComplexityVisitor extends NodeVisitorAbstract implements Resett
 
     private function calculateIfNpath(If_ $if): int
     {
-        // NPath(if) = NPath(cond) + NPath(then) + NPath(elseifs...) + NPath(else)
-        // But in practice, if cond is always 1, so we simplify:
-        // NPath(if-then) = 1 + NPath(then) + 1 (implicit else)
-        // NPath(if-else) = 1 + NPath(then) + NPath(else)
-        $npath = 1; // condition
-        $npath += $this->calculateSequenceNpath($if->stmts);
+        // NPath formula per Nejmeh (1988):
+        // - if without else: NPath = NPath(then) + 1 (1 = skip-path)
+        // - if with else: NPath = NPath(then) + NPath(else)
+        // - if-elseif-...-else: sum of all branches
+        $npath = $this->calculateSequenceNpath($if->stmts);
 
         foreach ($if->elseifs as $elseif) {
-            $npath += 1; // elseif condition
             $npath += $this->calculateSequenceNpath($elseif->stmts);
         }
 
         if ($if->else !== null) {
             $npath += $this->calculateSequenceNpath($if->else->stmts);
         } else {
-            // Implicit else path
+            // Implicit else path (skip-path)
             $npath += 1;
         }
 

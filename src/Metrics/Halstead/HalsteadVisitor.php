@@ -13,26 +13,53 @@ use PhpParser\Node\Stmt;
 use PhpParser\NodeVisitorAbstract;
 
 /**
- * Visitor for calculating Halstead complexity metrics.
+ * Halstead Complexity Metrics Visitor
  *
- * Tracks operators and operands for each method/function in the AST.
+ * Реализует семантический подход к подсчету операторов и операндов.
  *
- * Operators include:
- * - Arithmetic: +, -, *, /, %, **
- * - Logical: &&, ||, !, and, or, xor
- * - Comparison: ==, ===, !=, !==, <, >, <=, >=, <=>
- * - Assignment: =, +=, -=, *=, /=, .=, ??=, etc.
- * - Bitwise: &, |, ^, ~, <<, >>
+ * ## Методология
+ *
+ * AIMD использует **семантический подход** — считает только те элементы,
+ * которые несут смысловую нагрузку (операции над данными), игнорируя
+ * синтаксический "шум" (скобки, запятые, точки с запятой).
+ *
+ * ### Операторы (действия):
+ * - Арифметические: +, -, *, /, %, **
+ * - Логические: &&, ||, !, and, or, xor
+ * - Сравнения: ==, ===, !=, !==, <, >, <=, >=, <=>
+ * - Присваивания: =, +=, -=, *=, /=, .=, ??=
+ * - Битовые: &, |, ^, ~, <<, >>
  * - Control flow: if, else, elseif, switch, case, for, foreach, while, do,
  *                 try, catch, throw, return, yield, break, continue
- * - Calls: ->, ::, new, clone, instanceof
- * - Other: ?:, ??, ?->, ..., @
+ * - Вызовы: ->, ::, ?->, new, clone, instanceof, call
+ * - Массивы: [], array
+ * - Приведения типов: (int), (string), (bool), (array), (object)
+ * - Прочие: ?:, ??, @, print, empty, isset, eval, include, exit, list, match
  *
- * Operands include:
- * - Variables: $var
- * - Constants: true, false, null, numbers, strings
- * - Names: class names, function names, method names (when called)
- * - Properties
+ * ### Операнды (данные):
+ * - Переменные: $var, $this
+ * - Литералы: числа, строки, true, false, null
+ * - Константы: CONST_NAME, self::CONST, ClassName::CONST
+ * - Идентификаторы: имена функций, методов, классов, свойств
+ *
+ * ### НЕ считается (синтаксический шум):
+ * - Точка с запятой: ;
+ * - Скобки: (, ), {, }, [, ]
+ * - Запятые: ,
+ * - Двоеточия в типах: : int
+ *
+ * ## Отличия от PDepend
+ *
+ * PDepend использует токен-ориентированный подход — считает все токены,
+ * включая синтаксические (, ), ;, ,. Это приводит к завышению метрик:
+ * - Difficulty: +75-220%
+ * - Effort: +100-350%
+ *
+ * AIMD следует оригинальной методологии Halstead (1977), измеряя
+ * семантическую сложность, а не синтаксическую плотность.
+ *
+ * @see HalsteadCollector
+ * @see https://en.wikipedia.org/wiki/Halstead_complexity_measures
  */
 final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVisitorInterface
 {
@@ -236,6 +263,9 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
         }
 
         $idx = array_key_last($this->methodStack);
+        if ($idx === null) {
+            return;
+        }
         /** @var int $count */
         $count = $this->methodStack[$idx]['operators'][$operator] ?? 0;
         $this->methodStack[$idx]['operators'][$operator] = $count + 1;
@@ -250,6 +280,9 @@ final class HalsteadVisitor extends NodeVisitorAbstract implements ResettableVis
         }
 
         $idx = array_key_last($this->methodStack);
+        if ($idx === null) {
+            return;
+        }
         /** @var int $count */
         $count = $this->methodStack[$idx]['operands'][$operand] ?? 0;
         $this->methodStack[$idx]['operands'][$operand] = $count + 1;
