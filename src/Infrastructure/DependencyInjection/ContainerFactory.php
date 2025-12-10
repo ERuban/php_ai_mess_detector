@@ -395,7 +395,7 @@ final class ContainerFactory
         // Auto-register all metric collectors from src/Metrics/*
         // Classes implementing MetricCollectorInterface, DerivedCollectorInterface,
         // or GlobalContextCollectorInterface will be auto-tagged via registerForAutoconfiguration
-        $prototype = (new Definition())->setAutoconfigured(true);
+        $prototype = (new Definition())->setAutoconfigured(true)->setAutowired(true);
         $loader->registerClasses(
             $prototype,
             'AiMessDetector\\Metrics\\',
@@ -450,29 +450,29 @@ final class ContainerFactory
     private function registerRules(ContainerBuilder $container): void
     {
         // Complexity rules
-        $this->registerRule($container, ComplexityRule::class, ComplexityOptions::class, 'complexity');
-        $this->registerRule($container, CognitiveComplexityRule::class, CognitiveComplexityOptions::class, 'cognitive');
-        $this->registerRule($container, NpathComplexityRule::class, NpathComplexityOptions::class, 'npath');
+        $this->registerRule($container, ComplexityRule::class, ComplexityOptions::class);
+        $this->registerRule($container, CognitiveComplexityRule::class, CognitiveComplexityOptions::class);
+        $this->registerRule($container, NpathComplexityRule::class, NpathComplexityOptions::class);
 
         // Size rules
-        $this->registerRule($container, SizeRule::class, SizeOptions::class, 'size');
-        $this->registerRule($container, PropertyCountRule::class, PropertyCountOptions::class, 'propertyCount');
+        $this->registerRule($container, SizeRule::class, SizeOptions::class);
+        $this->registerRule($container, PropertyCountRule::class, PropertyCountOptions::class);
 
         // Maintainability rules
-        $this->registerRule($container, MaintainabilityRule::class, MaintainabilityOptions::class, 'maintainability');
+        $this->registerRule($container, MaintainabilityRule::class, MaintainabilityOptions::class);
 
         // Structure rules
-        $this->registerRule($container, LcomRule::class, LcomOptions::class, 'lcom');
-        $this->registerRule($container, InheritanceRule::class, InheritanceOptions::class, 'inheritance');
-        $this->registerRule($container, WmcRule::class, WmcOptions::class, 'wmc');
-        $this->registerRule($container, NocRule::class, NocOptions::class, 'noc');
+        $this->registerRule($container, LcomRule::class, LcomOptions::class);
+        $this->registerRule($container, InheritanceRule::class, InheritanceOptions::class);
+        $this->registerRule($container, WmcRule::class, WmcOptions::class);
+        $this->registerRule($container, NocRule::class, NocOptions::class);
 
         // Coupling rules
-        $this->registerRule($container, CouplingRule::class, CouplingOptions::class, 'coupling');
-        $this->registerRule($container, DistanceRule::class, DistanceOptions::class, 'distance');
+        $this->registerRule($container, CouplingRule::class, CouplingOptions::class);
+        $this->registerRule($container, DistanceRule::class, DistanceOptions::class);
 
         // Architecture rules
-        $this->registerRule($container, CircularDependencyRule::class, CircularDependencyOptions::class, 'circular');
+        $this->registerRule($container, CircularDependencyRule::class, CircularDependencyOptions::class);
     }
 
     /**
@@ -481,25 +481,21 @@ final class ContainerFactory
      * @param ContainerBuilder $container The DI container
      * @param class-string<RuleInterface> $ruleClass The rule class to register
      * @param class-string $optionsClass The options class for the rule
-     * @param string $serviceId Unique service identifier for the rule
      */
     private function registerRule(
         ContainerBuilder $container,
         string $ruleClass,
         string $optionsClass,
-        string $serviceId,
     ): void {
-        $optionsServiceId = "aimd.rule.{$serviceId}.options";
-
-        // Register options with factory
-        $container->register($optionsServiceId, $optionsClass)
+        // Register options with factory (using FQCN as service ID)
+        $container->register($optionsClass)
             ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
             ->setArguments([$ruleClass::NAME, $optionsClass])
             ->setLazy(true);
 
         // Register rule with options dependency
         $container->register($ruleClass)
-            ->setArguments([new Reference($optionsServiceId)])
+            ->setArguments([new Reference($optionsClass)])
             ->addTag(RuleCompilerPass::TAG)
             ->setLazy(true);
     }
@@ -532,14 +528,14 @@ final class ContainerFactory
         $container->setAlias(FileProcessorInterface::class, FileProcessor::class);
 
         // ExecutionStrategyInterface - resolved via StrategySelector factory
-        $container->register('aimd.execution_strategy', ExecutionStrategyInterface::class)
+        $container->register(ExecutionStrategyInterface::class)
             ->setFactory([new Reference(StrategySelector::class), 'select']);
 
         // CollectionOrchestrator - coordinates collection phase
         $container->register(CollectionOrchestrator::class)
             ->setArguments([
                 new Reference(FileProcessorInterface::class),
-                new Reference('aimd.execution_strategy'),
+                new Reference(ExecutionStrategyInterface::class),
                 new Reference(CompositeCollector::class),
                 new Reference(DelegatingProgressReporter::class),
                 new Reference(DelegatingLogger::class),
@@ -589,7 +585,7 @@ final class ContainerFactory
 
         // Auto-register all formatters from src/Reporting/Formatter/*
         // Classes implementing FormatterInterface will be auto-tagged via registerForAutoconfiguration
-        $prototype = (new Definition())->setAutoconfigured(true);
+        $prototype = (new Definition())->setAutoconfigured(true)->setAutowired(true);
         $loader->registerClasses(
             $prototype,
             'AiMessDetector\\Reporting\\Formatter\\',
@@ -607,21 +603,18 @@ final class ContainerFactory
 
     private function registerBaseline(ContainerBuilder $container): void
     {
-        // ViolationHasher - generates stable hashes for violations
-        $container->register(ViolationHasher::class);
+        $srcDir = \dirname(__DIR__, 2); // src/
+        $loader = new PhpFileLoader($container, new FileLocator($srcDir));
 
-        // BaselineLoader - loads baseline from JSON file
-        $container->register(BaselineLoader::class);
-
-        // BaselineWriter - writes baseline to JSON file
-        $container->register(BaselineWriter::class);
-
-        // BaselineGenerator - generates baseline from violations
-        $container->register(BaselineGenerator::class)
-            ->setArguments([new Reference(ViolationHasher::class)]);
-
-        // SuppressionFilter - filters violations based on @aimd-ignore tags
-        $container->register(SuppressionFilter::class);
+        // Auto-register all baseline services from src/Baseline/*
+        // Excludes: Value Objects (Baseline, BaselineEntry, Suppression)
+        $prototype = (new Definition())->setAutoconfigured(true)->setAutowired(true);
+        $loader->registerClasses(
+            $prototype,
+            'AiMessDetector\\Baseline\\',
+            $srcDir . '/Baseline/*',
+            $srcDir . '/Baseline/{Baseline.php,BaselineEntry.php,Suppression/Suppression.php}',
+        );
     }
 
     private function registerCli(ContainerBuilder $container): void

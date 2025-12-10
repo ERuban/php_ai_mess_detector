@@ -208,13 +208,15 @@ if ($node instanceof Class_ && $node->name !== null) {
 
 ### 7. Symfony DI: автоматическая регистрация сервисов
 
-Коллекторы и форматтеры регистрируются **автоматически** через `PhpFileLoader::registerClasses()`.
-Autoconfiguration обеспечивает автоматическое тегирование всех реализаций интерфейса.
+Коллекторы, форматтеры и configuration stages регистрируются **автоматически** через `PhpFileLoader::registerClasses()`.
+Используются стандартные практики Symfony: **autowiring** и **autoconfiguration**.
 
 **Как это работает:**
 1. `registerForAutoconfiguration()` определяет теги для интерфейсов
 2. `registerClasses()` сканирует директории и регистрирует найденные классы
-3. Prototype с `setAutoconfigured(true)` применяет теги к найденным сервисам
+3. Prototype с `setAutoconfigured(true)->setAutowired(true)`:
+   - **Autoconfigured** — автоматическое тегирование реализаций интерфейсов
+   - **Autowired** — автоматическое разрешение зависимостей через type hints
 4. CompilerPass'ы собирают сервисы по тегам
 
 **Добавление нового коллектора:**
@@ -227,6 +229,11 @@ Autoconfiguration обеспечивает автоматическое теги
 2. Реализуй `FormatterInterface`
 3. Класс будет зарегистрирован **автоматически**
 
+**Добавление нового configuration stage:**
+1. Создай класс в `src/Configuration/Pipeline/Stage/`
+2. Реализуй `ConfigurationStageInterface`
+3. Класс будет зарегистрирован **автоматически** и добавлен в `ConfigurationPipeline`
+
 **Важно:** Коллекторы должны размещаться в подкаталогах `src/Metrics/{Category}/`, файлы в корне `src/Metrics/` (кроме базовых классов) игнорируются.
 
 **Exclude-паттерны (не регистрируются как сервисы):**
@@ -237,10 +244,11 @@ Autoconfiguration обеспечивает автоматическое теги
 
 **CompilerPass'ы собирают сервисы по тегам:**
 - `CollectorCompilerPass` → `CompositeCollector`
-- `GlobalCollectorCompilerPass` → `Analyzer::$globalCollectors`
+- `GlobalCollectorCompilerPass` → `GlobalCollectorRunner`
 - `RuleCompilerPass` → `RuleExecutor::$rules`
 - `RuleRegistryCompilerPass` → `RuleRegistry::$ruleClasses`
 - `FormatterCompilerPass` → `FormatterRegistry`
+- `ConfigurationStageCompilerPass` → `ConfigurationPipeline`
 
 ---
 
