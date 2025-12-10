@@ -38,6 +38,8 @@ use AiMessDetector\Configuration\ConfigurationHolder;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
 use AiMessDetector\Configuration\Loader\YamlConfigLoader;
+use AiMessDetector\Configuration\Pipeline\ConfigurationPipeline;
+use AiMessDetector\Configuration\Pipeline\Stage\ConfigurationStageInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
@@ -62,6 +64,7 @@ use AiMessDetector\Infrastructure\Console\Command\HookUninstallCommand;
 use AiMessDetector\Infrastructure\Console\Progress\DelegatingProgressReporter;
 use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorCompilerPass;
+use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\ConfigurationStageCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
@@ -154,8 +157,15 @@ final class ContainerFactory
         $container->registerForAutoconfiguration(FormatterInterface::class)
             ->addTag(FormatterCompilerPass::TAG);
 
+        // Configuration stages autoconfiguration
+        $container->registerForAutoconfiguration(ConfigurationStageInterface::class)
+            ->addTag(ConfigurationStageCompilerPass::TAG);
+
         // Register configuration provider (runtime-configurable)
         $this->registerConfigurationHolder($container);
+
+        // Register configuration pipeline
+        $this->registerConfigurationPipeline($container);
 
         // Register logging infrastructure (runtime-configurable)
         $this->registerLogging($container);
@@ -202,6 +212,7 @@ final class ContainerFactory
         $container->addCompilerPass(new RuleRegistryCompilerPass());
         $container->addCompilerPass(new RuleCompilerPass());
         $container->addCompilerPass(new FormatterCompilerPass());
+        $container->addCompilerPass(new ConfigurationStageCompilerPass());
 
         // Compile container
         $container->compile();
@@ -231,6 +242,38 @@ final class ContainerFactory
             ->setSynthetic(true)
             ->setPublic(true);
         $container->set(ConfigurationProviderInterface::class, $configProvider);
+    }
+
+    /**
+     * Registers configuration pipeline with stages.
+     *
+     * Stages are auto-registered from src/Configuration/Pipeline/Stage/*
+     * and automatically tagged via autoconfiguration.
+     */
+    private function registerConfigurationPipeline(ContainerBuilder $container): void
+    {
+        $srcDir = \dirname(__DIR__, 2); // src/
+        $loader = new PhpFileLoader($container, new FileLocator($srcDir));
+
+        // Register ComposerReader (required by ComposerDiscoveryStage)
+        $container->register(\AiMessDetector\Configuration\Discovery\ComposerReader::class)
+            ->setAutowired(true);
+
+        // Auto-register all configuration stages from src/Configuration/Pipeline/Stage/*
+        // Classes implementing ConfigurationStageInterface will be auto-tagged via registerForAutoconfiguration
+        $prototype = (new Definition())
+            ->setAutoconfigured(true)
+            ->setAutowired(true);
+        $loader->registerClasses(
+            $prototype,
+            'AiMessDetector\\Configuration\\Pipeline\\Stage\\',
+            $srcDir . '/Configuration/Pipeline/Stage/*',
+            $srcDir . '/Configuration/Pipeline/Stage/*Interface.php',
+        );
+
+        // ConfigurationPipeline will be populated by ConfigurationStageCompilerPass
+        $container->register(ConfigurationPipeline::class)
+            ->setPublic(true);
     }
 
     /**
@@ -591,7 +634,6 @@ final class ContainerFactory
         $container->register(AnalyzeCommand::class)
             ->setArguments([
                 new Reference(RuleRegistryInterface::class),
-                new Reference(ConfigLoaderInterface::class),
                 new Reference(AnalysisPipelineInterface::class),
                 new Reference(FormatterRegistryInterface::class),
                 new Reference(CacheFactory::class),
@@ -605,6 +647,7 @@ final class ContainerFactory
                 new Reference(LoggerFactory::class),
                 new Reference(LoggerHolder::class),
                 new Reference(ProgressReporterHolder::class),
+                new Reference(ConfigurationPipeline::class),
             ])
             ->setPublic(true);
 

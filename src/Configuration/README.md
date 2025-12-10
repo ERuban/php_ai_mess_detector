@@ -3,21 +3,127 @@
 ## Обзор
 
 Configuration отвечает за управление настройками анализа. Поддерживает:
+- **Configuration Pipeline** — расширяемый пайплайн с приоритетными stage'ами
+- Zero-config experience — автоопределение путей из `composer.json`
 - Типизированные опции для каждого правила
-- Слияние конфигов: defaults → config file → CLI options
+- Слияние конфигов: defaults → composer.json → config file → CLI options
 - Расширяемую загрузку (YAML, PHP)
-- Настройки агрегации
 
 ## Структура
 
 ```
 Configuration/
 ├── AnalysisConfiguration.php      # Общий конфиг анализа
-├── RuleOptionsInterface.php       # Контракт опций правила
-├── RuleOptionsFactory.php         # Фабрика для создания опций
-└── Loader/
-    ├── ConfigLoaderInterface.php  # Контракт загрузчика
-    └── YamlConfigLoader.php       # YAML загрузчик
+├── PathsConfiguration.php         # VO для путей и excludes
+├── ConfigurationHolder.php        # Runtime configuration holder
+├── RuleOptionsFactory.php         # Фабрика для создания опций правил
+├── RuleOptionsParser.php          # Парсер CLI опций для правил
+│
+├── Pipeline/                      # Configuration Pipeline (RFC-002)
+│   ├── ConfigurationPipelineInterface.php  # Контракт pipeline
+│   ├── ConfigurationPipeline.php           # Реализация
+│   ├── ConfigurationContext.php            # Контекст (input + workDir)
+│   ├── ConfigurationLayer.php              # Слой конфигурации
+│   ├── ResolvedConfiguration.php           # Финальная конфигурация
+│   └── Stage/
+│       ├── ConfigurationStageInterface.php # Контракт stage
+│       ├── DefaultsStage.php               # Priority 0: defaults
+│       ├── ComposerDiscoveryStage.php      # Priority 10: composer.json
+│       ├── ConfigFileStage.php             # Priority 20: aimd.yaml
+│       └── CliStage.php                    # Priority 30: CLI options
+│
+├── Discovery/
+│   └── ComposerReader.php         # Извлечение PSR-4 путей
+│
+├── Loader/
+│   ├── ConfigLoaderInterface.php  # Контракт загрузчика
+│   └── YamlConfigLoader.php       # YAML загрузчик
+│
+└── Exception/
+    └── ConfigLoadException.php    # Исключение загрузки
+```
+
+---
+
+## Configuration Pipeline (RFC-002)
+
+Pipeline обеспечивает **zero-config experience** — `bin/aimd analyze` работает без аргументов,
+автоматически определяя пути из `composer.json`.
+
+### Архитектура
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                 ConfigurationPipeline                        │
+├─────────────────────────────────────────────────────────────┤
+│  ┌───────────┐  ┌─────────────┐  ┌────────────┐  ┌───────┐ │
+│  │ Defaults  │→ │  Composer   │→ │ ConfigFile │→ │  CLI  │ │
+│  │ (pri: 0)  │  │  (pri: 10)  │  │ (pri: 20)  │  │(pri:30)│ │
+│  └───────────┘  └─────────────┘  └────────────┘  └───────┘ │
+│                                                             │
+│  ConfigurationContext → [Layers] → ResolvedConfiguration   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Stages
+
+| Stage | Priority | Источник | Описание |
+|-------|----------|----------|----------|
+| `DefaultsStage` | 0 | hardcoded | Defaults: `paths=['.']`, `excludes=['vendor','node_modules','.git']` |
+| `ComposerDiscoveryStage` | 10 | composer.json | Извлекает PSR-4 autoload paths |
+| `ConfigFileStage` | 20 | aimd.yaml | Загружает конфиг-файл |
+| `CliStage` | 30 | CLI | Парсит `--exclude`, `--format`, `--cache-*`, paths argument |
+
+### Слияние слоёв
+
+Stage'ы возвращают `ConfigurationLayer` с sparse values. Pipeline мержит слои
+от низшего приоритета к высшему — более высокий приоритет переопределяет значения.
+
+```php
+// Пример: CLI override config file
+// ConfigFileStage (20): ['format' => 'json']
+// CliStage (30):        ['format' => 'sarif']
+// Result:               ['format' => 'sarif'] (CLI wins)
+```
+
+### Использование
+
+```php
+// В AnalyzeCommand
+$context = new ConfigurationContext($input, getcwd());
+$resolved = $this->pipeline->resolve($context);
+
+// ResolvedConfiguration содержит:
+$resolved->paths;       // PathsConfiguration
+$resolved->analysis;    // AnalysisConfiguration
+$resolved->ruleOptions; // array<string, mixed>
+```
+
+### Расширение Pipeline
+
+Добавление нового stage:
+
+1. Создай класс в `src/Configuration/Pipeline/Stage/`
+2. Реализуй `ConfigurationStageInterface`
+3. Укажи уникальный `priority()` и `name()`
+4. Stage автоматически зарегистрируется через DI autoconfiguration
+
+```php
+final readonly class EnvironmentStage implements ConfigurationStageInterface
+{
+    public function priority(): int { return 5; } // between Defaults and Composer
+
+    public function name(): string { return 'environment'; }
+
+    public function apply(ConfigurationContext $context): ?ConfigurationLayer
+    {
+        $paths = getenv('AIMD_PATHS');
+        if (!$paths) {
+            return null; // skip this stage
+        }
+        return new ConfigurationLayer('env', ['paths' => explode(',', $paths)]);
+    }
+}
 ```
 
 ---
@@ -232,21 +338,35 @@ return [
 
 ### Шаги
 
-1. [ ] RuleOptionsInterface
-2. [ ] AnalysisConfiguration
-3. [ ] ConfigLoaderInterface
-4. [ ] YamlConfigLoader
-5. [ ] RuleOptionsFactory
-6. [ ] CliOptionsParser
-7. [ ] Интеграция в DI контейнер
-8. [ ] Интеграция в AnalyzeCommand
-9. [ ] Unit-тесты
+1. [x] RuleOptionsInterface
+2. [x] AnalysisConfiguration
+3. [x] ConfigLoaderInterface
+4. [x] YamlConfigLoader
+5. [x] RuleOptionsFactory
+6. [x] CliOptionsParser
+7. [x] Интеграция в DI контейнер
+8. [x] Интеграция в AnalyzeCommand
+9. [x] Unit-тесты
+10. [x] Configuration Pipeline (RFC-002)
+    - [x] PathsConfiguration VO
+    - [x] ConfigurationContext, ConfigurationLayer, ResolvedConfiguration
+    - [x] ConfigurationStageInterface, ConfigurationPipelineInterface
+    - [x] DefaultsStage (priority: 0)
+    - [x] ComposerDiscoveryStage (priority: 10)
+    - [x] ConfigFileStage (priority: 20)
+    - [x] CliStage (priority: 30)
+    - [x] ConfigurationPipeline
+    - [x] ConfigurationStageCompilerPass
+    - [x] Integration tests
 
 ### Definition of Done
 
-- RuleOptionsFactory корректно мержит defaults + config + CLI
-- YamlConfigLoader загружает и нормализует конфиг
-- Короткие алиасы работают
-- `--rule-opt` работает
-- `--disable-rule` отключает правило
-- `--config` загружает указанный файл
+- [x] RuleOptionsFactory корректно мержит defaults + config + CLI
+- [x] YamlConfigLoader загружает и нормализует конфиг
+- [x] Короткие алиасы работают
+- [x] `--rule-opt` работает
+- [x] `--disable-rule` отключает правило
+- [x] `--config` загружает указанный файл
+- [x] **Zero-config**: `bin/aimd analyze` работает без аргументов
+- [x] **Auto-discovery**: paths из composer.json PSR-4 autoload
+- [x] **Extensible**: новые stages автоматически регистрируются через DI

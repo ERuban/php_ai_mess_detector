@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Console\Command;
 
+use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Pipeline\AnalysisPipelineInterface;
 use AiMessDetector\Baseline\BaselineGenerator;
 use AiMessDetector\Baseline\BaselineLoader;
@@ -14,7 +15,9 @@ use AiMessDetector\Baseline\ViolationHasher;
 use AiMessDetector\Configuration\AnalysisConfiguration;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Configuration\Exception\ConfigLoadException;
-use AiMessDetector\Configuration\Loader\ConfigLoaderInterface;
+use AiMessDetector\Configuration\Pipeline\ConfigurationContext;
+use AiMessDetector\Configuration\Pipeline\ConfigurationPipeline;
+use AiMessDetector\Configuration\Pipeline\ResolvedConfiguration;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
 use AiMessDetector\Core\Progress\NullProgressReporter;
@@ -51,7 +54,6 @@ final class AnalyzeCommand extends Command
 {
     public function __construct(
         private readonly RuleRegistryInterface $ruleRegistry,
-        private readonly ConfigLoaderInterface $configLoader,
         private readonly AnalysisPipelineInterface $analyzer,
         private readonly FormatterRegistryInterface $formatterRegistry,
         private readonly CacheFactory $cacheFactory,
@@ -65,6 +67,7 @@ final class AnalyzeCommand extends Command
         private readonly LoggerFactory $loggerFactory,
         private readonly LoggerHolder $loggerHolder,
         private readonly ProgressReporterHolder $progressReporterHolder,
+        private readonly ConfigurationPipeline $configurationPipeline,
     ) {
         parent::__construct();
     }
@@ -74,8 +77,16 @@ final class AnalyzeCommand extends Command
         $this
             ->addArgument(
                 'paths',
-                InputArgument::REQUIRED | InputArgument::IS_ARRAY,
-                'Paths to analyze',
+                InputArgument::OPTIONAL | InputArgument::IS_ARRAY,
+                'Paths to analyze [default: auto-detect from composer.json]',
+                [],
+            )
+            ->addOption(
+                'exclude',
+                null,
+                InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+                'Directories to exclude (can be repeated)',
+                [],
             )
             ->addOption(
                 'config',
@@ -280,10 +291,15 @@ final class AnalyzeCommand extends Command
      */
     private function doExecute(InputInterface $input, OutputInterface $output): int
     {
-        $config = $this->buildConfiguration($input, $output);
+        // Resolve configuration through pipeline
+        $resolved = $this->resolveConfiguration($input);
+
+        // Configure runtime using resolved config
+        $this->configureRuntimeFromResolved($resolved, $input, $output);
+
         $this->clearCacheIfRequested($input, $output);
 
-        $filesToAnalyze = $this->resolveFilesToAnalyze($input);
+        $filesToAnalyze = $this->resolveFilesToAnalyzeFromResolved($input, $resolved);
 
         $result = $this->runAnalysis($filesToAnalyze['paths'], $filesToAnalyze['fileDiscovery']);
 
@@ -299,6 +315,42 @@ final class AnalyzeCommand extends Command
         $this->generateBaselineIfRequested($result->violations, $input, $output);
 
         return $this->outputResults($filteredViolations, $result, $input, $output);
+    }
+
+    /**
+     * Resolves configuration using the pipeline.
+     */
+    private function resolveConfiguration(InputInterface $input): ResolvedConfiguration
+    {
+        $context = new ConfigurationContext($input, getcwd() ?: '.');
+        return $this->configurationPipeline->resolve($context);
+    }
+
+    /**
+     * Configures runtime from resolved configuration.
+     */
+    private function configureRuntimeFromResolved(
+        ResolvedConfiguration $resolved,
+        InputInterface $input,
+        OutputInterface $output,
+    ): void {
+        // Configure logger
+        $this->configureLogger($input, $output);
+
+        // Configure progress reporter
+        $this->configureProgressReporter($input, $output);
+
+        // Create RuleOptionsParser for CLI rule options
+        $ruleOptionsParserFactory = new RuleOptionsParserFactory();
+        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
+        $cliParser = new CliOptionsParser($ruleOptionsParser);
+
+        // Parse rule options from CLI and merge with config file options
+        $cliRuleOptions = $cliParser->parseRuleOptions($input);
+        $ruleOptions = array_merge($resolved->ruleOptions, $cliRuleOptions);
+
+        // Configure runtime providers
+        $this->configureRuntime($resolved->analysis, $ruleOptions);
     }
 
     /**
@@ -318,30 +370,6 @@ final class AnalyzeCommand extends Command
         foreach ($ruleOptions as $ruleName => $options) {
             $this->ruleOptionsFactory->setCliOptions($ruleName, $options);
         }
-    }
-
-    private function loadConfiguration(InputInterface $input): AnalysisConfiguration
-    {
-        $configPath = $input->getOption('config');
-
-        if ($configPath !== null) {
-            $configData = $this->configLoader->load($configPath);
-
-            return AnalysisConfiguration::fromArray($configData);
-        }
-
-        // Try default config file locations
-        $defaultPaths = ['aimd.yaml', 'aimd.yml', '.aimd.yaml', '.aimd.yml'];
-
-        foreach ($defaultPaths as $path) {
-            if (file_exists($path)) {
-                $configData = $this->configLoader->load($path);
-
-                return AnalysisConfiguration::fromArray($configData);
-            }
-        }
-
-        return new AnalysisConfiguration();
     }
 
     /**
@@ -477,41 +505,6 @@ final class AnalyzeCommand extends Command
     }
 
     /**
-     * Builds complete configuration from file and CLI options.
-     */
-    private function buildConfiguration(InputInterface $input, OutputInterface $output): AnalysisConfiguration
-    {
-        // Configure logger based on CLI options
-        $this->configureLogger($input, $output);
-
-        // Configure progress reporter based on CLI options
-        $this->configureProgressReporter($input, $output);
-
-        // Create RuleOptionsParser with aliases from registry (uses reflection, no instantiation)
-        $ruleOptionsParserFactory = new RuleOptionsParserFactory();
-        $ruleOptionsParser = $ruleOptionsParserFactory->createFromClasses($this->ruleRegistry->getClasses());
-        $cliParser = new CliOptionsParser($ruleOptionsParser);
-
-        // Load base configuration from file if specified
-        $config = $this->loadConfiguration($input);
-
-        // Merge CLI overrides
-        $configOverrides = $cliParser->parseConfigOverrides($input);
-        if ($configOverrides !== []) {
-            $config = $config->merge($configOverrides);
-        }
-
-        // Parse rule options from CLI
-        $ruleOptions = $cliParser->parseRuleOptions($input);
-
-        // Configure runtime providers BEFORE rules are instantiated
-        // (Rules are lazy and will be created on first access with these options)
-        $this->configureRuntime($config, $ruleOptions);
-
-        return $config;
-    }
-
-    /**
      * Clears cache if requested via CLI option.
      */
     private function clearCacheIfRequested(InputInterface $input, OutputInterface $output): void
@@ -524,14 +517,16 @@ final class AnalyzeCommand extends Command
     }
 
     /**
-     * Resolves which files to analyze based on CLI arguments and Git scope.
+     * Resolves files using paths from ResolvedConfiguration.
      *
-     * @return array{paths: list<string>, fileDiscovery: ?GitFileDiscovery, gitClient: ?GitClient, analyzeScope: ?GitScope, reportScope: ?GitScope}
+     * @return array{paths: list<string>, fileDiscovery: FinderFileDiscovery|GitFileDiscovery|null, gitClient: ?GitClient, analyzeScope: ?GitScope, reportScope: ?GitScope}
      */
-    private function resolveFilesToAnalyze(InputInterface $input): array
-    {
-        /** @var list<string> $paths */
-        $paths = $input->getArgument('paths');
+    private function resolveFilesToAnalyzeFromResolved(
+        InputInterface $input,
+        ResolvedConfiguration $resolved,
+    ): array {
+        // Use paths from resolved configuration
+        $paths = $resolved->paths->paths;
 
         // Resolve Git scopes
         $analyzeScope = $this->resolveAnalyzeScope($input);
@@ -543,10 +538,14 @@ final class AnalyzeCommand extends Command
             $gitClient = new GitClient(getcwd() ?: '.');
         }
 
-        // Create file discovery for git scope if needed
+        // Create file discovery with excludes from configuration
         $fileDiscovery = null;
         if ($analyzeScope !== null && $gitClient !== null) {
+            // Git scope analysis uses GitFileDiscovery
             $fileDiscovery = new GitFileDiscovery($gitClient, $analyzeScope);
+        } else {
+            // Regular analysis uses FinderFileDiscovery with excludes from config
+            $fileDiscovery = new FinderFileDiscovery($resolved->paths->excludes);
         }
 
         return [
@@ -563,7 +562,7 @@ final class AnalyzeCommand extends Command
      *
      * @param list<string> $paths
      */
-    private function runAnalysis(array $paths, ?GitFileDiscovery $fileDiscovery): \AiMessDetector\Analysis\Pipeline\AnalysisResult
+    private function runAnalysis(array $paths, FinderFileDiscovery|GitFileDiscovery|null $fileDiscovery): \AiMessDetector\Analysis\Pipeline\AnalysisResult
     {
         return $this->analyzer->analyze($paths, $fileDiscovery);
     }
