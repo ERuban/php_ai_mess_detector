@@ -32,7 +32,7 @@ echo "✅ Code style OK"
 # PHPStan: статический анализ
 echo ""
 echo "🔬 Running PHPStan..."
-if ! vendor/bin/phpstan analyse $STAGED_PHP_FILES --no-progress 2>/dev/null; then
+if ! vendor/bin/phpstan analyse $STAGED_PHP_FILES --no-progress --memory-limit=512M 2>/dev/null; then
     echo ""
     echo "❌ PHPStan found issues!"
     exit 1
