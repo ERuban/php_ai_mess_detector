@@ -50,26 +50,10 @@
 
 ## Development
 
-Отчёты о качестве, бенчмарки и планы реализации функций.
-
-- **[Test Quality Report](TEST_QUALITY_REPORT.md)** — отчёт о покрытии и качестве тестов
 - **[Benchmarks](BENCHMARKS.md)** — сравнительный анализ с конкурентами (PHPMD, PDepend, PHPMetrics)
-- **[Implementation Plans](plans/)** — планы реализации функций по версиям:
-  - [0. Master Implementation Plan](plans/0_IMPLEMENTATION_PLAN.md) — общий план проекта
-  - [1.1 Cognitive Complexity Rule](plans/1.1_COGNITIVE_COMPLEXITY.md)
-  - [1.2 Baseline Support](plans/1.2_BASELINE.md)
-  - [1.3 Circular Dependencies Detection](plans/1.3_CIRCULAR_DEPS.md)
-  - [1.5 Quick Start Integration](plans/1.5_QUICK_START.md)
-  - [2.1 Tight & Loose Class Cohesion](plans/2.1_TCC_LCC.md)
-  - [2.2 Response For Class (RFC)](plans/2.2_RFC.md)
-  - [3.1 Git Integration](plans/3.1_GIT_INTEGRATION.md)
-  - [3.2 Additional Formatters](plans/3.2_FORMATTERS.md)
-  - [4.1 SQLite Storage](plans/4.1_STORAGE.md)
-  - [4.2 Parallel Processing](plans/4.2_PARALLEL.md)
-  - [4.3 Structured Logging](plans/4.3_LOGGER.md)
-  - [4.4 Progress Reporting](plans/4.4_PROGRESS.md)
-  - [4.5 Dependency Graph Export (DOT)](plans/4.5_DOT_EXPORT.md)
-  - [5.1 Dead Code Detection](plans/5.1_DEAD_CODE.md)
+- **[Test Quality Report](TEST_QUALITY_REPORT.md)** — отчёт о покрытии и качестве тестов
+- **[Feature Gap Analysis](FEATURE_GAP_ANALYSIS.md)** — возможности конкурентов для будущих фич
+- **[RFC-008: False Positive Reduction](RFC-008-FALSE-POSITIVE-REDUCTION.md)** — уменьшение ложных срабатываний
 
 ---
 
@@ -159,4 +143,4 @@ bin/aimd analyze src/ --help  # See all options
 
 ---
 
-**Последнее обновление:** 2025-12-10
+**Последнее обновление:** 2025-12-11

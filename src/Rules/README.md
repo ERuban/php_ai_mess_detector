@@ -14,97 +14,59 @@ Rules — реализации правил статического анали�
 | Простое | `RuleInterface` | Один уровень анализа |
 | Иерархическое | `HierarchicalRuleInterface` | Несколько уровней (method, class, namespace) |
 
-## Структура
+---
 
-```
-Rules/
-├── AbstractRule.php                     # Базовый класс
-├── Complexity/
-│   ├── ComplexityRule.php               # Hierarchical: method + class (CCN)
-│   ├── ComplexityOptions.php
-│   ├── MethodComplexityOptions.php
-│   ├── ClassComplexityOptions.php
-│   ├── CognitiveComplexityRule.php      # Hierarchical: method + class (Cognitive)
-│   ├── CognitiveComplexityOptions.php
-│   ├── MethodCognitiveComplexityOptions.php
-│   ├── ClassCognitiveComplexityOptions.php
-│   ├── NpathComplexityRule.php          # Hierarchical: method + class (NPATH)
-│   ├── NpathComplexityOptions.php
-│   ├── MethodNpathComplexityOptions.php
-│   └── ClassNpathComplexityOptions.php
-├── Size/
-│   ├── SizeRule.php                    # Hierarchical: class + namespace
-│   ├── SizeOptions.php
-│   ├── ClassSizeOptions.php
-│   ├── NamespaceLevelOptions.php
-│   ├── PropertyCountRule.php           # Simple: class (количество свойств)
-│   └── PropertyCountOptions.php
-├── Coupling/
-│   ├── CouplingRule.php                # Hierarchical: class + namespace (instability)
-│   ├── CouplingOptions.php
-│   ├── ClassCouplingOptions.php
-│   ├── NamespaceCouplingOptions.php
-│   ├── DistanceRule.php                # Simple: namespace (distance from main sequence)
-│   └── DistanceOptions.php
-├── Architecture/
-│   ├── CircularDependencyRule.php       # Simple: обнаружение циклов
-│   └── CircularDependencyOptions.php
-├── Structure/
-│   ├── LcomRule.php                     # Simple: class (LCOM4)
-│   ├── LcomOptions.php
-│   ├── NocRule.php                      # Simple: class (Number of Children)
-│   ├── NocOptions.php
-│   ├── WmcRule.php                      # Simple: class (Weighted Methods per Class)
-│   ├── WmcOptions.php
-│   ├── InheritanceRule.php              # Simple: class (DIT)
-│   └── InheritanceOptions.php
-├── Maintainability/
-│   ├── MaintainabilityRule.php          # Simple: method (Maintainability Index)
-│   └── MaintainabilityOptions.php
-└── Module/                              # [PLANNED]
-    └── ModuleComplexityRule.php         # [PLANNED]
-```
+## Реализованные правила
+
+| Правило | Категория | Описание | Default Thresholds |
+|---------|-----------|----------|-------------------|
+| **complexity** | Complexity | Cyclomatic Complexity (CCN) | method: 10/20, class.max: 30/50 |
+| **cognitive** | Complexity | Cognitive Complexity | threshold: 15 |
+| **npath** | Complexity | NPATH Complexity | method: 200/500, class.max: 500/1000 |
+| **size** | Size | Количество методов/классов | class: 15/25, namespace: 10/15 |
+| **property-count** | Size | Количество свойств класса | warning: 10, error: 15 |
+| **maintainability** | Maintainability | Maintainability Index | warning: 65, error: 20 |
+| **lcom** | Structure | Lack of Cohesion (LCOM4) | warning: 2, error: 3 |
+| **wmc** | Structure | Weighted Methods per Class | warning: 35, error: 50 |
+| **noc** | Structure | Number of Children | warning: 5, error: 10 |
+| **inheritance** | Structure | Depth of Inheritance Tree (DIT) | warning: 4, error: 6 |
+| **coupling** | Coupling | Instability (Ca/Ce) | class/ns: 0.8/0.95 |
+| **distance** | Coupling | Distance from Main Sequence | warning: 0.3, error: 0.5 |
+| **circular-dependency** | Architecture | Циклические зависимости | enabled: true |
 
 ---
 
-## AbstractRule
+## Иерархические правила
 
-Базовый класс для правил.
+Правила, работающие на нескольких уровнях иерархии кода (method/class/namespace).
 
-**Конструктор:** `__construct(RuleOptionsInterface $options)`
-
-**Предоставляет:**
-- `protected readonly $options` — доступ к опциям
-- Базовые реализации `getName()`, `getDescription()`, `getCategory()`
-
----
-
-## Иерархические правила (HierarchicalRuleInterface)
-
-Правила, работающие на нескольких уровнях иерархии кода.
-
-### Уровни (RuleLevel)
-
-| Уровень | Enum | Символы | Метрики |
-|---------|------|---------|---------|
-| Method | `RuleLevel::Method` | Методы, функции | `ccn`, `loc` |
-| Class | `RuleLevel::Class_` | Классы, traits, interfaces | `ccn.max`, `methodCount` |
-| Namespace | `RuleLevel::Namespace_` | Namespaces | `classCount`, `totalLoc` |
-
-### Интерфейс
-
+**Интерфейс:**
 ```php
 interface HierarchicalRuleInterface extends RuleInterface {
-    /** @return list<RuleLevel> */
-    public function getSupportedLevels(): array;
-
-    /** @return list<Violation> */
+    public function getSupportedLevels(): array; // [RuleLevel::Method, RuleLevel::Class_]
     public function analyzeLevel(RuleLevel $level, AnalysisContext $context): array;
 }
 ```
 
-### Конфигурация
+**CLI с точечной нотацией:**
+```bash
+--disable-rule=complexity.class    # Отключить конкретный уровень
+--only-rule=complexity.method      # Включить только method-level
+--disable-rule=complexity          # Отключить всё правило
+```
 
+---
+
+## Complexity Rule (Hierarchical)
+
+**Name:** `complexity` | **Category:** Complexity | **Levels:** Method, Class
+
+Проверяет cyclomatic complexity методов и классов.
+
+**Method-level:** Проверяет CCN отдельных методов (default: 10/20)
+**Class-level:** Проверяет максимальную CCN методов класса (default: 30/50)
+
+**Конфигурация:**
 ```yaml
 rules:
   complexity:
@@ -116,172 +78,43 @@ rules:
       max_error: 50
 ```
 
-### CLI с точечной нотацией
-
-```bash
-# Отключить конкретный уровень
---disable-rule=complexity.class
-
-# Включить только method-level
---only-rule=complexity.method
-
-# Отключить всё правило
---disable-rule=complexity
-```
+**CLI:** `--cc-warning=10 --cc-error=20 --cc-class-warning=30`
 
 ---
 
-## Правило: Complexity (Hierarchical)
+## Cognitive Complexity Rule
 
-### Характеристики
+**Name:** `cognitive` | **Category:** Complexity | **Type:** Simple
 
-| Атрибут | Значение |
-|---------|----------|
-| Name | `complexity` |
-| Category | `Complexity` |
-| Requires | `ccn` |
-| Levels | Method, Class |
+Проверяет cognitive complexity методов. В отличие от CCN учитывает:
+- **Вложенность** — каждый уровень добавляет штраф
+- **Логические цепочки** — `a && b && c` считается как +1 (не +3)
+- **Switch** — +1 за весь switch (не за каждый case)
 
-### Method-level
-
-Проверяет cyclomatic complexity отдельных методов.
-
-**Алгоритм:**
-1. Итерация по всем методам через `context.metrics.all(SymbolType::Method)`
-2. Получение метрики `ccn` для каждого метода
-3. Сравнение с порогами `warning` / `error`
-4. Генерация `Violation` с `level: RuleLevel::Method`
-
-**Options (MethodComplexityOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `warning` | int | 10 | Порог для warning |
-| `error` | int | 20 | Порог для error |
-
-**Violation:**
-- **Location:** файл + строка метода
-- **SymbolPath:** `forMethod(namespace, class, method)`
-- **Message:** `"Cyclomatic complexity is {value}"`
-- **Level:** `RuleLevel::Method`
-
-### Class-level
-
-Проверяет максимальную сложность методов класса.
-
-**Алгоритм:**
-1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
-2. Получение агрегированной метрики `ccn.max`
-3. Сравнение с порогами `maxWarning` / `maxError`
-4. Генерация `Violation` с `level: RuleLevel::Class_`
-
-**Options (ClassComplexityOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `maxWarning` | int | 30 | Порог max CCN для warning |
-| `maxError` | int | 50 | Порог max CCN для error |
-
-**Violation:**
-- **Location:** файл + строка класса
-- **SymbolPath:** `forClass(namespace, class)`
-- **Message:** `"Class has maximum method complexity of {value}"`
-- **Level:** `RuleLevel::Class_`
-
-### Legacy конфигурация
-
-Для обратной совместимости поддерживается плоский формат:
-
+**Конфигурация:**
 ```yaml
 rules:
-  complexity:
-    warningThreshold: 10    # → method.warning
-    errorThreshold: 20      # → method.error
+  cognitive:
+    threshold: 15  # warning при превышении
 ```
 
-### CLI aliases
+**CLI:** `--cognitive-threshold=15`
 
-| Alias | Maps to |
-|-------|---------|
-| `cc-warning` | `method.warning` |
-| `cc-error` | `method.error` |
-| `cc-class-warning` | `class.max_warning` |
-| `cc-class-error` | `class.max_error` |
+**Правила подсчёта:**
+- `if`, `elseif`, `for`, `foreach`, `while`, `catch`, `?:`, `??` → +1
+- Вложенность: каждый уровень добавляет бонус к базовому инкременту
+- Guard clauses (`if (!$x) return;`) считаются полностью
 
 ---
 
-## Правило: Size (Hierarchical)
+## Size Rule (Hierarchical)
 
-### Характеристики
+**Name:** `size` | **Category:** Size | **Levels:** Class, Namespace
 
-| Атрибут | Значение |
-|---------|----------|
-| Name | `size` |
-| Category | `Size` |
-| Requires | `classCount`, `methodCount` |
-| Levels | Class, Namespace |
+**Class-level:** Проверяет количество методов в классе (default: 15/25)
+**Namespace-level:** Проверяет количество классов в namespace (default: 10/15)
 
-### Class-level
-
-Проверяет количество методов в классе.
-
-**Алгоритм:**
-1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
-2. Получение метрики `methodCount` для каждого класса
-3. Сравнение с порогами `warning` / `error`
-4. Генерация `Violation` с `level: RuleLevel::Class_`
-
-**Options (ClassSizeOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `warning` | int | 15 | Порог для warning |
-| `error` | int | 25 | Порог для error |
-
-**Violation:**
-- **Location:** файл + строка класса
-- **SymbolPath:** `forClass(namespace, class)`
-- **Message:** `"Class has {value} methods"`
-- **Level:** `RuleLevel::Class_`
-
-### Namespace-level
-
-Проверяет количество классов в namespace.
-
-**Алгоритм:**
-1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
-2. Получение агрегированной метрики `classCount.sum`
-3. Сравнение с порогами `warning` / `error`
-4. Генерация `Violation` с `level: RuleLevel::Namespace_`
-
-**Options (NamespaceLevelOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `warning` | int | 10 | Порог для warning |
-| `error` | int | 15 | Порог для error |
-
-**Violation:**
-- **Location:** первый файл namespace
-- **SymbolPath:** `forNamespace(namespace)`
-- **Message:** `"Namespace has {count} classes"`
-- **Level:** `RuleLevel::Namespace_`
-
-### CLI aliases
-
-| Alias | Maps to |
-|-------|---------|
-| `size-class-warning` | `class.warning` |
-| `size-class-error` | `class.error` |
-| `ns-warning` | `namespace.warning` |
-| `ns-error` | `namespace.error` |
-
-### Конфигурация
-
+**Конфигурация:**
 ```yaml
 rules:
   size:
@@ -293,491 +126,140 @@ rules:
       error: 15
 ```
 
-### Legacy конфигурация
-
-Для обратной совместимости поддерживается плоский формат:
-
-```yaml
-rules:
-  size:
-    warningThreshold: 10    # → namespace.warning
-    errorThreshold: 15      # → namespace.error
-```
+**CLI:** `--size-class-warning=15 --ns-warning=10`
 
 ---
 
-## Правило: Coupling (Hierarchical)
+## Property Count Rule
 
-### Характеристики
+**Name:** `property-count` | **Category:** Size | **Type:** Simple
 
-| Атрибут | Значение |
-|---------|----------|
-| Name | `coupling` |
-| Category | `Coupling` |
-| Requires | `instability`, `ca`, `ce` |
-| Levels | Class, Namespace |
+Проверяет количество свойств в классе (default: 10/15).
 
-### Class-level
+**Фильтры (RFC-008):**
+- `excludeReadonly: true` — исключить readonly классы
+- `excludePromotedOnly: true` — исключить классы с только promoted properties
 
-Проверяет instability отдельных классов.
-
-**Алгоритм:**
-1. Итерация по всем классам через `context.metrics.all(SymbolType::Class_)`
-2. Получение метрики `instability` для каждого класса
-3. Сравнение с порогами `maxInstabilityWarning` / `maxInstabilityError`
-4. Генерация `Violation` с `level: RuleLevel::Class_`
-
-**Options (ClassCouplingOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `maxInstabilityWarning` | float | 0.8 | Порог instability для warning |
-| `maxInstabilityError` | float | 0.95 | Порог instability для error |
-
-**Violation:**
-- **Location:** файл + строка класса
-- **SymbolPath:** `forClass(namespace, class)`
-- **Message:** `"Class has instability of {value} (Ca={ca}, Ce={ce})"`
-- **Level:** `RuleLevel::Class_`
-
-### Namespace-level
-
-Проверяет instability namespace.
-
-**Алгоритм:**
-1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
-2. Получение метрики `instability` для каждого namespace
-3. Сравнение с порогами `maxInstabilityWarning` / `maxInstabilityError`
-4. Генерация `Violation` с `level: RuleLevel::Namespace_`
-
-**Options (NamespaceCouplingOptions):**
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включён ли уровень |
-| `maxInstabilityWarning` | float | 0.8 | Порог instability для warning |
-| `maxInstabilityError` | float | 0.95 | Порог instability для error |
-
-**Violation:**
-- **Location:** первый файл namespace
-- **SymbolPath:** `forNamespace(namespace)`
-- **Message:** `"Namespace has instability of {value} (Ca={ca}, Ce={ce})"`
-- **Level:** `RuleLevel::Namespace_`
-
-### CLI aliases
-
-| Alias | Maps to |
-|-------|---------|
-| `coupling-class-warning` | `class.max_instability_warning` |
-| `coupling-class-error` | `class.max_instability_error` |
-| `coupling-ns-warning` | `namespace.max_instability_warning` |
-| `coupling-ns-error` | `namespace.max_instability_error` |
-
-### Конфигурация
-
-```yaml
-rules:
-  coupling:
-    class:
-      max_instability_warning: 0.8
-      max_instability_error: 0.95
-    namespace:
-      max_instability_warning: 0.8
-      max_instability_error: 0.95
-```
+**CLI:** `--property-exclude-readonly --property-exclude-promoted-only`
 
 ---
 
-## Правило: Distance
+## Maintainability Rule
 
-### Характеристики
+**Name:** `maintainability` | **Category:** Maintainability | **Type:** Simple
 
-| Атрибут | Значение |
-|---------|----------|
-| Name | `distance` |
-| Category | `Coupling` |
-| Requires | `distance`, `abstractness`, `instability` |
-| Levels | Namespace (simple rule) |
+Проверяет Maintainability Index методов (default: 65/20).
+MI = 171 - 5.2×ln(HV) - 0.23×CCN - 16.2×ln(LOC)
 
-### Алгоритм
+**Фильтры (RFC-008):**
+- `excludeTests: true` — исключить тестовые файлы
+- `minLoc: 10` — минимум LOC для проверки
 
-Проверяет distance from main sequence на уровне namespace.
+**CLI:** `--mi-exclude-tests --mi-min-loc=10`
 
-1. Итерация по всем namespaces через `context.metrics.all(SymbolType::Namespace_)`
-2. Получение метрики `distance` для каждого namespace
-3. Сравнение с порогами `maxDistanceWarning` / `maxDistanceError`
-4. Генерация `Violation`
+---
 
-### Options (DistanceOptions)
+## LCOM Rule
 
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включено ли правило |
-| `maxDistanceWarning` | float | 0.3 | Порог distance для warning |
-| `maxDistanceError` | float | 0.5 | Порог distance для error |
+**Name:** `lcom` | **Category:** Structure | **Type:** Simple
 
-### Violation
+Проверяет Lack of Cohesion (LCOM4) классов (default: 2/3).
+LCOM4 = количество компонентов связности графа методов.
 
-- **Location:** первый файл namespace
-- **SymbolPath:** `forNamespace(namespace)`
-- **Message:** `"Namespace has distance from main sequence of {value} (A={a}, I={i})"`
+**Фильтры (RFC-008):**
+- `excludeReadonly: true` — исключить readonly классы
+- `minMethods: 3` — минимум методов для проверки
 
-### CLI aliases
+**CLI:** `--lcom-exclude-readonly --lcom-min-methods=3`
 
-| Alias | Maps to |
-|-------|---------|
-| `distance-warning` | `max_distance_warning` |
-| `distance-error` | `max_distance_error` |
+---
 
-### Конфигурация
+## WMC Rule
 
-```yaml
-rules:
-  distance:
-    max_distance_warning: 0.3
-    max_distance_error: 0.5
-```
+**Name:** `wmc` | **Category:** Structure | **Type:** Simple
 
-### Интерпретация
+Проверяет Weighted Methods per Class (default: 35/50).
+WMC = сумма сложностей всех методов класса.
 
+**Фильтры (RFC-008):**
+- `excludeDataClasses: false` — исключить data classes (opt-in)
+
+**CLI:** `--wmc-exclude-data-classes`
+
+---
+
+## NOC Rule
+
+**Name:** `noc` | **Category:** Structure | **Type:** Simple
+
+Проверяет Number of Children — количество прямых наследников (default: 5/10).
+
+---
+
+## Inheritance Rule
+
+**Name:** `inheritance` | **Category:** Structure | **Type:** Simple
+
+Проверяет Depth of Inheritance Tree — глубину дерева наследования (default: 4/6).
+
+---
+
+## Coupling Rule (Hierarchical)
+
+**Name:** `coupling` | **Category:** Coupling | **Levels:** Class, Namespace
+
+Проверяет instability = Ce / (Ca + Ce), где:
+- **Ce** — efferent coupling (исходящие зависимости)
+- **Ca** — afferent coupling (входящие зависимости)
+
+**Default:** max_instability: 0.8/0.95 для class и namespace
+
+**CLI:** `--coupling-class-warning=0.8 --coupling-ns-warning=0.8`
+
+---
+
+## Distance Rule
+
+**Name:** `distance` | **Category:** Coupling | **Type:** Simple
+
+Проверяет Distance from Main Sequence на уровне namespace.
 Distance = |A + I - 1|, где A = abstractness, I = instability.
 
-Главная последовательность — линия A + I = 1. Пакеты близко к этой линии сбалансированы:
-- Стабильные пакеты должны быть абстрактными
-- Нестабильные пакеты должны быть конкретными
-
-Зоны проблем:
-- **Zone of Pain** (D высокий, A≈0, I≈0): сложно изменить из-за зависимостей
+**Интерпретация:**
+- Главная последовательность: A + I = 1
+- **Zone of Pain** (D высокий, A≈0, I≈0): сложно изменить
 - **Zone of Uselessness** (D высокий, A≈1, I≈1): бесполезные абстракции
 
----
+**Default:** max_distance: 0.3/0.5
 
-## Правило: Cognitive Complexity
-
-### Характеристики
-
-| Атрибут | Значение |
-|---------|----------|
-| Name | `cognitive` |
-| Category | `Complexity` |
-| Requires | `cognitive` |
-| Type | Simple (не иерархическое) |
-
-### Обзор
-
-Cognitive Complexity — метрика для измерения сложности **понимания** кода, разработанная SonarSource. В отличие от Cyclomatic Complexity, которая считает количество путей выполнения, Cognitive Complexity учитывает:
-
-- **Вложенность** — каждый уровень вложенности добавляет штраф
-- **Последовательные операторы** — `&&`/`||` цепочки считаются одним инкрементом
-- **Структурная сложность** — `switch` считается как +1, а не за каждый case
-
-**Отличия от CCN:**
-
-| Конструкция | CCN | Cognitive |
-|-------------|-----|-----------|
-| `a && b && c` | +3 | +1 (одна цепочка) |
-| Вложенность | Не учитывается | Инкремент за уровень |
-| `switch` (5 cases) | +5 | +1 (один выбор) |
-| Рекурсия | Не учитывается | +1 |
-
-### Алгоритм
-
-1. Итерация по всем методам через `context.metrics.all(SymbolType::Method)`
-2. Получение метрики `cognitive` для каждого метода
-3. Сравнение с порогом `threshold`
-4. Генерация `Violation` при превышении
-5. Severity зависит от степени превышения (>threshold — Warning, >2*threshold — Error)
-
-### Options
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включено ли правило |
-| `threshold` | int | 15 | Порог cognitive complexity для warning |
-
-### Violation
-
-- **Location:** файл + строка метода
-- **SymbolPath:** `forMethod(namespace, class, method)`
-- **Message:** `"Cognitive complexity {value} exceeds threshold {threshold}"`
-- **Context:** текущее значение и порог
-
-### Конфигурация
-
-```yaml
-rules:
-  cognitive:
-    threshold: 15       # default
-    enabled: true
-```
-
-### CLI aliases
-
-| Alias | Maps to |
-|-------|---------|
-| `cognitive-threshold` | `threshold` |
-
-**Примеры:**
-
-```bash
-# Установить порог 20
-bin/aimd analyze src/ --cognitive-threshold=20
-
-# Отключить правило
-bin/aimd analyze src/ --disable-rule=cognitive
-```
-
-### Правила подсчёта
-
-**Базовые инкременты (+1):**
-- `if`, `elseif` (но НЕ `else`)
-- `for`, `foreach`, `while`, `do-while`
-- `switch` (+1 за весь switch, не за каждый case!)
-- `catch` блоки
-- Логические цепочки `&&`, `||` (вся цепочка = +1)
-- Тернарный оператор `?:`
-- Null coalescing `??`
-- Рекурсивные вызовы
-
-**Инкремент вложенности:**
-Каждый уровень вложенности добавляет дополнительный инкремент к базовым конструкциям:
-
-```php
-if ($a) {                    // +1 (nesting=0)
-    if ($b) {                // +2 (1 + nesting bonus=1)
-        foreach ($c as $d) { // +3 (1 + nesting bonus=2)
-            // ...
-        }
-    }
-}
-```
-
-Структуры, увеличивающие nesting:
-- `if`, `elseif`, `else`
-- `for`, `foreach`, `while`, `do-while`
-- `switch`, `match`
-- `catch`
-- Closures, arrow functions
-
-**Что НЕ увеличивает сложность:**
-- `finally` блоки
-- Простые guards (`if (!$x) return;`)
-- Последовательные `if` (без вложенности)
-
-### Примеры
-
-```php
-// Cognitive = 1
-function allTrue(bool $a, bool $b, bool $c): bool {
-    return $a && $b && $c;  // одна логическая цепочка
-}
-
-// Cognitive = 7
-function processOrder($order): void {
-    if (!$order) {                      // +1
-        return;
-    }
-
-    if ($order->isPaid()) {             // +1
-        foreach ($order->items as $item) {  // +2 (nesting=1)
-            if ($item->inStock()) {     // +3 (nesting=2)
-                $this->ship($item);
-            } else {                    // +1
-                $this->backorder($item);
-            }
-        }
-    } elseif ($order->isPending()) {    // +1
-        $this->remind($order);
-    }
-}
-```
+**CLI:** `--distance-warning=0.3 --distance-error=0.5`
 
 ---
 
-## Правило: Circular Dependency
+## Circular Dependency Rule
 
-### Характеристики
+**Name:** `circular-dependency` | **Category:** Architecture | **Type:** Simple
 
-| Атрибут | Значение |
-|---------|----------|
-| Name | `circular-dependency` |
-| Category | `Architecture` |
-| Requires | Dependency Graph |
-| Type | Simple (не иерархическое) |
+Обнаруживает циклические зависимости между классами с помощью алгоритма Тарьяна (SCC).
 
-### Обзор
+**Severity:**
+- **Error** для прямых циклов (A → B → A)
+- **Warning** для транзитивных циклов (A → B → C → A)
 
-Циклические зависимости (circular dependencies) — антипаттерн, когда компоненты зависят друг от друга напрямую или транзитивно:
-
-```
-A → B → C → A  (цикл длины 3)
-A → B → A      (цикл длины 2)
-```
-
-**Почему это проблема:**
-1. Невозможность изолированного тестирования — нельзя протестировать A без B
-2. Сложность понимания — unclear ownership и responsibilities
-3. Проблемы с загрузкой — autoloader issues, инициализация
-4. Архитектурный smell — признак tight coupling
-
-### Алгоритм
-
-1. Получение `DependencyGraph` из `AnalysisContext`
-2. Поиск циклов с помощью алгоритма Тарьяна (Tarjan's SCC)
-3. Каждая SCC размером > 1 — это цикл
-4. Для каждого цикла генерируется `Violation`
-5. Severity зависит от размера:
-   - **Error** для прямых циклов (A → B → A)
-   - **Warning** для транзитивных циклов (A → B → C → A)
-
-### Options
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `enabled` | bool | true | Включено ли правило |
-| `max_cycle_size` | int | 0 | Максимальный размер цикла для репорта (0 = все) |
-
-### Violation
-
-- **Location:** файл первого класса в цикле
-- **SymbolPath:** `forClass(namespace, class)` первого класса в цикле
-- **Message:** `"Circular dependency detected: A → B → C → A"`
-- **Severity:** Error для A→B→A, Warning для больших циклов
-- **Context:** размер цикла, полный путь, список классов
-
-### Конфигурация
-
+**Конфигурация:**
 ```yaml
 rules:
   circular-dependency:
     enabled: true
-    max_cycle_size: 0    # 0 = report all, или ограничение
+    max_cycle_size: 0  # 0 = report all
 ```
 
-### CLI aliases
+**CLI:** `--disable-rule=circular-dependency` или `--no-circular-deps`
 
-| Alias | Maps to |
-|-------|---------|
-| `no-circular-deps` | `enabled: false` |
-
-**Примеры:**
-
-```bash
-# Отключить проверку
-bin/aimd analyze src/ --disable-rule=circular-dependency
-
-# Или через alias
-bin/aimd analyze src/ --no-circular-deps
-
-# Не репортить циклы > 5 классов
-bin/aimd analyze src/ --max-cycle-size=5
-```
-
-### Вывод примеры
-
-**Text Formatter:**
-
-```
-ARCHITECTURE VIOLATIONS
-
-Circular dependency detected: UserService → OrderService → UserService
-  at src/Service/UserService.php
-  Cycle size: 2
-  Full path: App\Service\UserService → App\Service\OrderService → App\Service\UserService
-
-Circular dependency detected: A → B → C → D → A
-  at src/A.php
-  Cycle size: 4
-```
-
-**JSON Formatter:**
-
-```json
-{
-  "rule": "circular-dependency",
-  "message": "Circular dependency detected: UserService → OrderService → UserService",
-  "severity": "error",
-  "location": {
-    "file": "src/Service/UserService.php",
-    "line": 5
-  },
-  "context": {
-    "cycle_size": 2,
-    "full_path": "App\\Service\\UserService → App\\Service\\OrderService → App\\Service\\UserService",
-    "classes": [
-      "App\\Service\\UserService",
-      "App\\Service\\OrderService"
-    ]
-  }
-}
-```
-
-### Примеры циклов
-
-**Прямой цикл (2 класса):**
-```php
-// UserService.php
-class UserService {
-    public function __construct(private OrderService $orderService) {}
-}
-
-// OrderService.php
-class OrderService {
-    public function __construct(private UserService $userService) {}  // Цикл!
-}
-```
-
-**Транзитивный цикл (3+ класса):**
-```php
-// A → B → C → A
-class ServiceA {
-    public function __construct(private ServiceB $b) {}
-}
-class ServiceB {
-    public function __construct(private ServiceC $c) {}
-}
-class ServiceC {
-    public function __construct(private ServiceA $a) {}  // Цикл!
-}
-```
-
-### Как разбить цикл
-
-Типичные решения:
-1. **Introduce Interface** — создать интерфейс и зависимость от интерфейса
-2. **Extract Service** — выделить общую зависимость
-3. **Event-driven** — использовать события вместо прямых зависимостей
-4. **Dependency Injection** — перепроверить граф зависимостей
-
----
-
-## Правило: Module Complexity [PLANNED]
-
-> **Статус:** Не реализован. Раздел описывает планируемую функциональность.
-
-### Характеристики
-
-| Атрибут | Значение |
-|---------|----------|
-| Name | `module-complexity` |
-| Category | `Complexity` |
-| Requires | `ccn` |
-
-### Алгоритм analyze()
-
-1. Итерация по настроенным префиксам модулей
-2. Получение `AggregatedMetrics` через `forModule(prefix)`
-3. Проверка `avgCyclomaticComplexity` против порогов
-4. Генерация `Violation` при превышении
-
-### Options
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `modulePrefixes` | array | [] | Префиксы модулей для проверки |
-| `avgCcWarning` | float | 8.0 | Порог avg CC для warning |
-| `avgCcError` | float | 12.0 | Порог avg CC для error |
+**Как разбить цикл:**
+1. Introduce Interface — зависимость от интерфейса
+2. Extract Service — выделить общую зависимость
+3. Event-driven — использовать события вместо прямых зависимостей
 
 ---
 
@@ -785,156 +267,96 @@ class ServiceC {
 
 ### Простое правило
 
-1. Создать класс `{Name}Rule` наследующий `AbstractRule`
-2. Реализовать `requires(): array` — какие метрики нужны
-3. Реализовать `analyze(AnalysisContext): array`
+1. Создать класс `{Name}Rule extends AbstractRule`
+2. Реализовать `requires(): array` — требуемые метрики
+3. Реализовать `analyze(AnalysisContext): array` — логика проверки
 4. Создать класс `{Name}Options implements RuleOptionsInterface`
-5. Зарегистрировать в `ContainerFactory::registerRules()`
-6. Написать unit-тесты
+5. Написать unit-тесты
+
+**Пример:**
+```php
+final class ExampleRule extends AbstractRule {
+    public const NAME = 'example';
+
+    public static function getOptionsClass(): string {
+        return ExampleOptions::class;
+    }
+
+    public function requires(): array {
+        return ['metricName'];
+    }
+
+    public function analyze(AnalysisContext $context): array {
+        $violations = [];
+        foreach ($context->metrics->all(SymbolType::Method) as $method) {
+            $value = $context->metrics->get($method->symbolPath, 'metricName');
+            if ($value > $this->options->threshold) {
+                $violations[] = Violation::create(/* ... */);
+            }
+        }
+        return $violations;
+    }
+}
+```
 
 ### Иерархическое правило
 
-1. Создать класс `{Name}Rule` наследующий `AbstractRule` и реализующий `HierarchicalRuleInterface`
-2. Реализовать `getSupportedLevels(): array`
+1. Создать класс `{Name}Rule extends AbstractRule implements HierarchicalRuleInterface`
+2. Реализовать `getSupportedLevels(): array` — список уровней
 3. Реализовать `analyzeLevel(RuleLevel, AnalysisContext): array`
 4. Создать `{Level}{Name}Options implements LevelOptionsInterface` для каждого уровня
 5. Создать `{Name}Options implements HierarchicalRuleOptionsInterface`
-6. Зарегистрировать в `ContainerFactory::registerRules()`
-7. Написать unit-тесты для каждого уровня
+6. Написать unit-тесты для каждого уровня
 
-### Контракт правила
-
-**Методы:**
-- `getName(): string`
-- `getDescription(): string`
-- `getCategory(): RuleCategory`
-- `requires(): array<string>`
-- `analyze(AnalysisContext $context): array<Violation>`
-
-**Дополнительно для HierarchicalRuleInterface:**
-- `getSupportedLevels(): array<RuleLevel>`
-- `analyzeLevel(RuleLevel $level, AnalysisContext $context): array<Violation>`
-
-**Static:**
-- `getOptionsClass(): class-string<RuleOptionsInterface>`
-- `getCliAliases(): array<string, string>` — CLI short aliases для опций
+**Автоматическая регистрация:**
+- Правила регистрируются автоматически через Symfony DI (autoconfiguration)
+- НЕ нужно менять `ContainerFactory` вручную
+- Правила должны быть в `src/Rules/{Category}/*Rule.php`
 
 ---
 
 ## Граничные случаи
 
-### Общие
-
-- Метод без метрики `ccn` → пропускать (коллектор не запущен)
-- Namespace без классов → `classCount = 0`, не генерировать violation
+- Метод без требуемой метрики → пропускать
+- Namespace без классов → не генерировать violation
 - Глобальные функции → `SymbolPath::forGlobalFunction(namespace, name)`
 - Анонимные классы → не учитывать
 - Методы в trait → `SymbolPath::forMethod(namespace, trait, method)`
-- Уровень не указан в конфиге → уровень отключён
-- `--disable-rule=complexity` → отключает все уровни
+- `--disable-rule=complexity` → отключает все уровни правила
 - `--disable-rule=complexity.class` → отключает только class-level
-
-### Cognitive Complexity
-
-- Метод без метрики `cognitive` → пропускать (коллектор не запущен)
-- Threshold = 0 → все методы будут violations
-- Guard clauses (e.g., `if (!$x) return;`) учитываются в полном объёме
-- Последовательные `if` без вложенности → каждый считается отдельно
-
-### Circular Dependency
-
-- DependencyGraph = null → пропустить (не собирались зависимости)
-- Self-loop (A → A) → может быть включён или нет в зависимости от реализации
-- Self-referencing через интерфейсы → считаются циклом
-- max_cycle_size = 0 → репортируются все циклы
-- max_cycle_size > 0 → репортируются только циклы размером ≤ limit
+- DependencyGraph = null → пропустить правила, требующие граф
 
 ---
 
 ## Фильтрация ложных срабатываний (RFC-008)
 
-Для уменьшения false positives правила поддерживают дополнительные фильтры на основе характеристик классов.
+Правила поддерживают фильтры для уменьшения false positives:
 
-### Метрики класса для фильтрации
+**Метрики класса:**
+- `isReadonly` — класс объявлен как `readonly class`
+- `isPromotedPropertiesOnly` — все свойства promoted
+- `isDataClass` — методы только геттеры/сеттеры/конструктор
 
-Собираются в `MethodCountCollector`:
-
-| Метрика | Тип | Описание |
-|---------|-----|----------|
-| `isReadonly` | int (0/1) | Класс объявлен как `readonly class` |
-| `isPromotedPropertiesOnly` | int (0/1) | Все свойства — promoted (в конструкторе) |
-| `isDataClass` | int (0/1) | Методы только геттеры/сеттеры/конструктор |
-
-### LcomRule
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `excludeReadonly` | bool | true | Исключить readonly классы |
-| `minMethods` | int | 3 | Минимум методов для проверки |
-
-**CLI алиасы:**
-- `--lcom-exclude-readonly`
-- `--lcom-min-methods`
-
-### PropertyCountRule
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `excludeReadonly` | bool | true | Исключить readonly классы |
-| `excludePromotedOnly` | bool | true | Исключить классы только с promoted properties |
-
-**CLI алиасы:**
-- `--property-exclude-readonly`
-- `--property-exclude-promoted-only`
-
-### WmcRule
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `excludeDataClasses` | bool | false | Исключить data classes (opt-in) |
-
-**CLI алиасы:**
-- `--wmc-exclude-data-classes`
-
-### MaintainabilityRule
-
-| Опция | Тип | Default | Описание |
-|-------|-----|---------|----------|
-| `excludeTests` | bool | true | Исключить тестовые файлы |
-| `minLoc` | int | 10 | Минимум LOC метода для проверки |
-
-**CLI алиасы:**
-- `--mi-exclude-tests`
-- `--mi-min-loc`
-
-### Пример конфигурации YAML
-
+**Конфигурация:**
 ```yaml
 rules:
   lcom:
-    enabled: true
-    warning: 2
-    error: 3
     exclude_readonly: true
     min_methods: 3
-
   property-count:
-    enabled: true
-    warning: 10
-    error: 15
     exclude_readonly: true
     exclude_promoted_only: true
-
   wmc:
-    enabled: true
-    warning: 35
-    error: 50
     exclude_data_classes: false  # opt-in
-
   maintainability:
-    enabled: true
-    warning: 65
-    error: 20
     exclude_tests: true
     min_loc: 10
 ```
+
+---
+
+## Связанные документы
+
+- [src/Core/README.md](../Core/README.md) — контракты и интерфейсы
+- [src/Metrics/README.md](../Metrics/README.md) — коллекторы метрик
+- [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) — общая архитектура
