@@ -33,8 +33,8 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([$collector1, $collector2]);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(100, $result->get('loc'));
-        self::assertSame(5, $result->get('ccn'));
+        self::assertSame(100, $result->metrics->get('loc'));
+        self::assertSame(5, $result->metrics->get('ccn'));
     }
 
     #[Test]
@@ -43,7 +43,7 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([]);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame([], $result->all());
+        self::assertSame([], $result->metrics->all());
     }
 
     #[Test]
@@ -86,7 +86,7 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector($generator);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(42, $result->get('from_generator'));
+        self::assertSame(42, $result->metrics->get('from_generator'));
     }
 
     #[Test]
@@ -123,7 +123,7 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([$collector]);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(42, $result->get('single'));
+        self::assertSame(42, $result->metrics->get('single'));
     }
 
     #[Test]
@@ -158,9 +158,9 @@ final class CompositeCollectorTest extends TestCase
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
         // Should have both base and derived metrics
-        self::assertSame(5, $result->get('ccn:App\Service\UserService::method'));
-        self::assertSame(100, $result->get('loc:App\Service\UserService::method'));
-        self::assertSame(10, $result->get('derived_ccn:App\Service\UserService::method'));
+        self::assertSame(5, $result->metrics->get('ccn:App\Service\UserService::method'));
+        self::assertSame(100, $result->metrics->get('loc:App\Service\UserService::method'));
+        self::assertSame(10, $result->metrics->get('derived_ccn:App\Service\UserService::method'));
     }
 
     #[Test]
@@ -194,9 +194,9 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([$baseCollector], [$derived1, $derived2]);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(10, $result->get('value:test'));
-        self::assertSame(20, $result->get('doubled:test'));
-        self::assertSame(30, $result->get('tripled:test'));
+        self::assertSame(10, $result->metrics->get('value:test'));
+        self::assertSame(20, $result->metrics->get('doubled:test'));
+        self::assertSame(30, $result->metrics->get('tripled:test'));
     }
 
     #[Test]
@@ -209,7 +209,7 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([$collector], []);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(42, $result->get('base'));
+        self::assertSame(42, $result->metrics->get('base'));
     }
 
     #[Test]
@@ -232,7 +232,7 @@ final class CompositeCollectorTest extends TestCase
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
         // Should only have base metrics
-        self::assertSame(10, $result->get('key:fqn'));
+        self::assertSame(10, $result->metrics->get('key:fqn'));
     }
 
     #[Test]
@@ -263,9 +263,9 @@ final class CompositeCollectorTest extends TestCase
         $composite = new CompositeCollector([$baseCollector], [$derivedCollector]);
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
-        self::assertSame(5, $result->get('no_separator'));
-        self::assertSame(10, $result->get('with:separator'));
-        self::assertSame(20, $result->get('calculated:separator'));
+        self::assertSame(5, $result->metrics->get('no_separator'));
+        self::assertSame(10, $result->metrics->get('with:separator'));
+        self::assertSame(20, $result->metrics->get('calculated:separator'));
     }
 
     #[Test]
@@ -338,8 +338,8 @@ final class CompositeCollectorTest extends TestCase
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
         // Should have derived metrics for each FQN
-        self::assertEqualsWithDelta(0.05, $result->get('ratio:App\Service\A::method1'), 0.001);
-        self::assertEqualsWithDelta(0.04, $result->get('ratio:App\Service\B::method2'), 0.001);
+        self::assertEqualsWithDelta(0.05, $result->metrics->get('ratio:App\Service\A::method1'), 0.001);
+        self::assertEqualsWithDelta(0.04, $result->metrics->get('ratio:App\Service\B::method2'), 0.001);
     }
 
     #[Test]
@@ -378,7 +378,7 @@ final class CompositeCollectorTest extends TestCase
         $result = $composite->collect(new SplFileInfo(__FILE__), []);
 
         // Second value should override first (MetricBag::merge behavior)
-        self::assertSame(20, $result->get('duplicate'));
+        self::assertSame(20, $result->metrics->get('duplicate'));
     }
 
     private function createCollector(string $name, MetricBag $metrics): MetricCollectorInterface

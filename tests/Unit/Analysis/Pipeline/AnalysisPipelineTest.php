@@ -12,8 +12,10 @@ use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Pipeline\AnalysisPipeline;
 use AiMessDetector\Analysis\RuleExecution\RuleExecutorInterface;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\Dependency;
+use AiMessDetector\Core\Dependency\DependencyType;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
+use AiMessDetector\Core\Violation\Location;
 use ArrayIterator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -51,7 +53,7 @@ final class AnalysisPipelineTest extends TestCase
     public function itHandlesEmptyFileList(): void
     {
         $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0, []));
 
         $pipeline = $this->createPipeline();
 
@@ -76,9 +78,8 @@ final class AnalysisPipelineTest extends TestCase
             ->with(
                 $files,
                 self::isInstanceOf(MetricRepositoryInterface::class),
-                null,
             )
-            ->willReturn(new CollectionResult(2, 0));
+            ->willReturn(new CollectionResult(2, 0, []));
 
         $pipeline = $this->createPipeline();
 
@@ -95,7 +96,7 @@ final class AnalysisPipelineTest extends TestCase
         $customDiscovery->method('discover')->willReturn(new ArrayIterator([]));
 
         $this->defaultDiscovery->expects(self::never())->method('discover');
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0, []));
 
         $pipeline = $this->createPipeline();
 
@@ -103,28 +104,12 @@ final class AnalysisPipelineTest extends TestCase
     }
 
     #[Test]
-    public function itResetsDependencyCollectorBeforeAnalysis(): void
+    public function itCollectsDependenciesWithMetrics(): void
     {
-        $dependencyCollector = $this->createMock(DependencyCollectorInterface::class);
-        $dependencyCollector->expects(self::once())->method('reset');
-        $dependencyCollector->method('getAllDependencies')->willReturn([]);
-
-        $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
-
-        $pipeline = $this->createPipeline($dependencyCollector);
-
-        $pipeline->analyze('/path/to/src');
-    }
-
-    #[Test]
-    public function itPassesDependencyCollectorToOrchestrator(): void
-    {
-        $dependencyCollector = $this->createMock(DependencyCollectorInterface::class);
-        $dependencyCollector->method('reset');
-        $dependencyCollector->method('getAllDependencies')->willReturn([]);
-
         $files = [new SplFileInfo('/tmp/test.php')];
+        $dependencies = [
+            new Dependency('App\Foo', 'App\Bar', DependencyType::New_, new Location('/tmp/test.php', 10)),
+        ];
 
         $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator($files));
         $this->collectionOrchestrator->expects(self::once())
@@ -132,20 +117,21 @@ final class AnalysisPipelineTest extends TestCase
             ->with(
                 $files,
                 self::isInstanceOf(MetricRepositoryInterface::class),
-                $dependencyCollector,
             )
-            ->willReturn(new CollectionResult(1, 0));
+            ->willReturn(new CollectionResult(1, 0, $dependencies));
 
-        $pipeline = $this->createPipeline($dependencyCollector);
+        $pipeline = $this->createPipeline();
 
-        $pipeline->analyze('/path/to/src');
+        $result = $pipeline->analyze('/path/to/src');
+
+        self::assertSame(1, $result->filesAnalyzed);
     }
 
     #[Test]
     public function itReturnsResultWithCorrectMetadata(): void
     {
         $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(5, 2));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(5, 2, []));
 
         $pipeline = $this->createPipeline();
 
@@ -161,7 +147,7 @@ final class AnalysisPipelineTest extends TestCase
     public function itExecutesRulesAfterCollection(): void
     {
         $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0, []));
 
         $this->ruleExecutor->expects(self::once())->method('execute');
 
@@ -174,7 +160,7 @@ final class AnalysisPipelineTest extends TestCase
     public function itLogsAnalysisPhases(): void
     {
         $this->defaultDiscovery->method('discover')->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0, []));
 
         // Expect multiple log calls for different phases
         $this->logger->expects(self::atLeast(3))->method('info');
@@ -194,16 +180,15 @@ final class AnalysisPipelineTest extends TestCase
             ->method('discover')
             ->with($paths)
             ->willReturn(new ArrayIterator([]));
-        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0));
+        $this->collectionOrchestrator->method('collect')->willReturn(new CollectionResult(0, 0, []));
 
         $pipeline = $this->createPipeline();
 
         $pipeline->analyze($paths);
     }
 
-    private function createPipeline(
-        ?DependencyCollectorInterface $dependencyCollector = null,
-    ): AnalysisPipeline {
+    private function createPipeline(): AnalysisPipeline
+    {
         return new AnalysisPipeline(
             defaultDiscovery: $this->defaultDiscovery,
             collectionOrchestrator: $this->collectionOrchestrator,
@@ -211,7 +196,6 @@ final class AnalysisPipelineTest extends TestCase
             ruleExecutor: $this->ruleExecutor,
             configurationProvider: $this->configurationProvider,
             globalCollectorRunner: $this->globalCollectorRunner,
-            dependencyCollector: $dependencyCollector,
             logger: $this->logger,
         );
     }

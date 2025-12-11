@@ -7,6 +7,8 @@ namespace AiMessDetector\Infrastructure\Parallel\Strategy;
 use AiMessDetector\Analysis\Collection\FileProcessingResult;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use AiMessDetector\Analysis\Collection\Strategy\ParallelCapableInterface;
+use AiMessDetector\Core\Metric\DerivedCollectorInterface;
+use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use AiMessDetector\Infrastructure\Parallel\FileProcessingTask;
 use Amp\Parallel\Worker\ContextWorkerPool;
 use Amp\Parallel\Worker\Execution;
@@ -26,6 +28,7 @@ use Throwable;
  * - Automatic fallback to sequential for small file sets
  * - Configurable minimum files threshold for parallelization
  * - AST caching support in workers
+ * - Collector classes synchronized with DI container
  *
  * @see https://github.com/amphp/parallel
  */
@@ -54,6 +57,12 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     private int $minFilesForParallel = self::DEFAULT_MIN_FILES_FOR_PARALLEL;
     private ?string $projectRoot = null;
     private ?string $cacheDir = null;
+
+    /** @var list<class-string<MetricCollectorInterface>> */
+    private array $collectorClasses = [];
+
+    /** @var list<class-string<DerivedCollectorInterface>> */
+    private array $derivedCollectorClasses = [];
 
     public function __construct(
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -116,6 +125,29 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     }
 
     /**
+     * Sets the collector class names from DI container.
+     *
+     * These classes will be instantiated in worker processes to ensure
+     * the same set of collectors is used as in the main process.
+     *
+     * @param list<class-string<MetricCollectorInterface>> $classes Collector class names
+     */
+    public function setCollectorClasses(array $classes): void
+    {
+        $this->collectorClasses = $classes;
+    }
+
+    /**
+     * Sets the derived collector class names from DI container.
+     *
+     * @param list<class-string<DerivedCollectorInterface>> $classes Derived collector class names
+     */
+    public function setDerivedCollectorClasses(array $classes): void
+    {
+        $this->derivedCollectorClasses = $classes;
+    }
+
+    /**
      * Execute processing for files.
      *
      * NOTE: In parallel mode, the $processor callable is NOT used. Instead, files are
@@ -153,6 +185,15 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
         if ($this->projectRoot === null) {
             $this->logger->warning(
                 'AmphpParallelStrategy: project root not set, using sequential fallback',
+            );
+
+            return $this->executeSequential($files, $processor);
+        }
+
+        // Check if collector classes are configured
+        if ($this->collectorClasses === []) {
+            $this->logger->warning(
+                'AmphpParallelStrategy: collector classes not configured, using sequential fallback',
             );
 
             return $this->executeSequential($files, $processor);
@@ -201,6 +242,8 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
                 'workers' => $this->workerCount,
                 'batch_size' => self::BATCH_SIZE,
                 'batch_count' => $batchCount,
+                'collectors' => \count($this->collectorClasses),
+                'derived_collectors' => \count($this->derivedCollectorClasses),
             ],
         );
 
@@ -273,6 +316,8 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
             $task = new FileProcessingTask(
                 filePath: $file->getPathname(),
                 projectRoot: $this->projectRoot,
+                collectorClasses: $this->collectorClasses,
+                derivedCollectorClasses: $this->derivedCollectorClasses,
                 cacheDir: $this->cacheDir,
             );
             $executions[] = [

@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Analysis\Collection;
 
+use AiMessDetector\Analysis\Collection\Dependency\DependencyResolver;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyVisitor;
 use AiMessDetector\Analysis\Collection\FileProcessor;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Core\Ast\FileParserInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
 use AiMessDetector\Core\Metric\ClassWithMetrics;
@@ -143,22 +144,26 @@ final class FileProcessorTest extends TestCase
     }
 
     #[Test]
-    public function itCollectsDependenciesWhenCollectorProvided(): void
+    public function itCollectsDependenciesWithDependencyVisitor(): void
     {
         $file = new SplFileInfo('/tmp/test.php');
         $ast = [];
 
         $this->parser->method('parse')->willReturn($ast);
 
-        $dependencyCollector = $this->createMock(DependencyCollectorInterface::class);
-        $dependencyCollector->expects(self::once())->method('collectFromFile')->with($file, $ast);
+        // Use real DependencyVisitor with DependencyResolver
+        $dependencyResolver = new DependencyResolver();
+        $dependencyVisitor = new DependencyVisitor($dependencyResolver);
 
         $compositeCollector = new CompositeCollector([]);
+        $compositeCollector->setDependencyVisitor($dependencyVisitor);
 
         $processor = new FileProcessor($this->parser, $compositeCollector);
-        $result = $processor->process($file, $dependencyCollector);
+        $result = $processor->process($file);
 
+        // With empty AST, no dependencies should be collected
         self::assertTrue($result->success);
+        self::assertCount(0, $result->dependencies);
     }
 
     #[Test]

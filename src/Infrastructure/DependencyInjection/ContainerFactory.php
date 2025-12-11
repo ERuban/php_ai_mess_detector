@@ -7,8 +7,9 @@ namespace AiMessDetector\Infrastructure\DependencyInjection;
 use AiMessDetector\Analysis\Aggregation\GlobalCollectorRunner;
 use AiMessDetector\Analysis\Collection\CollectionOrchestrator;
 use AiMessDetector\Analysis\Collection\CollectionOrchestratorInterface;
-use AiMessDetector\Analysis\Collection\Dependency\DependencyCollector;
 use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyResolver;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyVisitor;
 use AiMessDetector\Analysis\Collection\FileProcessor;
 use AiMessDetector\Analysis\Collection\FileProcessorInterface;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
@@ -37,7 +38,6 @@ use AiMessDetector\Configuration\Pipeline\ConfigurationPipeline;
 use AiMessDetector\Configuration\Pipeline\Stage\ConfigurationStageInterface;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Core\Ast\FileParserInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Metric\DerivedCollectorInterface;
 use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
 use AiMessDetector\Core\Metric\MetricCollectorInterface;
@@ -64,6 +64,7 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\CollectorComp
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\ConfigurationStageCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
+use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\ParallelCollectorClassesCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleOptionsCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
@@ -193,6 +194,7 @@ final class ContainerFactory
         // Add compiler passes
         $container->addCompilerPass(new CollectorCompilerPass());
         $container->addCompilerPass(new GlobalCollectorCompilerPass());
+        $container->addCompilerPass(new ParallelCollectorClassesCompilerPass());
         $container->addCompilerPass(new RuleRegistryCompilerPass());
         // RuleOptionsCompilerPass MUST run AFTER autoconfiguration (TYPE_OPTIMIZE)
         // but BEFORE RuleCompilerPass. Using TYPE_BEFORE_REMOVING with high priority.
@@ -436,14 +438,21 @@ final class ContainerFactory
         // Auto-register global context collectors from src/Metrics/Coupling/*
         // (These implement GlobalContextCollectorInterface and are auto-tagged)
 
+        // DependencyResolver for resolving class names to FQN
+        $container->register(DependencyResolver::class);
+
+        // DependencyVisitor for collecting dependencies during AST traversal
+        $container->register(DependencyVisitor::class)
+            ->setArguments([
+                new Reference(DependencyResolver::class),
+            ]);
+
         // CompositeCollector will be populated by compiler pass
+        // Also receives DependencyVisitor for unified AST traversal (metrics + dependencies)
         $container->register(CompositeCollector::class)
             ->setArguments([[], []])
+            ->addMethodCall('setDependencyVisitor', [new Reference(DependencyVisitor::class)])
             ->setPublic(true);
-
-        // Dependency collector for coupling analysis
-        $container->register(DependencyCollector::class);
-        $container->setAlias(DependencyCollectorInterface::class, DependencyCollector::class);
     }
 
     private function registerParallel(ContainerBuilder $container): void
@@ -574,7 +583,6 @@ final class ContainerFactory
                 new Reference(RuleExecutorInterface::class),
                 new Reference(ConfigurationProviderInterface::class),
                 new Reference(GlobalCollectorRunner::class),
-                new Reference(DependencyCollectorInterface::class),
                 new Reference(DependencyGraphBuilder::class),
                 new Reference(DelegatingLogger::class),
                 new Reference(ProfilerHolder::class),
@@ -677,7 +685,7 @@ final class ContainerFactory
             ->setArguments([
                 new Reference(FileDiscoveryInterface::class),
                 new Reference(FileParserInterface::class),
-                new Reference(DependencyCollectorInterface::class),
+                new Reference(DependencyVisitor::class),
                 new Reference(DependencyGraphBuilder::class),
                 new Reference(DelegatingLogger::class),
             ])

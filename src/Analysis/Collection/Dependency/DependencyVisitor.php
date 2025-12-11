@@ -60,6 +60,17 @@ final class DependencyVisitor extends NodeVisitorAbstract
     public function setFile(string $file): void
     {
         $this->file = $file;
+        $this->reset();
+    }
+
+    /**
+     * Resets the visitor state between files.
+     *
+     * Called automatically by setFile(), but can also be called directly
+     * when reusing the visitor for multiple files in the same traverser.
+     */
+    public function reset(): void
+    {
         $this->dependencies = [];
         $this->currentClass = null;
         $this->resolver->reset();

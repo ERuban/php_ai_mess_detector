@@ -13,9 +13,6 @@ use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Analysis\RuleExecution\RuleExecutorInterface;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
-use AiMessDetector\Core\Dependency\DependencyGraphInterface;
-use AiMessDetector\Core\Dependency\EmptyDependencyGraph;
 use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use Psr\Log\LoggerInterface;
@@ -26,8 +23,8 @@ use Psr\Log\NullLogger;
  *
  * Coordinates all phases of static analysis:
  * 1. Discovery - Find PHP files to analyze
- * 2. Collection - Parse files and collect metrics
- * 3. Build dependency graph
+ * 2. Collection - Parse files and collect metrics + dependencies (single AST traversal)
+ * 3. Build dependency graph from collected dependencies
  * 4. Aggregation - Aggregate metrics
  * 5. Global collectors - Cross-file metrics
  * 6. Rule execution - Run analysis rules
@@ -44,7 +41,6 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         private readonly RuleExecutorInterface $ruleExecutor,
         private readonly ConfigurationProviderInterface $configurationProvider,
         private readonly GlobalCollectorRunner $globalCollectorRunner,
-        private readonly ?DependencyCollectorInterface $dependencyCollector = null,
         ?DependencyGraphBuilder $graphBuilder = null,
         private readonly LoggerInterface $logger = new NullLogger(),
         private readonly ?ProfilerHolder $profilerHolder = null,
@@ -68,9 +64,6 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         $repository = new InMemoryMetricRepository();
         $discovery ??= $this->defaultDiscovery;
 
-        // Reset dependency collector before analysis run
-        $this->dependencyCollector?->reset();
-
         // Phase 1: Discovery
         $profiler?->start('discovery', 'pipeline');
         $normalizedPaths = \is_array($paths) ? array_values($paths) : $paths;
@@ -79,29 +72,28 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
 
         $this->logger->info('Discovered files', ['count' => \count($files)]);
 
-        // Phase 2: Collection
+        // Phase 2: Collection (metrics + dependencies in single AST traversal)
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting collection phase', ['files' => \count($files)]);
 
         $profiler?->start('collection', 'pipeline');
-        $collectionResult = $this->collectionOrchestrator->collect(
-            $files,
-            $repository,
-            $this->dependencyCollector,
-        );
+        $collectionResult = $this->collectionOrchestrator->collect($files, $repository);
         $profiler?->stop('collection');
 
         $collectionTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Collection completed', [
             'processed' => $collectionResult->filesAnalyzed,
             'errors' => $collectionResult->filesSkipped,
+            'dependencies' => \count($collectionResult->dependencies),
             'duration' => \sprintf('%.2fs', $collectionTime),
         ]);
 
-        // Phase 2.5: Build dependency graph
-        $this->logger->debug('Building dependency graph');
+        // Phase 2.5: Build dependency graph from collected dependencies
+        $this->logger->debug('Building dependency graph', [
+            'dependencies' => \count($collectionResult->dependencies),
+        ]);
         $profiler?->start('dependency', 'pipeline');
-        $graph = $this->buildDependencyGraph();
+        $graph = $this->graphBuilder->build($collectionResult->dependencies);
         $profiler?->stop('dependency');
 
         // Phase 3: Aggregation
@@ -163,17 +155,4 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         );
     }
 
-    /**
-     * Builds dependency graph from collected dependencies.
-     */
-    private function buildDependencyGraph(): DependencyGraphInterface
-    {
-        if ($this->dependencyCollector === null) {
-            return new EmptyDependencyGraph();
-        }
-
-        return $this->graphBuilder->build(
-            $this->dependencyCollector->getAllDependencies(),
-        );
-    }
 }

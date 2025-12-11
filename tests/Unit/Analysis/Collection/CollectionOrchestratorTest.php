@@ -11,9 +11,11 @@ use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\Dependency;
+use AiMessDetector\Core\Dependency\DependencyType;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Progress\ProgressReporter;
+use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\SymbolPath;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -53,6 +55,7 @@ final class CollectionOrchestratorTest extends TestCase
 
         self::assertSame(0, $result->filesAnalyzed);
         self::assertSame(0, $result->filesSkipped);
+        self::assertSame([], $result->dependencies);
     }
 
     #[Test]
@@ -193,59 +196,68 @@ final class CollectionOrchestratorTest extends TestCase
     }
 
     #[Test]
-    public function itCollectsDependenciesInSeparatePhase(): void
+    public function itCollectsDependenciesFromResults(): void
     {
-        $file = new SplFileInfo('/tmp/test.php');
-        $files = [$file];
-        $dependencyCollector = $this->createMock(DependencyCollectorInterface::class);
+        $files = [new SplFileInfo('/tmp/test.php')];
+        $dependency1 = new Dependency('App\Foo', 'App\Bar', DependencyType::New_, new Location('/tmp/test.php', 10));
+        $dependency2 = new Dependency('App\Foo', 'App\Baz', DependencyType::Extends, new Location('/tmp/test.php', 5));
 
-        // Phase 1: Metrics collection is always parallelizable
-        $this->strategy->expects(self::once())
-            ->method('execute')
-            ->with(
-                $files,
-                self::anything(),
-                true, // canParallelize is always true now (two-phase approach)
-            )
-            ->willReturn([
-                FileProcessingResult::success('/tmp/test.php', new MetricBag()),
-            ]);
+        $processingResults = [
+            FileProcessingResult::success(
+                filePath: '/tmp/test.php',
+                fileBag: new MetricBag(),
+                methodMetrics: [],
+                classMetrics: [],
+                dependencies: [$dependency1, $dependency2],
+            ),
+        ];
 
-        // Phase 2: Dependencies collected separately (via collectDependencies)
-        $this->fileProcessor->expects(self::once())
-            ->method('collectDependencies')
-            ->with($file, $dependencyCollector);
+        $this->strategy->method('execute')->willReturn($processingResults);
 
         $orchestrator = $this->createOrchestrator();
         $repository = new InMemoryMetricRepository();
 
-        $orchestrator->collect($files, $repository, $dependencyCollector);
+        $result = $orchestrator->collect($files, $repository);
+
+        self::assertCount(2, $result->dependencies);
+        self::assertSame('App\Foo', $result->dependencies[0]->sourceClass);
+        self::assertSame('App\Bar', $result->dependencies[0]->targetClass);
+        self::assertSame('App\Baz', $result->dependencies[1]->targetClass);
     }
 
     #[Test]
-    public function itSkipsDependencyPhaseWhenNoCollector(): void
+    public function itMergesDependenciesFromMultipleFiles(): void
     {
-        $files = [new SplFileInfo('/tmp/test.php')];
+        $files = [
+            new SplFileInfo('/tmp/file1.php'),
+            new SplFileInfo('/tmp/file2.php'),
+        ];
 
-        $this->strategy->expects(self::once())
-            ->method('execute')
-            ->with(
-                $files,
-                self::anything(),
-                true, // canParallelize should be true
-            )
-            ->willReturn([
-                FileProcessingResult::success('/tmp/test.php', new MetricBag()),
-            ]);
+        $dep1 = new Dependency('App\Foo', 'App\Bar', DependencyType::New_, new Location('/tmp/file1.php', 10));
+        $dep2 = new Dependency('App\Baz', 'App\Qux', DependencyType::Implements, new Location('/tmp/file2.php', 5));
 
-        // No collectDependencies call when no dependency collector
-        $this->fileProcessor->expects(self::never())
-            ->method('collectDependencies');
+        $processingResults = [
+            FileProcessingResult::success(
+                filePath: '/tmp/file1.php',
+                fileBag: new MetricBag(),
+                dependencies: [$dep1],
+            ),
+            FileProcessingResult::success(
+                filePath: '/tmp/file2.php',
+                fileBag: new MetricBag(),
+                dependencies: [$dep2],
+            ),
+        ];
+
+        $this->strategy->method('execute')->willReturn($processingResults);
 
         $orchestrator = $this->createOrchestrator();
         $repository = new InMemoryMetricRepository();
 
-        $orchestrator->collect($files, $repository);
+        $result = $orchestrator->collect($files, $repository);
+
+        self::assertSame(2, $result->filesAnalyzed);
+        self::assertCount(2, $result->dependencies);
     }
 
     private function createOrchestrator(): CollectionOrchestrator

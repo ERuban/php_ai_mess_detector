@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Parallel\Serializer;
 
+use RuntimeException;
+
 /**
  * Стандартный PHP сериализатор.
  *
@@ -28,19 +30,25 @@ final class PhpSerializer implements SerializerInterface
         return 0;
     }
 
-    /**
-     *
-     */
     public function serialize(mixed $data): string
     {
         return serialize($data);
     }
 
     /**
-     *
+     * @throws RuntimeException on deserialization failure
      */
     public function unserialize(string $data): mixed
     {
-        return unserialize($data);
+        // Suppress warnings and use error handler to detect failures
+        $result = @unserialize($data);
+
+        // unserialize returns false on failure, but false is also a valid value
+        // Check if the data could legitimately be false
+        if ($result === false && $data !== serialize(false)) {
+            throw new RuntimeException('Failed to unserialize data');
+        }
+
+        return $result;
     }
 }

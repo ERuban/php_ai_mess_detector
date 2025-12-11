@@ -3,7 +3,7 @@
 ## Обзор
 
 Analysis — оркестратор статического анализа. Реализует четырёхфазный pipeline:
-1. **Collection** — сбор метрик (параллелизуемая, опционально через pcntl_fork)
+1. **Collection** — сбор метрик И зависимостей в одном AST-обходе (параллелизуемая через amphp/parallel)
 2. **Aggregation** — агрегация по namespace/module, построение графа зависимостей
 3. **RuleExecution** — генерация violations на основе метрик и графа
 4. **Reporting** — формирование отчёта
@@ -36,8 +36,7 @@ Analysis/
 │   ├── Dependency/                      # Сбор зависимостей
 │   │   ├── DependencyGraph.php          # Граф зависимостей между классами
 │   │   ├── DependencyGraphBuilder.php   # Построение графа из AST
-│   │   ├── DependencyCollector.php      # Сбор зависимостей из AST
-│   │   ├── DependencyVisitor.php        # Visitor для сбора зависимостей
+│   │   ├── DependencyVisitor.php        # Visitor для сбора зависимостей (интегрирован в CompositeCollector)
 │   │   ├── DependencyResolver.php       # Разрешение зависимостей
 │   │   ├── CircularDependencyDetector.php # Поиск циклов (алгоритм Тарьяна)
 │   │   ├── Cycle.php                    # Value object для цикла
@@ -87,8 +86,7 @@ Analysis/
 
 **Зависимости:**
 - `FileDiscoveryInterface` — поиск файлов
-- `CollectionOrchestratorInterface` — координация collection фазы
-- `DependencyCollectorInterface?` — сбор зависимостей (опционально)
+- `CollectionOrchestratorInterface` — координация collection фазы (метрики + зависимости)
 - `DependencyGraphBuilder` — построение графа зависимостей
 - `MetricAggregator` — агрегация метрик
 - `GlobalCollectorRunner` — запуск global collectors
@@ -105,14 +103,14 @@ Analysis/
 1. Поиск PHP файлов через `FileDiscoveryInterface`
 2. Логирование количества найденных файлов
 
-**Phase 2: Collection** (параллелизуемая)
-1. Reset dependency collector
-2. Делегирование в `CollectionOrchestrator::collect()`:
+**Phase 2: Collection** (параллелизуемая, unified AST traversal)
+1. Делегирование в `CollectionOrchestrator::collect()`:
    - Выбор стратегии выполнения (sequential/parallel)
    - Обработка файлов через `FileProcessor`
+   - Сбор метрик И зависимостей в одном AST-обходе через `CompositeCollector`
    - Регистрация метрик в repository
-   - Обработка derived metrics
-3. Построение графа зависимостей через `DependencyGraphBuilder`
+   - Сбор зависимостей в `CollectionResult`
+2. Построение графа зависимостей через `DependencyGraphBuilder` из собранных dependencies
 
 **Phase 3: Aggregation**
 1. Агрегация метрик по уровням (method→class→namespace→project)
@@ -222,23 +220,22 @@ Chain of Responsibility — пробует детекторы по порядк�
 
 ## FileProcessor — Обработка одного файла
 
-Отвечает за обработку одного PHP файла: парсинг, сбор метрик, сбор зависимостей, cleanup памяти.
+Отвечает за обработку одного PHP файла: парсинг, сбор метрик И зависимостей в одном AST-обходе, cleanup памяти.
 
 **Зависимости:**
 - `FileParserInterface` — парсинг AST
-- `CompositeCollector` — сбор метрик
+- `CompositeCollector` — сбор метрик + зависимостей (через интегрированный DependencyVisitor)
 
 **Методы:**
-- `process(SplFileInfo $file, ?DependencyCollectorInterface $dependencyCollector): FileProcessingResult`
+- `process(SplFileInfo $file): FileProcessingResult`
 
 **Алгоритм:**
 1. Парсинг AST через `FileParserInterface` (с кешированием)
 2. Reset коллекторов
-3. Сбор метрик через `CompositeCollector`
-4. Сбор зависимостей (если передан collector)
-5. Извлечение method/class метрик из collectors
-6. Cleanup памяти: `unset($ast)` + `gc_collect_cycles()`
-7. Возврат `FileProcessingResult`
+3. Сбор метрик И зависимостей через `CompositeCollector` (unified AST traversal)
+4. Извлечение method/class метрик из collectors
+5. Cleanup памяти: `unset($ast)` + `gc_collect_cycles()`
+6. Возврат `FileProcessingResult` (содержит metrics + dependencies)
 
 **Обработка ошибок:** Parse exceptions перехватываются и возвращаются как `FileProcessingResult::failure()`.
 
@@ -246,17 +243,17 @@ Chain of Responsibility — пробует детекторы по порядк�
 
 ## CollectionOrchestrator — Координация сбора
 
-Координирует Collection фазу: выбор стратегии выполнения (sequential/parallel), обработку файлов, регистрацию метрик.
+Координирует Collection фазу: выбор стратегии выполнения (sequential/parallel), обработку файлов, регистрацию метрик, сбор зависимостей.
 
 **Зависимости:**
-- `FileProcessorInterface` — обработка одного файла
-- `ExecutionStrategyInterface` — стратегия выполнения
+- `FileProcessorInterface` — обработка одного файла (метрики + зависимости)
+- `StrategySelectorInterface` — выбор стратегии выполнения
 - `CompositeCollector` — для derived metrics
 - `ProgressReporter` — отчёт о прогрессе
 - `LoggerInterface` — логирование
 
 **Методы:**
-- `collect(array $files, MetricRepositoryInterface $repository, ?DependencyCollectorInterface $dependencyCollector): CollectionResult`
+- `collect(array $files, MetricRepositoryInterface $repository): CollectionResult`
 
 **Алгоритм:**
 1. Progress start
@@ -264,10 +261,10 @@ Chain of Responsibility — пробует детекторы по порядк�
 3. Для каждого результата:
    - Регистрация файла в repository
    - Регистрация method/class метрик
-   - Обработка derived metrics
+   - Сбор зависимостей из FileProcessingResult
    - Progress advance
 4. Progress finish
-5. Возврат `CollectionResult`
+5. Возврат `CollectionResult` (содержит filesAnalyzed, filesSkipped, dependencies)
 
 ---
 
@@ -408,21 +405,28 @@ Speedup не линейный из-за:
 
 > **Расположение:** `Collection/Metric/CompositeCollector.php`
 
-Объединяет visitors всех коллекторов для единого прохода AST.
+Объединяет visitors всех коллекторов и DependencyVisitor для единого прохода AST (unified AST traversal).
 
 **Зависимости:**
-- `iterable<MetricCollectorInterface>` — коллекторы
+- `iterable<MetricCollectorInterface>` — коллекторы метрик
+- `iterable<DerivedCollectorInterface>` — derived коллекторы
+- `DependencyVisitor?` — опциональный visitor для сбора зависимостей
 
 **Методы:**
-- `collect(SplFileInfo $file, array $ast): MetricBag`
+- `collect(SplFileInfo $file, array $ast): CollectionOutput` — возвращает метрики И зависимости
+- `setDependencyVisitor(?DependencyVisitor $visitor): void`
+- `getDependencyVisitor(): ?DependencyVisitor`
 - `reset(): void`
 
 **Алгоритм collect():**
 1. Создание NodeTraverser
 2. Добавление visitors всех коллекторов
-3. Обход AST
-4. Сбор MetricBag от каждого коллектора
-5. Merge всех MetricBag в один
+3. Добавление DependencyVisitor (если установлен)
+4. **Один** обход AST
+5. Сбор MetricBag от каждого коллектора
+6. Merge всех MetricBag в один
+7. Сбор зависимостей от DependencyVisitor
+8. Возврат `CollectionOutput(metrics, dependencies)`
 
 ---
 
@@ -502,9 +506,6 @@ A → B  означает "A зависит от B" (A использует B)
 
 Строит граф из собранных зависимостей.
 
-**Зависимости:**
-- `DependencyCollectorInterface` — источник зависимостей
-
 **Методы:**
 - `build(array<Dependency> $dependencies): DependencyGraphInterface`
 
@@ -513,16 +514,17 @@ A → B  означает "A зависит от B" (A использует B)
 2. Построение графа: класс → его зависимости
 3. Возврат `DependencyGraph`
 
-### DependencyCollector
+### DependencyVisitor
 
-> **Расположение:** `Collection/Dependency/DependencyCollector.php`
+> **Расположение:** `Collection/Dependency/DependencyVisitor.php`
 
-Собирает зависимости из AST файлов во время Collection фазы.
+Собирает зависимости из AST во время Collection фазы.
+Интегрирован в `CompositeCollector` для unified AST traversal.
 
 **Методы:**
-- `collectFromFile(SplFileInfo $file, array $ast): void`
-- `getAllDependencies(): array<Dependency>`
-- `reset(): void`
+- `setFile(string $file): void` — инициализация для нового файла
+- `reset(): void` — сброс состояния
+- `getDependencies(): array<Dependency>` — получить собранные зависимости
 
 **Что считается зависимостью:**
 - `use` statements
@@ -531,6 +533,8 @@ A → B  означает "A зависит от B" (A использует B)
 - Типы параметров: `function foo(Bar $bar)`
 - Return types: `function foo(): Bar`
 - Типы свойств: `private Bar $bar`
+- `new ClassName()`
+- Static calls: `ClassName::method()`
 - Типы в PHPDoc (опционально)
 
 **Интеграция в AnalysisPipeline:**
@@ -540,18 +544,12 @@ public function analyze(array $paths): AnalysisResult
 {
     $files = $this->discovery->discover($paths);
 
-    // Phase 2: Collection (включает сбор зависимостей)
-    $this->dependencyCollector?->reset();
-    $collectionResult = $this->collectionOrchestrator->collect(
-        $files,
-        $repository,
-        $this->dependencyCollector,
-    );
+    // Phase 2: Collection (метрики + зависимости в одном AST-обходе)
+    $collectionResult = $this->collectionOrchestrator->collect($files, $repository);
+    // collectionResult.dependencies содержит все собранные зависимости
 
-    // Построение графа
-    $graph = $this->dependencyCollector
-        ? $this->graphBuilder->build($this->dependencyCollector->getAllDependencies())
-        : new EmptyDependencyGraph();
+    // Построение графа из собранных зависимостей
+    $graph = $this->graphBuilder->build($collectionResult->dependencies);
 
     // Phase 4: RuleExecution (rules могут использовать граф)
     $context = new AnalysisContext(
@@ -676,8 +674,8 @@ final class CircularDependencyRule implements RuleInterface
 **Методы чтения:** см. `MetricRepositoryInterface` в CORE.md
 
 **Дополнительные методы:**
-- `getNamespaces(): array<string>` — список всех namespace
-- `forNamespace(string $namespace): iterable<SymbolInfo>` — символы в namespace
+- `getNamespaces(): list<string>` — список всех namespace (использует индекс, O(Ns × log Ns))
+- `forNamespace(string $namespace): list<SymbolInfo>` — символы в namespace (O(1) lookup)
 
 **Примечание:** Все уровни (Method, Class, File, Namespace, Project) хранят `MetricBag`.
 

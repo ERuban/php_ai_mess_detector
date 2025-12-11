@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Tests\Unit\Infrastructure\Collector;
 
+use AiMessDetector\Analysis\Collection\Metric\CollectionOutput;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -23,7 +24,7 @@ final class CachedCollectorTest extends TestCase
     protected function setUp(): void
     {
         // Use real CompositeCollector with no collectors
-        // This will return empty MetricBag
+        // This will return empty CollectionOutput
         $this->innerCollector = new CompositeCollector([]);
         $this->storage = new InMemoryStorage();
         $this->changeDetector = new ChangeDetector();
@@ -42,8 +43,10 @@ final class CachedCollectorTest extends TestCase
         // First call - should collect and cache
         $result = $this->collector->collect($file, $ast);
 
-        // Empty collector returns empty bag
-        $this->assertInstanceOf(MetricBag::class, $result);
+        // Returns CollectionOutput now
+        $this->assertInstanceOf(CollectionOutput::class, $result);
+        $this->assertInstanceOf(MetricBag::class, $result->metrics);
+        $this->assertSame([], $result->dependencies);
 
         // Verify metrics were cached
         $cached = $this->storage->getMetrics(SymbolPath::forFile($file->getRealPath()));
@@ -73,7 +76,7 @@ final class CachedCollectorTest extends TestCase
         $result2 = $this->collector->collect($file, $ast);
 
         // Should return cached value
-        $this->assertSame(123, $result2->get('test'));
+        $this->assertSame(123, $result2->metrics->get('test'));
     }
 
     public function testRecollectsMetricsWhenFileChanged(): void
@@ -91,8 +94,8 @@ final class CachedCollectorTest extends TestCase
         $result2 = $this->collector->collect($file, $ast);
 
         // Both should be fresh collections (empty metrics from empty collector)
-        $this->assertInstanceOf(MetricBag::class, $result1);
-        $this->assertInstanceOf(MetricBag::class, $result2);
+        $this->assertInstanceOf(CollectionOutput::class, $result1);
+        $this->assertInstanceOf(CollectionOutput::class, $result2);
     }
 
     public function testResetCallsInnerCollectorReset(): void
@@ -104,7 +107,7 @@ final class CachedCollectorTest extends TestCase
         $file = new SplFileInfo(__FILE__);
         $result = $this->collector->collect($file, []);
 
-        $this->assertInstanceOf(MetricBag::class, $result);
+        $this->assertInstanceOf(CollectionOutput::class, $result);
     }
 
     public function testGetInnerReturnsInnerCollector(): void

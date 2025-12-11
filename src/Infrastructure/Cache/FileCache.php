@@ -4,22 +4,32 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Cache;
 
+use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerInterface;
+use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerSelector;
 use FilesystemIterator;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use RuntimeException;
 use Throwable;
 
 /**
  * File-based cache implementation with sharding and atomic writes.
+ *
+ * Automatically selects the best available serializer:
+ * - igbinary (if ext-igbinary is installed) — faster and smaller
+ * - PHP serialize (fallback) — always available
  */
 final class FileCache implements CacheInterface
 {
     private const EXTENSION = '.cache';
 
+    private readonly SerializerInterface $serializer;
+
     public function __construct(
         private readonly string $directory,
-    ) {}
+        ?SerializerInterface $serializer = null,
+    ) {
+        $this->serializer = $serializer ?? SerializerSelector::createDefault()->select();
+    }
 
     public function get(string $key): mixed
     {
@@ -36,7 +46,7 @@ final class FileCache implements CacheInterface
         }
 
         try {
-            return $this->deserialize($content);
+            return $this->serializer->unserialize($content);
         } catch (Throwable) {
             // Corrupted cache entry - delete it
             @unlink($path);
@@ -60,7 +70,7 @@ final class FileCache implements CacheInterface
         // Atomic write: write to temp file, then rename
         $tmp = $path . '.tmp.' . getmypid();
 
-        if (@file_put_contents($tmp, $this->serialize($value)) === false) {
+        if (@file_put_contents($tmp, $this->serializer->serialize($value)) === false) {
             throw CacheWriteException::failedToWriteFile($tmp);
         }
 
@@ -121,44 +131,5 @@ final class FileCache implements CacheInterface
         $shard = substr($key, 0, 2);
 
         return $this->directory . '/' . $shard . '/' . $key . self::EXTENSION;
-    }
-
-    private function serialize(mixed $value): string
-    {
-        // Use igbinary if available for better performance
-        if (\function_exists('igbinary_serialize')) {
-            $result = igbinary_serialize($value);
-
-            return $result !== null ? $result : serialize($value);
-        }
-
-        return serialize($value);
-    }
-
-    private function deserialize(string $data): mixed
-    {
-        // Use igbinary if available
-        if (\function_exists('igbinary_unserialize')) {
-            $result = @igbinary_unserialize($data);
-
-            // igbinary_unserialize returns null on failure
-            // but null is also a valid cached value, so check if data could be valid null
-            if ($result === null && $data !== igbinary_serialize(null)) {
-                throw new RuntimeException('Failed to unserialize data with igbinary');
-            }
-
-            return $result;
-        }
-
-        // Suppress warnings and use error handler to detect failures
-        $result = @unserialize($data);
-
-        // unserialize returns false on failure, but false is also a valid value
-        // Check if the data could legitimately be false
-        if ($result === false && $data !== serialize(false)) {
-            throw new RuntimeException('Failed to unserialize data');
-        }
-
-        return $result;
     }
 }

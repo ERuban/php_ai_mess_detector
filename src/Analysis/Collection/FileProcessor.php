@@ -6,7 +6,6 @@ namespace AiMessDetector\Analysis\Collection;
 
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Core\Ast\FileParserInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Exception\ParseException;
 use AiMessDetector\Core\Metric\ClassMetricsProviderInterface;
 use AiMessDetector\Core\Metric\MethodMetricsProviderInterface;
@@ -19,8 +18,7 @@ use SplFileInfo;
  *
  * Responsible for:
  * - Parsing the file into AST
- * - Collecting metrics via CompositeCollector
- * - Optionally collecting dependencies
+ * - Collecting metrics and dependencies via CompositeCollector (single AST traversal)
  * - Extracting method/class-level metrics
  * - Memory cleanup after processing
  */
@@ -31,26 +29,21 @@ final class FileProcessor implements FileProcessorInterface
         private readonly CompositeCollector $collector,
     ) {}
 
-    public function process(
-        SplFileInfo $file,
-        ?DependencyCollectorInterface $dependencyCollector = null,
-    ): FileProcessingResult {
+    public function process(SplFileInfo $file): FileProcessingResult
+    {
         try {
             // 1. Parse AST
             $ast = $this->parser->parse($file);
 
-            // 2. Reset collectors & collect metrics
+            // 2. Reset collectors & collect metrics + dependencies (single traversal)
             $this->collector->reset();
-            $fileBag = $this->collector->collect($file, $ast);
+            $output = $this->collector->collect($file, $ast);
 
-            // 3. Collect dependencies (if collector provided)
-            $dependencyCollector?->collectFromFile($file, $ast);
-
-            // 4. Extract method/class metrics
+            // 3. Extract method/class metrics
             $methodMetrics = $this->extractMethodMetrics();
             $classMetrics = $this->extractClassMetrics();
 
-            // 5. Cleanup AST to free memory
+            // 4. Cleanup AST to free memory
             unset($ast);
             if (gc_enabled()) {
                 gc_collect_cycles();
@@ -58,9 +51,10 @@ final class FileProcessor implements FileProcessorInterface
 
             return FileProcessingResult::success(
                 filePath: $file->getPathname(),
-                fileBag: $fileBag,
+                fileBag: $output->metrics,
                 methodMetrics: $methodMetrics,
                 classMetrics: $classMetrics,
+                dependencies: $output->dependencies,
             );
         } catch (ParseException $e) {
             return FileProcessingResult::failure(
@@ -141,22 +135,6 @@ final class FileProcessor implements FileProcessorInterface
         }
 
         return $classMetrics;
-    }
-
-    public function collectDependencies(
-        SplFileInfo $file,
-        DependencyCollectorInterface $dependencyCollector,
-    ): void {
-        // Parse and collect dependencies only
-        // AST may be cached by CachedFileParser
-        $ast = $this->parser->parse($file);
-        $dependencyCollector->collectFromFile($file, $ast);
-
-        // Cleanup AST to free memory
-        unset($ast);
-        if (gc_enabled()) {
-            gc_collect_cycles();
-        }
     }
 
     /**

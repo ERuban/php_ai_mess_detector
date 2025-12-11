@@ -7,6 +7,8 @@ namespace AiMessDetector\Infrastructure\Parallel\Strategy;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
 use AiMessDetector\Configuration\ConfigurationProviderInterface;
+use AiMessDetector\Core\Metric\DerivedCollectorInterface;
+use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -22,15 +24,24 @@ use Psr\Log\NullLogger;
  * - projectRoot: project root directory (required for parallel)
  * - cacheDir: cache directory for AST caching
  * - cacheEnabled: whether caching is enabled
+ *
+ * Collector classes are injected by ParallelCollectorClassesCompilerPass
+ * to ensure workers use the same collectors as configured in DI.
  */
 final class StrategySelector implements StrategySelectorInterface
 {
+    /**
+     * @param list<class-string<MetricCollectorInterface>> $collectorClasses
+     * @param list<class-string<DerivedCollectorInterface>> $derivedCollectorClasses
+     */
     public function __construct(
         private readonly AmphpParallelStrategy $amphpStrategy,
         private readonly SequentialStrategy $sequentialStrategy,
         private readonly ConfigurationProviderInterface $configurationProvider,
         private readonly WorkerCountDetector $workerCountDetector,
         private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly array $collectorClasses = [],
+        private readonly array $derivedCollectorClasses = [],
     ) {}
 
     /**
@@ -40,6 +51,7 @@ final class StrategySelector implements StrategySelectorInterface
      * - workers setting (null = auto-detect, 1 = sequential, >1 = parallel)
      * - projectRoot (required for parallel processing)
      * - cacheDir (optional, for AST caching in workers)
+     * - collectorClasses (for worker process synchronization)
      */
     public function select(): ExecutionStrategyInterface
     {
@@ -51,6 +63,7 @@ final class StrategySelector implements StrategySelectorInterface
         $this->logger->debug('StrategySelector: selecting strategy', [
             'requestedWorkers' => $requestedWorkers,
             'projectRoot' => $config->projectRoot,
+            'collectors' => \count($this->collectorClasses),
         ]);
 
         // Explicit sequential mode (workers = 1)
@@ -85,6 +98,10 @@ final class StrategySelector implements StrategySelectorInterface
         // Configure parallel strategy
         $this->amphpStrategy->setWorkerCount($workerCount);
 
+        // Set collector classes for worker synchronization
+        $this->amphpStrategy->setCollectorClasses($this->collectorClasses);
+        $this->amphpStrategy->setDerivedCollectorClasses($this->derivedCollectorClasses);
+
         // Set project root (resolve to absolute path)
         $projectRoot = $config->projectRoot;
         if (!str_starts_with($projectRoot, '/')) {
@@ -118,6 +135,7 @@ final class StrategySelector implements StrategySelectorInterface
                 'workers' => $workerCount,
                 'projectRoot' => $projectRoot,
                 'cacheEnabled' => $config->cacheEnabled,
+                'collectors' => \count($this->collectorClasses),
             ],
         );
 

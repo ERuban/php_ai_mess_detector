@@ -7,16 +7,16 @@ namespace AiMessDetector\Analysis\Collection;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\Dependency;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
+use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Progress\NullProgressReporter;
 use AiMessDetector\Core\Progress\ProgressReporter;
 use AiMessDetector\Core\Violation\SymbolPath;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use SplFileInfo;
-use Throwable;
 
 /**
  * Orchestrates the collection phase.
@@ -49,39 +49,34 @@ final class CollectionOrchestrator implements CollectionOrchestratorInterface
     public function collect(
         array $files,
         MetricRepositoryInterface $repository,
-        ?DependencyCollectorInterface $dependencyCollector = null,
     ): CollectionResult {
         if ($files === []) {
-            return new CollectionResult(0, 0);
+            return new CollectionResult(0, 0, []);
         }
 
-        // Two-phase collection approach:
-        // Phase 1: Collect metrics (can be parallelized)
-        // Phase 2: Collect dependencies (must be sequential due to shared state)
+        $profiler = ProfilerHolder::get();
 
-        $totalSteps = $dependencyCollector !== null
-            ? \count($files) * 2  // Metrics + Dependencies
-            : \count($files);      // Metrics only
+        // Single-phase collection: metrics + dependencies in one AST traversal
+        $this->progress->start(\count($files));
 
-        $this->progress->start($totalSteps);
-
-        // Phase 1: Collect metrics (parallelizable)
-        $this->logger->debug('Collection phase 1: metrics (parallelizable)', [
+        $this->logger->debug('Collection: metrics + dependencies (single traversal)', [
             'files' => \count($files),
         ]);
 
+        $profiler->start('collection.execute_strategy', 'collection');
         $results = $this->getStrategy()->execute(
             $files,
-            fn(SplFileInfo $file): FileProcessingResult => $this->fileProcessor->process(
-                $file,
-                null, // No dependency collector in parallel phase
-            ),
-            true, // Always allow parallelization for metrics
+            fn(SplFileInfo $file): FileProcessingResult => $this->fileProcessor->process($file),
+            true, // Allow parallelization
         );
+        $profiler->stop('collection.execute_strategy');
 
-        // Register results in repository
+        // Register results in repository and collect dependencies
+        $profiler->start('collection.register_results', 'collection');
         $filesAnalyzed = 0;
         $filesSkipped = 0;
+        /** @var list<Dependency> $allDependencies */
+        $allDependencies = [];
 
         foreach ($results as $result) {
             $this->progress->setMessage('Registering ' . basename($result->filePath));
@@ -89,6 +84,11 @@ final class CollectionOrchestrator implements CollectionOrchestratorInterface
             if ($result->success) {
                 $this->registerResult($result, $repository);
                 $filesAnalyzed++;
+
+                // Collect dependencies from result
+                foreach ($result->dependencies as $dependency) {
+                    $allDependencies[] = $dependency;
+                }
             } else {
                 $this->logger->warning('Failed to process file', [
                     'file' => $result->filePath,
@@ -99,34 +99,11 @@ final class CollectionOrchestrator implements CollectionOrchestratorInterface
 
             $this->progress->advance();
         }
-
-        // Phase 2: Collect dependencies (sequential, if collector provided)
-        if ($dependencyCollector !== null) {
-            $this->logger->debug('Collection phase 2: dependencies (sequential)', [
-                'files' => \count($files),
-            ]);
-
-            foreach ($files as $file) {
-                $this->progress->setMessage('Analyzing deps: ' . basename($file->getPathname()));
-
-                try {
-                    // Parse file and collect dependencies only
-                    // This is a separate pass but reuses cached AST if available
-                    $this->fileProcessor->collectDependencies($file, $dependencyCollector);
-                } catch (Throwable $e) {
-                    $this->logger->warning('Failed to collect dependencies', [
-                        'file' => $file->getPathname(),
-                        'error' => $e->getMessage(),
-                    ]);
-                }
-
-                $this->progress->advance();
-            }
-        }
+        $profiler->stop('collection.register_results');
 
         $this->progress->finish();
 
-        return new CollectionResult($filesAnalyzed, $filesSkipped);
+        return new CollectionResult($filesAnalyzed, $filesSkipped, $allDependencies);
     }
 
     /**

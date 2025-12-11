@@ -18,6 +18,12 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
     /** @var array<string, SymbolInfo> canonical -> SymbolInfo */
     private array $symbolInfos = [];
 
+    /** @var array<string, list<SymbolInfo>> namespace -> list of SymbolInfo */
+    private array $byNamespace = [];
+
+    /** @var array<string, true> set of unique namespaces */
+    private array $namespaceSet = [];
+
     public function get(SymbolPath $symbol): MetricBag
     {
         $canonical = $symbol->toCanonical();
@@ -55,7 +61,15 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
             $this->metrics[$canonical] = $this->metrics[$canonical]->merge($metrics);
         } else {
             $this->metrics[$canonical] = $metrics;
-            $this->symbolInfos[$canonical] = new SymbolInfo($symbol, $file, $line);
+            $info = new SymbolInfo($symbol, $file, $line);
+            $this->symbolInfos[$canonical] = $info;
+
+            // Update namespace index
+            $namespace = $symbol->namespace;
+            if ($namespace !== null) {
+                $this->byNamespace[$namespace][] = $info;
+                $this->namespaceSet[$namespace] = true;
+            }
         }
     }
 
@@ -66,15 +80,7 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
      */
     public function getNamespaces(): array
     {
-        $namespaces = [];
-
-        foreach ($this->symbolInfos as $info) {
-            $namespace = $info->symbolPath->namespace;
-            if ($namespace !== null && !\in_array($namespace, $namespaces, true)) {
-                $namespaces[] = $namespace;
-            }
-        }
-
+        $namespaces = array_keys($this->namespaceSet);
         sort($namespaces);
 
         return $namespaces;
@@ -83,15 +89,11 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
     /**
      * Returns all metrics for symbols in a given namespace.
      *
-     * @return iterable<SymbolInfo>
+     * @return list<SymbolInfo>
      */
-    public function forNamespace(string $namespace): iterable
+    public function forNamespace(string $namespace): array
     {
-        foreach ($this->symbolInfos as $info) {
-            if ($info->symbolPath->namespace === $namespace) {
-                yield $info;
-            }
-        }
+        return $this->byNamespace[$namespace] ?? [];
     }
 
     /**
@@ -109,6 +111,12 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
             $merged->symbolInfos[$canonical] = $info;
         }
 
+        // Copy namespace indexes from this repository
+        foreach ($this->byNamespace as $namespace => $infos) {
+            $merged->byNamespace[$namespace] = $infos;
+        }
+        $merged->namespaceSet = $this->namespaceSet;
+
         // Merge from other repository
         foreach ($other->symbolInfos as $canonical => $info) {
             if (isset($merged->metrics[$canonical])) {
@@ -117,6 +125,13 @@ final class InMemoryMetricRepository implements MetricRepositoryInterface
             } else {
                 $merged->metrics[$canonical] = $other->metrics[$canonical];
                 $merged->symbolInfos[$canonical] = $info;
+
+                // Update namespace index for new symbols
+                $namespace = $info->symbolPath->namespace;
+                if ($namespace !== null) {
+                    $merged->byNamespace[$namespace][] = $info;
+                    $merged->namespaceSet[$namespace] = true;
+                }
             }
         }
 

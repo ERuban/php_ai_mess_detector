@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Infrastructure\Parallel;
 
+use AiMessDetector\Analysis\Collection\Dependency\DependencyResolver;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyVisitor;
 use AiMessDetector\Analysis\Collection\FileProcessor;
 use AiMessDetector\Analysis\Collection\FileProcessorInterface;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
@@ -23,8 +25,11 @@ use AiMessDetector\Infrastructure\Cache\FileCache;
  *
  * The bootstrap creates a minimal set of services without the full DI container:
  * - PhpFileParser (with optional caching)
- * - CompositeCollector with all metric collectors
+ * - CompositeCollector with collectors from passed class names
  * - FileProcessor to orchestrate parsing and collection
+ *
+ * Collector classes are passed from the main process to ensure workers
+ * use the same set of collectors as configured in the DI container.
  */
 final class WorkerBootstrap
 {
@@ -34,7 +39,7 @@ final class WorkerBootstrap
     private static ?FileProcessorInterface $processor = null;
 
     /**
-     * Cache key based on project root and cache dir (to detect config changes).
+     * Cache key based on configuration (to detect changes).
      */
     private static ?string $cacheKey = null;
 
@@ -45,13 +50,17 @@ final class WorkerBootstrap
      * configuration. If configuration changes, a new processor is created.
      *
      * @param string $projectRoot Project root directory
+     * @param list<class-string<MetricCollectorInterface>> $collectorClasses Collector class names from DI
+     * @param list<class-string<DerivedCollectorInterface>> $derivedCollectorClasses Derived collector class names
      * @param string|null $cacheDir Cache directory (null to disable caching)
      */
     public static function getFileProcessor(
         string $projectRoot,
+        array $collectorClasses,
+        array $derivedCollectorClasses = [],
         ?string $cacheDir = null,
     ): FileProcessorInterface {
-        $newCacheKey = self::buildCacheKey($projectRoot, $cacheDir);
+        $newCacheKey = self::buildCacheKey($projectRoot, $collectorClasses, $derivedCollectorClasses, $cacheDir);
 
         // Return cached processor if configuration hasn't changed
         if (self::$processor !== null && self::$cacheKey === $newCacheKey) {
@@ -59,7 +68,7 @@ final class WorkerBootstrap
         }
 
         // Create new processor
-        self::$processor = self::createFileProcessor($projectRoot, $cacheDir);
+        self::$processor = self::createFileProcessor($projectRoot, $collectorClasses, $derivedCollectorClasses, $cacheDir);
         self::$cacheKey = $newCacheKey;
 
         return self::$processor;
@@ -76,17 +85,32 @@ final class WorkerBootstrap
 
     /**
      * Builds a unique cache key for the configuration.
+     *
+     * @param list<class-string<MetricCollectorInterface>> $collectorClasses
+     * @param list<class-string<DerivedCollectorInterface>> $derivedCollectorClasses
      */
-    private static function buildCacheKey(string $projectRoot, ?string $cacheDir): string
-    {
-        return $projectRoot . '|' . ($cacheDir ?? 'no-cache');
+    private static function buildCacheKey(
+        string $projectRoot,
+        array $collectorClasses,
+        array $derivedCollectorClasses,
+        ?string $cacheDir,
+    ): string {
+        // Include collector classes in cache key to detect changes
+        $collectorsHash = md5(implode('|', $collectorClasses) . '||' . implode('|', $derivedCollectorClasses));
+
+        return $projectRoot . '|' . ($cacheDir ?? 'no-cache') . '|' . $collectorsHash;
     }
 
     /**
-     * Creates a new FileProcessor with all collectors.
+     * Creates a new FileProcessor with collectors from passed class names.
+     *
+     * @param list<class-string<MetricCollectorInterface>> $collectorClasses
+     * @param list<class-string<DerivedCollectorInterface>> $derivedCollectorClasses
      */
     private static function createFileProcessor(
         string $projectRoot,
+        array $collectorClasses,
+        array $derivedCollectorClasses,
         ?string $cacheDir,
     ): FileProcessorInterface {
         // Create parser (with optional caching)
@@ -100,62 +124,56 @@ final class WorkerBootstrap
             $parser = $baseParser;
         }
 
-        // Create collectors
-        $collectors = self::createCollectors();
-        $derivedCollectors = self::createDerivedCollectors();
+        // Create collectors from class names
+        $collectors = self::instantiateCollectors($collectorClasses);
+        $derivedCollectors = self::instantiateDerivedCollectors($derivedCollectorClasses);
 
         $compositeCollector = new CompositeCollector($collectors, $derivedCollectors);
+
+        // Create and set dependency visitor for unified AST traversal
+        $dependencyVisitor = new DependencyVisitor(new DependencyResolver());
+        $compositeCollector->setDependencyVisitor($dependencyVisitor);
 
         return new FileProcessor($parser, $compositeCollector);
     }
 
     /**
-     * Creates all metric collectors.
+     * Instantiates collectors from class names.
+     *
+     * @param list<class-string<MetricCollectorInterface>> $classNames
      *
      * @return list<MetricCollectorInterface>
      */
-    private static function createCollectors(): array
+    private static function instantiateCollectors(array $classNames): array
     {
-        /** @var list<MetricCollectorInterface> */
-        return [
-            // Complexity collectors
-            new \AiMessDetector\Metrics\Complexity\CyclomaticComplexityCollector(),
-            new \AiMessDetector\Metrics\Complexity\CognitiveComplexityCollector(),
-            new \AiMessDetector\Metrics\Complexity\NpathComplexityCollector(),
+        $collectors = [];
 
-            // Size collectors
-            new \AiMessDetector\Metrics\Size\LocCollector(),
-            new \AiMessDetector\Metrics\Size\ClassCountCollector(),
+        foreach ($classNames as $className) {
+            /** @var MetricCollectorInterface $collector */
+            $collector = new $className();
+            $collectors[] = $collector;
+        }
 
-            // Structure collectors
-            // Note: NocCollector is GlobalContextCollectorInterface, runs in aggregation phase
-            new \AiMessDetector\Metrics\Structure\TccLccCollector(),
-            new \AiMessDetector\Metrics\Structure\LcomCollector(),
-            new \AiMessDetector\Metrics\Structure\RfcCollector(),
-            new \AiMessDetector\Metrics\Structure\MethodCountCollector(),
-            new \AiMessDetector\Metrics\Structure\InheritanceDepthCollector(),
-
-            // Note: CouplingCollector and AbstractnessCollector are GlobalContextCollectorInterface,
-            // they run in aggregation phase and use dependency graph
-
-            // Halstead collector
-            new \AiMessDetector\Metrics\Halstead\HalsteadCollector(),
-        ];
+        return $collectors;
     }
 
     /**
-     * Creates all derived collectors.
+     * Instantiates derived collectors from class names.
      *
-     * Note: DistanceCollector is a GlobalContextCollectorInterface, not DerivedCollectorInterface,
-     * so it's not included here. It runs in the aggregation phase, not collection.
+     * @param list<class-string<DerivedCollectorInterface>> $classNames
      *
      * @return list<DerivedCollectorInterface>
      */
-    private static function createDerivedCollectors(): array
+    private static function instantiateDerivedCollectors(array $classNames): array
     {
-        /** @var list<DerivedCollectorInterface> */
-        return [
-            new \AiMessDetector\Metrics\Maintainability\MaintainabilityIndexCollector(),
-        ];
+        $collectors = [];
+
+        foreach ($classNames as $className) {
+            /** @var DerivedCollectorInterface $collector */
+            $collector = new $className();
+            $collectors[] = $collector;
+        }
+
+        return $collectors;
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis\Collection;
 
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use SplFileInfo;
 
@@ -12,22 +11,23 @@ use SplFileInfo;
  * Interface for orchestrating the collection phase.
  *
  * Coordinates processing of multiple files, either sequentially or in parallel,
- * and registers collected metrics in the repository.
+ * and registers collected metrics in the repository. Metrics and dependencies
+ * are collected in a single AST traversal per file.
  */
 interface CollectionOrchestratorInterface
 {
     /**
      * Collects metrics and dependencies from all files.
      *
+     * Both metrics and dependencies are collected in a single AST traversal per file.
+     *
      * @param list<SplFileInfo> $files Files to process
      * @param MetricRepositoryInterface $repository Repository to store metrics
-     * @param DependencyCollectorInterface|null $dependencyCollector Optional dependency collector
      *
-     * @return CollectionResult Summary of collection phase
+     * @return CollectionResult Summary of collection phase (includes dependencies)
      */
     public function collect(
         array $files,
         MetricRepositoryInterface $repository,
-        ?DependencyCollectorInterface $dependencyCollector = null,
     ): CollectionResult;
 }

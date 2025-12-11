@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace AiMessDetector\Infrastructure\Console\Command;
 
 use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
+use AiMessDetector\Analysis\Collection\Dependency\DependencyVisitor;
 use AiMessDetector\Analysis\Collection\Dependency\Export\DotExporter;
 use AiMessDetector\Analysis\Collection\Dependency\Export\DotExporterOptions;
 use AiMessDetector\Analysis\Collection\Dependency\Export\GraphExporterInterface;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
-use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
+use AiMessDetector\Core\Dependency\Dependency;
 use AiMessDetector\Core\Exception\ParseException;
 use InvalidArgumentException;
+use PhpParser\NodeTraverser;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -31,7 +33,7 @@ final class GraphExportCommand extends Command
     public function __construct(
         private readonly FileDiscoveryInterface $fileDiscovery,
         private readonly FileParserInterface $fileParser,
-        private readonly DependencyCollectorInterface $dependencyCollector,
+        private readonly DependencyVisitor $dependencyVisitor,
         private readonly DependencyGraphBuilder $graphBuilder,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
@@ -107,17 +109,24 @@ final class GraphExportCommand extends Command
             return self::FAILURE;
         }
 
-        // Reset dependency collector
-        $this->dependencyCollector->reset();
-
         // Collect dependencies from all files
         $filesProcessed = 0;
         $filesSkipped = 0;
+        /** @var list<Dependency> $allDependencies */
+        $allDependencies = [];
+
+        $traverser = new NodeTraverser();
+        $traverser->addVisitor($this->dependencyVisitor);
 
         foreach ($files as $file) {
             try {
                 $ast = $this->fileParser->parse($file);
-                $this->dependencyCollector->collectFromFile($file, $ast);
+                $this->dependencyVisitor->setFile($file->getPathname());
+                $traverser->traverse($ast);
+
+                foreach ($this->dependencyVisitor->getDependencies() as $dependency) {
+                    $allDependencies[] = $dependency;
+                }
                 $filesProcessed++;
             } catch (ParseException $e) {
                 $this->logger->warning('Failed to parse file', [
@@ -131,12 +140,11 @@ final class GraphExportCommand extends Command
         $this->logger->info('Dependency collection completed', [
             'processed' => $filesProcessed,
             'skipped' => $filesSkipped,
+            'dependencies' => \count($allDependencies),
         ]);
 
         // Build dependency graph
-        $graph = $this->graphBuilder->build(
-            $this->dependencyCollector->getAllDependencies(),
-        );
+        $graph = $this->graphBuilder->build($allDependencies);
 
         $this->logger->info('Dependency graph built', [
             'classes' => \count($graph->getAllClasses()),

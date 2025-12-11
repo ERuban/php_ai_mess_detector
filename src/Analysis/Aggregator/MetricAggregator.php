@@ -10,6 +10,7 @@ use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use AiMessDetector\Core\Metric\MetricDefinition;
 use AiMessDetector\Core\Metric\SymbolLevel;
+use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Symbol\SymbolInfo;
 use AiMessDetector\Core\Symbol\SymbolType;
 use AiMessDetector\Core\Violation\SymbolPath;
@@ -41,20 +42,30 @@ final class MetricAggregator
      */
     public function aggregate(InMemoryMetricRepository $repository): void
     {
+        $profiler = ProfilerHolder::get();
+
+        $profiler->start('aggregation.collect_definitions', 'aggregation');
         $definitions = $this->collectDefinitions();
+        $profiler->stop('aggregation.collect_definitions');
 
         if ($definitions === []) {
             return;
         }
 
         // Phase 1: Aggregate Method → Class
+        $profiler->start('aggregation.methods_to_classes', 'aggregation');
         $this->aggregateMethodsToClasses($repository, $definitions);
+        $profiler->stop('aggregation.methods_to_classes');
 
         // Phase 2: Aggregate File/Class → Namespace
+        $profiler->start('aggregation.to_namespaces', 'aggregation');
         $this->aggregateToNamespaces($repository, $definitions);
+        $profiler->stop('aggregation.to_namespaces');
 
         // Phase 3: Aggregate Namespace → Project
+        $profiler->start('aggregation.to_project', 'aggregation');
         $this->aggregateToProject($repository, $definitions);
+        $profiler->stop('aggregation.to_project');
     }
 
     /**
@@ -82,6 +93,8 @@ final class MetricAggregator
      */
     private function aggregateMethodsToClasses(InMemoryMetricRepository $repository, array $definitions): void
     {
+        $profiler = ProfilerHolder::get();
+
         // Filter definitions that aggregate at Method level to Class level
         $methodDefinitions = array_filter(
             $definitions,
@@ -96,8 +109,11 @@ final class MetricAggregator
         $methodDefinitions = array_values($methodDefinitions);
 
         // Group methods by class
+        $profiler->start('aggregation.methods_to_classes.group', 'aggregation');
         $methodsByClass = $this->groupMethodsByClass($repository);
+        $profiler->stop('aggregation.methods_to_classes.group');
 
+        $profiler->start('aggregation.methods_to_classes.process', 'aggregation');
         foreach ($methodsByClass as $methodInfos) {
             if ($methodInfos === []) {
                 continue;
@@ -127,6 +143,7 @@ final class MetricAggregator
             // Store aggregated metrics for class
             $repository->add($classPath, $classBag, $firstInfo->file, 0);
         }
+        $profiler->stop('aggregation.methods_to_classes.process');
     }
 
     /**
@@ -136,6 +153,8 @@ final class MetricAggregator
      */
     private function aggregateToNamespaces(InMemoryMetricRepository $repository, array $definitions): void
     {
+        $profiler = ProfilerHolder::get();
+
         // Filter definitions that aggregate to Namespace level
         $namespaceDefinitions = array_filter(
             $definitions,
@@ -148,18 +167,22 @@ final class MetricAggregator
 
         $namespaceDefinitions = array_values($namespaceDefinitions);
 
-        // Build a map of file → namespace based on class/method symbols
+        // Build maps: file → namespace and namespace → fileSymbols
+        $profiler->start('aggregation.to_namespaces.build_map', 'aggregation');
         $fileToNamespace = $this->buildFileToNamespaceMap($repository);
+        $namespaceToFileSymbols = $this->buildNamespaceToFileSymbolsMap($repository, $fileToNamespace);
+        $profiler->stop('aggregation.to_namespaces.build_map');
 
+        $profiler->start('aggregation.to_namespaces.process', 'aggregation');
         foreach ($repository->getNamespaces() as $namespace) {
-            $symbolInfos = array_values(iterator_to_array($repository->forNamespace($namespace)));
+            $symbolInfos = $repository->forNamespace($namespace);
 
             if ($symbolInfos === []) {
                 continue;
             }
 
-            // Find File symbols that belong to this namespace
-            $fileSymbols = $this->getFileSymbolsForNamespace($repository, $fileToNamespace, $namespace);
+            // File symbols for this namespace (O(1) lookup from pre-built map)
+            $fileSymbols = $namespaceToFileSymbols[$namespace] ?? [];
 
             // Collect values from appropriate source levels
             $metricValues = $this->collectNamespaceMetricValues(
@@ -180,6 +203,7 @@ final class MetricAggregator
             $namespacePath = SymbolPath::forNamespace($namespace);
             $repository->add($namespacePath, $namespaceBag, $firstFile, 0);
         }
+        $profiler->stop('aggregation.to_namespaces.process');
     }
 
     /**
@@ -189,6 +213,8 @@ final class MetricAggregator
      */
     private function aggregateToProject(InMemoryMetricRepository $repository, array $definitions): void
     {
+        $profiler = ProfilerHolder::get();
+
         // Filter definitions that aggregate to Project level
         $projectDefinitions = array_filter(
             $definitions,
@@ -202,6 +228,7 @@ final class MetricAggregator
         $projectDefinitions = array_values($projectDefinitions);
 
         // Collect values from all source-level symbols across all namespaces
+        $profiler->start('aggregation.to_project.collect_symbols', 'aggregation');
         $allSymbolInfos = [];
 
         foreach ($repository->getNamespaces() as $namespace) {
@@ -211,12 +238,15 @@ final class MetricAggregator
         }
 
         if ($allSymbolInfos === []) {
+            $profiler->stop('aggregation.to_project.collect_symbols');
             return;
         }
 
         // Get all file symbols for project-level aggregation
         $allFileSymbols = array_values(iterator_to_array($repository->all(SymbolType::File)));
+        $profiler->stop('aggregation.to_project.collect_symbols');
 
+        $profiler->start('aggregation.to_project.process', 'aggregation');
         $metricValues = $this->collectNamespaceMetricValues(
             $repository,
             $allSymbolInfos,
@@ -234,6 +264,7 @@ final class MetricAggregator
         $firstFile = $allSymbolInfos[0]->file;
         $projectPath = SymbolPath::forNamespace('');
         $repository->add($projectPath, $projectBag, $firstFile, 0);
+        $profiler->stop('aggregation.to_project.process');
     }
 
     /**
@@ -328,28 +359,29 @@ final class MetricAggregator
     }
 
     /**
-     * Gets File symbols that belong to a specific namespace.
+     * Builds a map of namespace → list of File symbols.
+     * This allows O(1) lookup instead of O(Nf) for each namespace.
      *
      * @param array<string, string> $fileToNamespace
      *
-     * @return list<SymbolInfo>
+     * @return array<string, list<SymbolInfo>>
      */
-    private function getFileSymbolsForNamespace(
+    private function buildNamespaceToFileSymbolsMap(
         InMemoryMetricRepository $repository,
         array $fileToNamespace,
-        string $namespace,
     ): array {
-        $fileSymbols = [];
+        $map = [];
 
         foreach ($repository->all(SymbolType::File) as $fileInfo) {
             $filePath = $fileInfo->file;
 
-            if (isset($fileToNamespace[$filePath]) && $fileToNamespace[$filePath] === $namespace) {
-                $fileSymbols[] = $fileInfo;
+            if (isset($fileToNamespace[$filePath])) {
+                $namespace = $fileToNamespace[$filePath];
+                $map[$namespace][] = $fileInfo;
             }
         }
 
-        return $fileSymbols;
+        return $map;
     }
 
     /**

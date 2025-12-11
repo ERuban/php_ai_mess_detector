@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace AiMessDetector\Analysis\Collection\Metric;
 
+use AiMessDetector\Analysis\Collection\Dependency\DependencyVisitor;
 use AiMessDetector\Core\Metric\DerivedCollectorInterface;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricCollectorInterface;
@@ -21,6 +22,11 @@ final class CompositeCollector
     private readonly array $derivedCollectors;
 
     /**
+     * Optional dependency visitor to collect dependencies in the same traversal.
+     */
+    private ?DependencyVisitor $dependencyVisitor = null;
+
+    /**
      * @param iterable<MetricCollectorInterface> $collectors
      * @param iterable<DerivedCollectorInterface> $derivedCollectors
      */
@@ -36,14 +42,33 @@ final class CompositeCollector
     }
 
     /**
-     * Collects metrics from all collectors via single AST traversal.
+     * Sets the dependency visitor to use during collection.
+     *
+     * When set, dependencies will be collected during the same AST traversal
+     * as metrics, eliminating the need for a separate dependency pass.
+     */
+    public function setDependencyVisitor(?DependencyVisitor $visitor): void
+    {
+        $this->dependencyVisitor = $visitor;
+    }
+
+    /**
+     * Returns the current dependency visitor.
+     */
+    public function getDependencyVisitor(): ?DependencyVisitor
+    {
+        return $this->dependencyVisitor;
+    }
+
+    /**
+     * Collects metrics and optionally dependencies via single AST traversal.
      *
      * @param Node[] $ast
      */
-    public function collect(SplFileInfo $file, array $ast): MetricBag
+    public function collect(SplFileInfo $file, array $ast): CollectionOutput
     {
-        if ($this->collectors === []) {
-            return new MetricBag();
+        if ($this->collectors === [] && $this->dependencyVisitor === null) {
+            return new CollectionOutput(new MetricBag(), []);
         }
 
         // Create traverser with all visitors
@@ -53,7 +78,13 @@ final class CompositeCollector
             $traverser->addVisitor($collector->getVisitor());
         }
 
-        // Single AST traversal
+        // Add dependency visitor if configured
+        if ($this->dependencyVisitor !== null) {
+            $this->dependencyVisitor->setFile($file->getPathname());
+            $traverser->addVisitor($this->dependencyVisitor);
+        }
+
+        // Single AST traversal for both metrics and dependencies
         $traverser->traverse($ast);
 
         // Collect and merge metrics from all collectors
@@ -69,7 +100,10 @@ final class CompositeCollector
             $result = $this->applyDerivedCollectors($result);
         }
 
-        return $result;
+        // Collect dependencies
+        $dependencies = $this->dependencyVisitor?->getDependencies() ?? [];
+
+        return new CollectionOutput($result, array_values($dependencies));
     }
 
     /**
