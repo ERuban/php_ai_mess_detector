@@ -16,10 +16,17 @@ final class WorkerCountDetector
     /**
      * Detects the number of CPU cores available.
      *
+     * Supports Linux, macOS, and Windows platforms.
      * Returns fallback value if detection fails.
      */
     public function detect(): int
     {
+        // Try Windows NUMBER_OF_PROCESSORS environment variable
+        $windowsCores = getenv('NUMBER_OF_PROCESSORS');
+        if ($windowsCores !== false && is_numeric($windowsCores) && (int) $windowsCores > 0) {
+            return (int) $windowsCores;
+        }
+
         // Try Linux /proc/cpuinfo
         if (is_readable('/proc/cpuinfo')) {
             $cpuinfo = file_get_contents('/proc/cpuinfo');
