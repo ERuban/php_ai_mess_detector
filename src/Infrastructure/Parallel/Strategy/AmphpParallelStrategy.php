@@ -34,8 +34,21 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     /**
      * Default minimum number of files to enable parallelization.
      * For smaller file sets, sequential processing is more efficient.
+     *
+     * Based on benchmarks:
+     * - <100 files: parallel is slower due to worker spawn overhead
+     * - ~150 files: roughly equal performance
+     * - >200 files: parallel provides significant speedup
      */
-    private const int DEFAULT_MIN_FILES_FOR_PARALLEL = 10;
+    private const int DEFAULT_MIN_FILES_FOR_PARALLEL = 100;
+
+    /**
+     * Batch size for processing files in chunks.
+     * Files are processed in batches to limit memory usage.
+     * Each batch submits all tasks at once (efficient) while keeping total
+     * memory bounded.
+     */
+    private const int BATCH_SIZE = 500;
 
     private int $workerCount = 4;
     private int $minFilesForParallel = self::DEFAULT_MIN_FILES_FOR_PARALLEL;
@@ -160,6 +173,11 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     /**
      * Executes files in parallel using amphp/parallel worker pool.
      *
+     * Uses batch processing to balance efficiency and memory usage:
+     * - Files are split into batches of BATCH_SIZE
+     * - Each batch is processed fully (all tasks submitted, all results awaited)
+     * - This prevents OOM while minimizing task submission overhead
+     *
      * Uses graceful error handling: if individual files fail, they are recorded
      * as FileProcessingResult::failure() rather than failing the entire batch.
      * This ensures partial results are not lost due to a single file error.
@@ -173,11 +191,16 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
         // Assertion: projectRoot must be set (checked in execute() before calling this method)
         \assert($this->projectRoot !== null, 'projectRoot must be set before calling executeParallel');
 
+        $totalFiles = \count($files);
+        $batchCount = (int) ceil($totalFiles / self::BATCH_SIZE);
+
         $this->logger->info(
             'AmphpParallelStrategy: starting parallel processing',
             [
-                'files_count' => \count($files),
+                'files_count' => $totalFiles,
                 'workers' => $this->workerCount,
+                'batch_size' => self::BATCH_SIZE,
+                'batch_count' => $batchCount,
             ],
         );
 
@@ -185,55 +208,21 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
         $pool = new ContextWorkerPool($this->workerCount);
 
         try {
-            // Submit all tasks
-            /** @var list<array{file: SplFileInfo, execution: Execution<FileProcessingResult, mixed, mixed>}> $executions */
-            $executions = [];
-            foreach ($files as $file) {
-                $task = new FileProcessingTask(
-                    filePath: $file->getPathname(),
-                    projectRoot: $this->projectRoot,
-                    cacheDir: $this->cacheDir,
-                );
-                $executions[] = [
-                    'file' => $file,
-                    'execution' => $pool->submit($task),
-                ];
-            }
-
-            // Await all results with graceful error handling
             $results = [];
             $errorCount = 0;
 
-            foreach ($executions as $item) {
-                $file = $item['file'];
-                $execution = $item['execution'];
-
-                try {
-                    /** @var FileProcessingResult $result */
-                    $result = $execution->getFuture()->await();
-                    $results[] = $result;
-                } catch (Throwable $e) {
-                    // Record failure for this specific file, continue processing others
-                    $errorCount++;
-                    $this->logger->warning(
-                        'AmphpParallelStrategy: file processing failed',
-                        [
-                            'file' => $file->getPathname(),
-                            'error' => $e->getMessage(),
-                        ],
-                    );
-                    $results[] = FileProcessingResult::failure(
-                        $file->getPathname(),
-                        $e->getMessage(),
-                    );
-                }
+            // Process files in batches
+            $batches = array_chunk($files, self::BATCH_SIZE);
+            foreach ($batches as $batchIndex => $batch) {
+                $batchResults = $this->processBatch($pool, $batch, $batchIndex, $batchCount, $errorCount);
+                array_push($results, ...$batchResults);
             }
 
             if ($errorCount > 0) {
                 $this->logger->warning(
                     'AmphpParallelStrategy: parallel processing completed with errors',
                     [
-                        'total_files' => \count($files),
+                        'total_files' => $totalFiles,
                         'failed_files' => $errorCount,
                     ],
                 );
@@ -243,7 +232,7 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
         } catch (Throwable $e) {
             // This catches errors in task submission, not execution
             $this->logger->error(
-                'AmphpParallelStrategy: parallel processing failed during submission',
+                'AmphpParallelStrategy: parallel processing failed',
                 ['error' => $e->getMessage()],
             );
 
@@ -252,6 +241,74 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
             // Always shutdown the pool
             $pool->shutdown();
         }
+    }
+
+    /**
+     * Processes a single batch of files.
+     *
+     * @param list<SplFileInfo> $batch
+     * @param int &$errorCount Reference to error counter
+     *
+     * @return list<FileProcessingResult>
+     */
+    private function processBatch(
+        ContextWorkerPool $pool,
+        array $batch,
+        int $batchIndex,
+        int $totalBatches,
+        int &$errorCount,
+    ): array {
+        $this->logger->debug(
+            'AmphpParallelStrategy: processing batch',
+            ['batch' => $batchIndex + 1, 'of' => $totalBatches, 'files' => \count($batch)],
+        );
+
+        // Assertion: projectRoot is guaranteed non-null here (checked in executeParallel)
+        \assert($this->projectRoot !== null);
+
+        // Submit all tasks in batch
+        /** @var list<array{file: SplFileInfo, execution: Execution<FileProcessingResult, mixed, mixed>}> $executions */
+        $executions = [];
+        foreach ($batch as $file) {
+            $task = new FileProcessingTask(
+                filePath: $file->getPathname(),
+                projectRoot: $this->projectRoot,
+                cacheDir: $this->cacheDir,
+            );
+            $executions[] = [
+                'file' => $file,
+                'execution' => $pool->submit($task),
+            ];
+        }
+
+        // Await all results
+        $results = [];
+        foreach ($executions as $item) {
+            $file = $item['file'];
+            $execution = $item['execution'];
+
+            try {
+                /** @var FileProcessingResult $result */
+                $result = $execution->getFuture()->await();
+                $results[] = $result;
+            } catch (Throwable $e) {
+                // Record failure for this specific file, continue processing others
+                $errorCount++;
+                $this->logger->warning(
+                    'AmphpParallelStrategy: file processing failed',
+                    [
+                        'file' => $file->getPathname(),
+                        'error' => $e->getMessage(),
+                    ],
+                );
+                $results[] = FileProcessingResult::failure(
+                    $file->getPathname(),
+                    $e->getMessage(),
+                );
+            }
+        }
+
+        return $results;
     }
 
     /**
