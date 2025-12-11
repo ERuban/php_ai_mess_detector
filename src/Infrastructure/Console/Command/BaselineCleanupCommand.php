@@ -50,15 +50,18 @@ final class BaselineCleanupCommand extends Command
         $baseline = $this->baselineLoader->load($baselinePath);
         $originalCount = $baseline->count();
 
-        // Find stale entries (files that no longer exist)
+        // Find stale entries (symbols whose files no longer exist)
         $cleanedEntries = [];
-        $staleFiles = [];
+        $staleKeys = [];
 
-        foreach ($baseline->entries as $file => $entries) {
-            if (file_exists($file)) {
-                $cleanedEntries[$file] = $entries;
+        foreach ($baseline->entries as $canonical => $entries) {
+            $filePath = $this->extractFilePathFromCanonical($canonical);
+
+            if ($filePath === null || file_exists($filePath)) {
+                // Keep entries without file path info or with existing files
+                $cleanedEntries[$canonical] = $entries;
             } else {
-                $staleFiles[] = $file;
+                $staleKeys[] = $canonical;
             }
         }
 
@@ -83,16 +86,16 @@ final class BaselineCleanupCommand extends Command
 
         // Output statistics
         $output->writeln(\sprintf(
-            '<info>Removed %d stale entries from %d files</info>',
+            '<info>Removed %d stale entries from %d symbols</info>',
             $staleCount,
-            \count($staleFiles),
+            \count($staleKeys),
         ));
 
         if ($output->isVerbose()) {
-            $output->writeln('<comment>Removed files:</comment>');
-            foreach ($staleFiles as $file) {
-                $entryCount = \count($baseline->entries[$file] ?? []);
-                $output->writeln(\sprintf('  - %s (%d entries)', $file, $entryCount));
+            $output->writeln('<comment>Removed symbols:</comment>');
+            foreach ($staleKeys as $canonical) {
+                $entryCount = \count($baseline->entries[$canonical] ?? []);
+                $output->writeln(\sprintf('  - %s (%d entries)', $canonical, $entryCount));
             }
         }
 
@@ -104,5 +107,21 @@ final class BaselineCleanupCommand extends Command
         ));
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Extracts file path from canonical symbol path if available.
+     *
+     * Canonical formats:
+     * - file:path/to/file.php -> returns path/to/file.php
+     * - class:App\Class, method:App\Class::method, ns:App -> returns null (no file info)
+     */
+    private function extractFilePathFromCanonical(string $canonical): ?string
+    {
+        if (str_starts_with($canonical, 'file:')) {
+            return substr($canonical, 5);
+        }
+
+        return null;
     }
 }
