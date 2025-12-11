@@ -16,6 +16,11 @@ final readonly class AnalysisConfiguration
     public const string DEFAULT_NAMESPACE_STRATEGY = 'chain';
 
     /**
+     * Special value for workers: auto-detect CPU cores.
+     */
+    public const int WORKERS_AUTO = 0;
+
+    /**
      * @param string $cacheDir Directory for cache files
      * @param bool $cacheEnabled Whether caching is enabled
      * @param string $format Output format (text)
@@ -25,6 +30,8 @@ final readonly class AnalysisConfiguration
      * @param int|null $aggregationAutoDepth Auto-detect depth for namespace aggregation
      * @param list<string> $disabledRules List of disabled rule names
      * @param list<string> $onlyRules List of rules to run (empty = all enabled)
+     * @param int|null $workers Number of parallel workers (null = auto-detect, 1 = sequential)
+     * @param string $projectRoot Project root directory (for parallel workers)
      */
     public function __construct(
         public string $cacheDir = self::DEFAULT_CACHE_DIR,
@@ -36,6 +43,8 @@ final readonly class AnalysisConfiguration
         public ?int $aggregationAutoDepth = null,
         public array $disabledRules = [],
         public array $onlyRules = [],
+        public ?int $workers = null,
+        public string $projectRoot = '.',
     ) {}
 
     /**
@@ -55,6 +64,8 @@ final readonly class AnalysisConfiguration
             aggregationAutoDepth: self::getIntOrNull($config, 'aggregation.auto_depth'),
             disabledRules: self::getStringList($config, 'disabled_rules'),
             onlyRules: self::getStringList($config, 'only_rules'),
+            workers: self::getIntOrNull($config, 'parallel.workers'),
+            projectRoot: self::getString($config, 'project_root', '.'),
         );
     }
 
@@ -75,6 +86,8 @@ final readonly class AnalysisConfiguration
             aggregationAutoDepth: self::getIntOrNull($overrides, 'aggregation.auto_depth') ?? $this->aggregationAutoDepth,
             disabledRules: array_values(array_unique([...$this->disabledRules, ...self::getStringList($overrides, 'disabled_rules')])),
             onlyRules: self::getStringList($overrides, 'only_rules') ?: $this->onlyRules,
+            workers: self::getIntOrNull($overrides, 'parallel.workers') ?? $this->workers,
+            projectRoot: self::getString($overrides, 'project_root', $this->projectRoot),
         );
     }
 
@@ -209,6 +222,12 @@ final readonly class AnalysisConfiguration
      */
     private static function getNestedValue(array $config, string $path): mixed
     {
+        // First, check for flat key (e.g., 'parallel.workers' from CLI stage)
+        if (\array_key_exists($path, $config)) {
+            return $config[$path];
+        }
+
+        // Then try nested access (e.g., config['parallel']['workers'] from YAML)
         $keys = explode('.', $path);
         $current = $config;
 

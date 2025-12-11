@@ -9,6 +9,7 @@ use AiMessDetector\Analysis\Collection\FileProcessingResult;
 use AiMessDetector\Analysis\Collection\FileProcessorInterface;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
+use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Metric\MetricBag;
@@ -26,6 +27,7 @@ final class CollectionOrchestratorTest extends TestCase
 {
     private FileProcessorInterface&MockObject $fileProcessor;
     private ExecutionStrategyInterface&MockObject $strategy;
+    private StrategySelectorInterface&MockObject $strategySelector;
     private ProgressReporter&MockObject $progress;
     private LoggerInterface&MockObject $logger;
     private CompositeCollector $compositeCollector;
@@ -34,6 +36,8 @@ final class CollectionOrchestratorTest extends TestCase
     {
         $this->fileProcessor = $this->createMock(FileProcessorInterface::class);
         $this->strategy = $this->createMock(ExecutionStrategyInterface::class);
+        $this->strategySelector = $this->createMock(StrategySelectorInterface::class);
+        $this->strategySelector->method('select')->willReturn($this->strategy);
         $this->progress = $this->createMock(ProgressReporter::class);
         $this->logger = $this->createMock(LoggerInterface::class);
         $this->compositeCollector = new CompositeCollector([]);
@@ -189,21 +193,28 @@ final class CollectionOrchestratorTest extends TestCase
     }
 
     #[Test]
-    public function itDisablesParallelizationWhenDependencyCollectorProvided(): void
+    public function itCollectsDependenciesInSeparatePhase(): void
     {
-        $files = [new SplFileInfo('/tmp/test.php')];
+        $file = new SplFileInfo('/tmp/test.php');
+        $files = [$file];
         $dependencyCollector = $this->createMock(DependencyCollectorInterface::class);
 
+        // Phase 1: Metrics collection is always parallelizable
         $this->strategy->expects(self::once())
             ->method('execute')
             ->with(
                 $files,
                 self::anything(),
-                false, // canParallelize should be false when dependency collector is provided
+                true, // canParallelize is always true now (two-phase approach)
             )
             ->willReturn([
                 FileProcessingResult::success('/tmp/test.php', new MetricBag()),
             ]);
+
+        // Phase 2: Dependencies collected separately (via collectDependencies)
+        $this->fileProcessor->expects(self::once())
+            ->method('collectDependencies')
+            ->with($file, $dependencyCollector);
 
         $orchestrator = $this->createOrchestrator();
         $repository = new InMemoryMetricRepository();
@@ -212,7 +223,7 @@ final class CollectionOrchestratorTest extends TestCase
     }
 
     #[Test]
-    public function itEnablesParallelizationWhenNoDependencyCollector(): void
+    public function itSkipsDependencyPhaseWhenNoCollector(): void
     {
         $files = [new SplFileInfo('/tmp/test.php')];
 
@@ -221,11 +232,15 @@ final class CollectionOrchestratorTest extends TestCase
             ->with(
                 $files,
                 self::anything(),
-                true, // canParallelize should be true when no dependency collector
+                true, // canParallelize should be true
             )
             ->willReturn([
                 FileProcessingResult::success('/tmp/test.php', new MetricBag()),
             ]);
+
+        // No collectDependencies call when no dependency collector
+        $this->fileProcessor->expects(self::never())
+            ->method('collectDependencies');
 
         $orchestrator = $this->createOrchestrator();
         $repository = new InMemoryMetricRepository();
@@ -237,7 +252,7 @@ final class CollectionOrchestratorTest extends TestCase
     {
         return new CollectionOrchestrator(
             fileProcessor: $this->fileProcessor,
-            strategy: $this->strategy,
+            strategySelector: $this->strategySelector,
             compositeCollector: $this->compositeCollector,
             progress: $this->progress,
             logger: $this->logger,

@@ -27,4 +27,18 @@ interface FileProcessorInterface
         SplFileInfo $file,
         ?DependencyCollectorInterface $dependencyCollector = null,
     ): FileProcessingResult;
+
+    /**
+     * Collects dependencies only from a single file.
+     *
+     * Used for the sequential dependency collection phase when metrics
+     * are already collected in parallel.
+     *
+     * @param SplFileInfo $file The file to process
+     * @param DependencyCollectorInterface $dependencyCollector Dependency collector
+     */
+    public function collectDependencies(
+        SplFileInfo $file,
+        DependencyCollectorInterface $dependencyCollector,
+    ): void;
 }

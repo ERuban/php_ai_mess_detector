@@ -12,11 +12,7 @@ use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Collection\FileProcessor;
 use AiMessDetector\Analysis\Collection\FileProcessorInterface;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
-use AiMessDetector\Analysis\Collection\Strategy\AmphpParallelStrategy;
-use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
-use AiMessDetector\Analysis\Collection\Strategy\SequentialStrategy;
-use AiMessDetector\Analysis\Collection\Strategy\StrategySelector;
-use AiMessDetector\Analysis\Collection\Strategy\WorkerCountDetector;
+use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
 use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Analysis\Discovery\FinderFileDiscovery;
 use AiMessDetector\Analysis\Namespace_\ChainNamespaceDetector;
@@ -74,6 +70,10 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryC
 use AiMessDetector\Infrastructure\Logging\DelegatingLogger;
 use AiMessDetector\Infrastructure\Logging\LoggerFactory;
 use AiMessDetector\Infrastructure\Logging\LoggerHolder;
+use AiMessDetector\Infrastructure\Parallel\Strategy\AmphpParallelStrategy;
+use AiMessDetector\Infrastructure\Parallel\Strategy\SequentialStrategy;
+use AiMessDetector\Infrastructure\Parallel\Strategy\StrategySelector;
+use AiMessDetector\Infrastructure\Parallel\Strategy\WorkerCountDetector;
 use AiMessDetector\Infrastructure\Rule\RuleRegistry;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterInterface;
@@ -457,11 +457,14 @@ final class ContainerFactory
         // SequentialStrategy as fallback
         $container->register(SequentialStrategy::class);
 
-        // StrategySelector chooses best available strategy
+        // StrategySelector chooses and configures best available strategy
         $container->register(StrategySelector::class)
             ->setArguments([
                 new Reference(AmphpParallelStrategy::class),
                 new Reference(SequentialStrategy::class),
+                new Reference(ConfigurationProviderInterface::class),
+                new Reference(WorkerCountDetector::class),
+                new Reference(DelegatingLogger::class),
             ]);
     }
 
@@ -529,15 +532,15 @@ final class ContainerFactory
             ]);
         $container->setAlias(FileProcessorInterface::class, FileProcessor::class);
 
-        // ExecutionStrategyInterface - resolved via StrategySelector factory
-        $container->register(ExecutionStrategyInterface::class)
-            ->setFactory([new Reference(StrategySelector::class), 'select']);
+        // StrategySelectorInterface - for lazy strategy selection
+        $container->setAlias(StrategySelectorInterface::class, StrategySelector::class);
 
         // CollectionOrchestrator - coordinates collection phase
+        // Uses StrategySelectorInterface for lazy strategy selection (configuration may not be available at DI time)
         $container->register(CollectionOrchestrator::class)
             ->setArguments([
                 new Reference(FileProcessorInterface::class),
-                new Reference(ExecutionStrategyInterface::class),
+                new Reference(StrategySelectorInterface::class),
                 new Reference(CompositeCollector::class),
                 new Reference(DelegatingProgressReporter::class),
                 new Reference(DelegatingLogger::class),

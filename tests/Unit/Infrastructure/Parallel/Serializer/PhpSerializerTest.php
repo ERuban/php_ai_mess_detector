@@ -2,35 +2,33 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Analysis\Collection\Strategy\Serializer;
+namespace AiMessDetector\Tests\Unit\Infrastructure\Parallel\Serializer;
 
-use AiMessDetector\Analysis\Collection\Strategy\Serializer\IgbinarySerializer;
+use AiMessDetector\Infrastructure\Parallel\Serializer\PhpSerializer;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
-#[CoversClass(IgbinarySerializer::class)]
-#[RequiresPhpExtension('igbinary')]
-final class IgbinarySerializerTest extends TestCase
+#[CoversClass(PhpSerializer::class)]
+final class PhpSerializerTest extends TestCase
 {
-    private IgbinarySerializer $serializer;
+    private PhpSerializer $serializer;
 
     protected function setUp(): void
     {
-        $this->serializer = new IgbinarySerializer();
+        $this->serializer = new PhpSerializer();
     }
 
     public function testIsAvailable(): void
     {
-        // Тест запускается только если расширение доступно
+        // PHP serialize/unserialize всегда доступны
         self::assertTrue($this->serializer->isAvailable());
     }
 
     public function testGetPriority(): void
     {
-        // Высокий приоритет — используется по умолчанию
-        self::assertSame(100, $this->serializer->getPriority());
+        // Низкий приоритет — используется как fallback
+        self::assertSame(0, $this->serializer->getPriority());
     }
 
     public function testSerializeScalar(): void
@@ -38,16 +36,13 @@ final class IgbinarySerializerTest extends TestCase
         $data = 42;
         $serialized = $this->serializer->serialize($data);
 
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
+        self::assertSame(serialize($data), $serialized);
     }
 
     public function testUnserializeScalar(): void
     {
         $data = 42;
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
+        $serialized = serialize($data);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertSame($data, $unserialized);
@@ -58,16 +53,13 @@ final class IgbinarySerializerTest extends TestCase
         $data = ['foo' => 'bar', 'nested' => ['a' => 1, 'b' => 2]];
         $serialized = $this->serializer->serialize($data);
 
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
+        self::assertSame(serialize($data), $serialized);
     }
 
     public function testUnserializeArray(): void
     {
         $data = ['foo' => 'bar', 'nested' => ['a' => 1, 'b' => 2]];
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
+        $serialized = serialize($data);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertSame($data, $unserialized);
@@ -79,17 +71,14 @@ final class IgbinarySerializerTest extends TestCase
         $data->property = 'value';
         $serialized = $this->serializer->serialize($data);
 
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
+        self::assertSame(serialize($data), $serialized);
     }
 
     public function testUnserializeObject(): void
     {
         $data = new stdClass();
         $data->property = 'value';
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
+        $serialized = serialize($data);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertEquals($data, $unserialized);
@@ -111,20 +100,5 @@ final class IgbinarySerializerTest extends TestCase
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertEquals($data, $unserialized);
-    }
-
-    public function testIsSmallerThanPhpSerialize(): void
-    {
-        // Igbinary должен давать меньший размер
-        $data = array_fill(0, 100, 'test string value');
-
-        $igbinarySerialized = $this->serializer->serialize($data);
-        $phpSerialized = serialize($data);
-
-        self::assertLessThan(
-            \strlen($phpSerialized),
-            \strlen($igbinarySerialized),
-            'Igbinary serialization should produce smaller output than PHP serialize',
-        );
     }
 }

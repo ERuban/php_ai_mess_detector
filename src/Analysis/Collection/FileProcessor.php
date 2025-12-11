@@ -143,6 +143,22 @@ final class FileProcessor implements FileProcessorInterface
         return $classMetrics;
     }
 
+    public function collectDependencies(
+        SplFileInfo $file,
+        DependencyCollectorInterface $dependencyCollector,
+    ): void {
+        // Parse and collect dependencies only
+        // AST may be cached by CachedFileParser
+        $ast = $this->parser->parse($file);
+        $dependencyCollector->collectFromFile($file, $ast);
+
+        // Cleanup AST to free memory
+        unset($ast);
+        if (gc_enabled()) {
+            gc_collect_cycles();
+        }
+    }
+
     /**
      * Converts SymbolPath to unique string key.
      */

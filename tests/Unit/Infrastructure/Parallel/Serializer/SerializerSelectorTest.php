@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Analysis\Collection\Strategy\Serializer;
+namespace AiMessDetector\Tests\Unit\Infrastructure\Parallel\Serializer;
 
-use AiMessDetector\Analysis\Collection\Strategy\Serializer\IgbinarySerializer;
-use AiMessDetector\Analysis\Collection\Strategy\Serializer\PhpSerializer;
-use AiMessDetector\Analysis\Collection\Strategy\Serializer\SerializerInterface;
-use AiMessDetector\Analysis\Collection\Strategy\Serializer\SerializerSelector;
+use AiMessDetector\Infrastructure\Parallel\Serializer\IgbinarySerializer;
+use AiMessDetector\Infrastructure\Parallel\Serializer\PhpSerializer;
+use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerInterface;
+use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerSelector;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

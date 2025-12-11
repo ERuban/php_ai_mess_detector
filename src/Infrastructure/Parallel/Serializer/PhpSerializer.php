@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Analysis\Collection\Strategy\Serializer;
+namespace AiMessDetector\Infrastructure\Parallel\Serializer;
 
 /**
  * Стандартный PHP сериализатор.

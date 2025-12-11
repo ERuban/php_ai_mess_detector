@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Analysis\Collection\Strategy;
+namespace AiMessDetector\Infrastructure\Parallel\Strategy;
 
+use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use SplFileInfo;
 
 /**

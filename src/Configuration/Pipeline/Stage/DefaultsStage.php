@@ -35,6 +35,7 @@ final class DefaultsStage implements ConfigurationStageInterface
             'cache.enabled' => true,
             'format' => 'text',
             'namespace.strategy' => 'chain',
+            'project_root' => $context->workingDirectory,
         ]);
     }
 }

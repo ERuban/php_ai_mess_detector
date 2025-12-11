@@ -6,6 +6,7 @@ namespace AiMessDetector\Analysis\Collection;
 
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
+use AiMessDetector\Analysis\Collection\Strategy\StrategySelectorInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Metric\MetricBag;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
@@ -15,6 +16,7 @@ use AiMessDetector\Core\Violation\SymbolPath;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use SplFileInfo;
+use Throwable;
 
 /**
  * Orchestrates the collection phase.
@@ -24,13 +26,25 @@ use SplFileInfo;
  */
 final class CollectionOrchestrator implements CollectionOrchestratorInterface
 {
+    private ?ExecutionStrategyInterface $resolvedStrategy = null;
+
     public function __construct(
         private readonly FileProcessorInterface $fileProcessor,
-        private readonly ExecutionStrategyInterface $strategy,
+        private readonly StrategySelectorInterface $strategySelector,
         private readonly CompositeCollector $compositeCollector,
         private readonly ProgressReporter $progress = new NullProgressReporter(),
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {}
+
+    /**
+     * Gets the execution strategy (lazy-resolved on first use).
+     *
+     * Strategy is selected lazily to ensure configuration is fully loaded.
+     */
+    private function getStrategy(): ExecutionStrategyInterface
+    {
+        return $this->resolvedStrategy ??= $this->strategySelector->select();
+    }
 
     public function collect(
         array $files,
@@ -41,20 +55,28 @@ final class CollectionOrchestrator implements CollectionOrchestratorInterface
             return new CollectionResult(0, 0);
         }
 
-        $this->progress->start(\count($files));
+        // Two-phase collection approach:
+        // Phase 1: Collect metrics (can be parallelized)
+        // Phase 2: Collect dependencies (must be sequential due to shared state)
 
-        // Determine if we can parallelize
-        // Dependencies require sequential processing due to shared state
-        $canParallelize = $dependencyCollector === null;
+        $totalSteps = $dependencyCollector !== null
+            ? \count($files) * 2  // Metrics + Dependencies
+            : \count($files);      // Metrics only
 
-        // Execute strategy
-        $results = $this->strategy->execute(
+        $this->progress->start($totalSteps);
+
+        // Phase 1: Collect metrics (parallelizable)
+        $this->logger->debug('Collection phase 1: metrics (parallelizable)', [
+            'files' => \count($files),
+        ]);
+
+        $results = $this->getStrategy()->execute(
             $files,
             fn(SplFileInfo $file): FileProcessingResult => $this->fileProcessor->process(
                 $file,
-                $dependencyCollector,
+                null, // No dependency collector in parallel phase
             ),
-            $canParallelize,
+            true, // Always allow parallelization for metrics
         );
 
         // Register results in repository
@@ -76,6 +98,30 @@ final class CollectionOrchestrator implements CollectionOrchestratorInterface
             }
 
             $this->progress->advance();
+        }
+
+        // Phase 2: Collect dependencies (sequential, if collector provided)
+        if ($dependencyCollector !== null) {
+            $this->logger->debug('Collection phase 2: dependencies (sequential)', [
+                'files' => \count($files),
+            ]);
+
+            foreach ($files as $file) {
+                $this->progress->setMessage('Analyzing deps: ' . basename($file->getPathname()));
+
+                try {
+                    // Parse file and collect dependencies only
+                    // This is a separate pass but reuses cached AST if available
+                    $this->fileProcessor->collectDependencies($file, $dependencyCollector);
+                } catch (Throwable $e) {
+                    $this->logger->warning('Failed to collect dependencies', [
+                        'file' => $file->getPathname(),
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+
+                $this->progress->advance();
+            }
         }
 
         $this->progress->finish();

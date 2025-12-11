@@ -83,6 +83,16 @@ final class CliStage implements ConfigurationStageInterface
             }
         }
 
+        // Parallel workers
+        if ($input->hasOption('workers')) {
+            $workers = $input->getOption('workers');
+            if ($workers !== null) {
+                $workersInt = (int) $workers;
+                // 0 means auto-detect, 1 means sequential, >1 means parallel
+                $values['parallel.workers'] = $workersInt;
+            }
+        }
+
         if ($values === []) {
             return null;
         }

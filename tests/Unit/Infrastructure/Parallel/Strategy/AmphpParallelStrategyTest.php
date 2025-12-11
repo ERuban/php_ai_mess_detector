@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace AiMessDetector\Tests\Unit\Analysis\Collection\Strategy;
+namespace AiMessDetector\Tests\Unit\Infrastructure\Parallel\Strategy;
 
-use AiMessDetector\Analysis\Collection\Strategy\AmphpParallelStrategy;
+use AiMessDetector\Infrastructure\Parallel\Strategy\AmphpParallelStrategy;
 use PHPUnit\Framework\TestCase;
 use SplFileInfo;
 
