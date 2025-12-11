@@ -848,3 +848,93 @@ class ServiceC {
 - Self-referencing через интерфейсы → считаются циклом
 - max_cycle_size = 0 → репортируются все циклы
 - max_cycle_size > 0 → репортируются только циклы размером ≤ limit
+
+---
+
+## Фильтрация ложных срабатываний (RFC-008)
+
+Для уменьшения false positives правила поддерживают дополнительные фильтры на основе характеристик классов.
+
+### Метрики класса для фильтрации
+
+Собираются в `MethodCountCollector`:
+
+| Метрика | Тип | Описание |
+|---------|-----|----------|
+| `isReadonly` | int (0/1) | Класс объявлен как `readonly class` |
+| `isPromotedPropertiesOnly` | int (0/1) | Все свойства — promoted (в конструкторе) |
+| `isDataClass` | int (0/1) | Методы только геттеры/сеттеры/конструктор |
+
+### LcomRule
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `excludeReadonly` | bool | true | Исключить readonly классы |
+| `minMethods` | int | 3 | Минимум методов для проверки |
+
+**CLI алиасы:**
+- `--lcom-exclude-readonly`
+- `--lcom-min-methods`
+
+### PropertyCountRule
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `excludeReadonly` | bool | true | Исключить readonly классы |
+| `excludePromotedOnly` | bool | true | Исключить классы только с promoted properties |
+
+**CLI алиасы:**
+- `--property-exclude-readonly`
+- `--property-exclude-promoted-only`
+
+### WmcRule
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `excludeDataClasses` | bool | false | Исключить data classes (opt-in) |
+
+**CLI алиасы:**
+- `--wmc-exclude-data-classes`
+
+### MaintainabilityRule
+
+| Опция | Тип | Default | Описание |
+|-------|-----|---------|----------|
+| `excludeTests` | bool | true | Исключить тестовые файлы |
+| `minLoc` | int | 10 | Минимум LOC метода для проверки |
+
+**CLI алиасы:**
+- `--mi-exclude-tests`
+- `--mi-min-loc`
+
+### Пример конфигурации YAML
+
+```yaml
+rules:
+  lcom:
+    enabled: true
+    warning: 2
+    error: 3
+    exclude_readonly: true
+    min_methods: 3
+
+  property-count:
+    enabled: true
+    warning: 10
+    error: 15
+    exclude_readonly: true
+    exclude_promoted_only: true
+
+  wmc:
+    enabled: true
+    warning: 35
+    error: 50
+    exclude_data_classes: false  # opt-in
+
+  maintainability:
+    enabled: true
+    warning: 65
+    error: 20
+    exclude_tests: true
+    min_loc: 10
+```

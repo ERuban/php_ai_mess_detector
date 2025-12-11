@@ -51,7 +51,7 @@ final class LcomRuleTest extends TestCase
     {
         $rule = new LcomRule(new LcomOptions());
 
-        self::assertSame(['lcom'], $rule->requires());
+        self::assertSame(['lcom', 'methodCount', 'isReadonly'], $rule->requires());
     }
 
     public function testGetOptionsClass(): void
@@ -106,7 +106,10 @@ final class LcomRuleTest extends TestCase
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/GodClass.php', 10);
 
         // LCOM of 2 is at warning threshold (2) but below error (4)
-        $metricBag = (new MetricBag())->with('lcom', 2);
+        $metricBag = (new MetricBag())
+            ->with('lcom', 2)
+            ->with('methodCount', 5)
+            ->with('isReadonly', 0);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -135,7 +138,10 @@ final class LcomRuleTest extends TestCase
         $classInfo = new SymbolInfo($symbolPath, 'src/Service/VeryLargeClass.php', 10);
 
         // LCOM of 5 is above error threshold (4)
-        $metricBag = (new MetricBag())->with('lcom', 5);
+        $metricBag = (new MetricBag())
+            ->with('lcom', 5)
+            ->with('methodCount', 10)
+            ->with('isReadonly', 0);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')
@@ -249,7 +255,10 @@ final class LcomRuleTest extends TestCase
         $symbolPath = SymbolPath::forClass('App', 'TestClass');
         $classInfo = new SymbolInfo($symbolPath, 'test.php', 1);
 
-        $metricBag = (new MetricBag())->with('lcom', $lcom);
+        $metricBag = (new MetricBag())
+            ->with('lcom', $lcom)
+            ->with('methodCount', 5)
+            ->with('isReadonly', 0);
 
         $repository = $this->createMock(MetricRepositoryInterface::class);
         $repository->method('all')

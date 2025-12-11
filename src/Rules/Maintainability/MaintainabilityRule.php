@@ -57,7 +57,7 @@ final class MaintainabilityRule extends AbstractRule
      */
     public function requires(): array
     {
-        return [self::METRIC_MI];
+        return [self::METRIC_MI, 'methodLoc'];
     }
 
     /**
@@ -72,7 +72,19 @@ final class MaintainabilityRule extends AbstractRule
         $violations = [];
 
         foreach ($context->metrics->all(SymbolType::Method) as $methodInfo) {
+            // Skip test files if configured
+            if ($this->options->excludeTests && $this->isTestFile($methodInfo->file)) {
+                continue;
+            }
+
             $metrics = $context->metrics->get($methodInfo->symbolPath);
+
+            // Skip methods with too few LOC
+            $methodLoc = (int) ($metrics->get('methodLoc') ?? 0);
+            if ($methodLoc < $this->options->minLoc) {
+                continue;
+            }
+
             $mi = $metrics->get(self::METRIC_MI);
 
             if ($mi === null) {
@@ -113,6 +125,15 @@ final class MaintainabilityRule extends AbstractRule
         return [
             'mi-warning' => 'warning',
             'mi-error' => 'error',
+            'mi-exclude-tests' => 'excludeTests',
+            'mi-min-loc' => 'minLoc',
         ];
+    }
+
+    private function isTestFile(string $file): bool
+    {
+        return str_ends_with($file, 'Test.php')
+            || str_contains($file, '/tests/')
+            || str_contains($file, '/Tests/');
     }
 }

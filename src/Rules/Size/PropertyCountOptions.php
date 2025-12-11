@@ -16,6 +16,8 @@ final readonly class PropertyCountOptions implements RuleOptionsInterface
         public bool $enabled = true,
         public int $warning = 10,
         public int $error = 15,
+        public bool $excludeReadonly = true,
+        public bool $excludePromotedOnly = true,
     ) {}
 
     /**
@@ -31,6 +33,8 @@ final readonly class PropertyCountOptions implements RuleOptionsInterface
             enabled: (bool) ($config['enabled'] ?? true),
             warning: (int) ($config['warning'] ?? 10),
             error: (int) ($config['error'] ?? 15),
+            excludeReadonly: (bool) ($config['exclude_readonly'] ?? $config['excludeReadonly'] ?? true),
+            excludePromotedOnly: (bool) ($config['exclude_promoted_only'] ?? $config['excludePromotedOnly'] ?? true),
         );
     }
 

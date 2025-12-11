@@ -24,6 +24,7 @@ final readonly class WmcOptions implements RuleOptionsInterface
         public bool $enabled = true,
         public int $warning = 35,
         public int $error = 50,
+        public bool $excludeDataClasses = false,
     ) {}
 
     /**
@@ -39,6 +40,7 @@ final readonly class WmcOptions implements RuleOptionsInterface
             enabled: (bool) ($config['enabled'] ?? true),
             warning: (int) ($config['warning'] ?? 35),
             error: (int) ($config['error'] ?? 50),
+            excludeDataClasses: (bool) ($config['exclude_data_classes'] ?? $config['excludeDataClasses'] ?? false),
         );
     }
 

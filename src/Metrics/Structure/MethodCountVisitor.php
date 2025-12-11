@@ -103,8 +103,11 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
                     line: $node->getStartLine(),
                 );
 
-                // Process promoted properties from constructor
+                // Process class characteristics and promoted properties
                 if ($node instanceof Class_) {
+                    // RFC-008: Collect isReadonly for false positive reduction
+                    $this->classMetrics[$fqn]->isReadonly = $node->isReadonly();
+
                     $this->processConstructorPromotedProperties($node, $fqn);
                 }
             }
@@ -155,6 +158,11 @@ final class MethodCountVisitor extends NodeVisitorAbstract implements Resettable
 
         $metrics = $this->classMetrics[$fqn];
         $methodName = $method->name->toString();
+
+        // RFC-008: Track constructor presence for isDataClass calculation
+        if ($methodName === '__construct') {
+            $metrics->hasConstructor = true;
+        }
 
         // Determine if getter or setter
         $isGetter = $this->isGetter($methodName);

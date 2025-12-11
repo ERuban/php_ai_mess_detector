@@ -538,6 +538,15 @@ bin/aimd analyze src/ --only-rule=complexity.method,cognitive
 # Специфичные опции для правил
 bin/aimd analyze src/ --rule-opt=circular:max_cycles=5
 bin/aimd analyze src/ --rule-opt=distance:instability_threshold=0.8
+
+# Фильтрация ложных срабатываний (RFC-008)
+bin/aimd analyze src/ --lcom-exclude-readonly=false   # включить readonly классы в LCOM
+bin/aimd analyze src/ --lcom-min-methods=5            # минимум 5 методов для LCOM
+bin/aimd analyze src/ --property-exclude-readonly=false
+bin/aimd analyze src/ --property-exclude-promoted-only=false
+bin/aimd analyze src/ --wmc-exclude-data-classes=true # исключить data classes из WMC
+bin/aimd analyze src/ --mi-exclude-tests=false        # включить тесты в MI
+bin/aimd analyze src/ --mi-min-loc=15                 # минимум 15 LOC для MI
 ```
 
 ### Suppression Tags

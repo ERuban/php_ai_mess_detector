@@ -23,6 +23,8 @@ final readonly class LcomOptions implements RuleOptionsInterface
         public bool $enabled = true,
         public int $warning = 2,
         public int $error = 3,
+        public bool $excludeReadonly = true,
+        public int $minMethods = 3,
     ) {}
 
     /**
@@ -38,6 +40,8 @@ final readonly class LcomOptions implements RuleOptionsInterface
             enabled: (bool) ($config['enabled'] ?? true),
             warning: (int) ($config['warning'] ?? 2),
             error: (int) ($config['error'] ?? 3),
+            excludeReadonly: (bool) ($config['exclude_readonly'] ?? $config['excludeReadonly'] ?? true),
+            minMethods: (int) ($config['min_methods'] ?? $config['minMethods'] ?? 3),
         );
     }
 

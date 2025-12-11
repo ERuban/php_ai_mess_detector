@@ -55,7 +55,7 @@ final class PropertyCountRule extends AbstractRule implements RuleInterface
      */
     public function requires(): array
     {
-        return ['propertyCount'];
+        return ['propertyCount', 'isReadonly', 'isPromotedPropertiesOnly'];
     }
 
     /**
@@ -64,6 +64,17 @@ final class PropertyCountRule extends AbstractRule implements RuleInterface
     public static function getOptionsClass(): string
     {
         return PropertyCountOptions::class;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getCliAliases(): array
+    {
+        return [
+            'property-exclude-readonly' => 'excludeReadonly',
+            'property-exclude-promoted-only' => 'excludePromotedOnly',
+        ];
     }
 
     public function analyze(AnalysisContext $context): array
@@ -79,6 +90,16 @@ final class PropertyCountRule extends AbstractRule implements RuleInterface
             $propertyCount = $metrics->get('propertyCount');
 
             if ($propertyCount === null) {
+                continue;
+            }
+
+            // Skip readonly classes if configured
+            if ($this->options->excludeReadonly && $metrics->get('isReadonly') === 1) {
+                continue;
+            }
+
+            // Skip classes with only promoted properties if configured
+            if ($this->options->excludePromotedOnly && $metrics->get('isPromotedPropertiesOnly') === 1) {
                 continue;
             }
 

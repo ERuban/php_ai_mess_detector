@@ -25,6 +25,10 @@ final class MethodCountMetrics
     public int $propertyCountPrivate = 0;
     public int $promotedPropertyCount = 0;
 
+    // Class characteristics for false positive reduction (RFC-008)
+    public bool $isReadonly = false;
+    public bool $hasConstructor = false;
+
     public function __construct(
         public readonly ?string $namespace = null,
         public readonly string $className = '',

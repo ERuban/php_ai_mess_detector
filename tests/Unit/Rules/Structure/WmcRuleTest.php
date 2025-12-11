@@ -52,7 +52,7 @@ final class WmcRuleTest extends TestCase
     {
         $rule = new WmcRule(new WmcOptions());
 
-        self::assertSame(['wmc'], $rule->requires());
+        self::assertSame(['wmc', 'isDataClass'], $rule->requires());
     }
 
     public function testGetOptionsClass(): void
@@ -378,7 +378,89 @@ final class WmcRuleTest extends TestCase
 
         self::assertArrayHasKey('wmc-warning', $aliases);
         self::assertArrayHasKey('wmc-error', $aliases);
+        self::assertArrayHasKey('wmc-exclude-data-classes', $aliases);
         self::assertSame('warning', $aliases['wmc-warning']);
         self::assertSame('error', $aliases['wmc-error']);
+        self::assertSame('excludeDataClasses', $aliases['wmc-exclude-data-classes']);
+    }
+
+    public function testExcludeDataClassesOptionDefault(): void
+    {
+        $options = new WmcOptions();
+
+        self::assertFalse($options->excludeDataClasses);
+    }
+
+    public function testExcludeDataClassesFromArray(): void
+    {
+        $options = WmcOptions::fromArray([
+            'exclude_data_classes' => true,
+        ]);
+
+        self::assertTrue($options->excludeDataClasses);
+    }
+
+    public function testExcludeDataClassesFromArrayCamelCase(): void
+    {
+        $options = WmcOptions::fromArray([
+            'excludeDataClasses' => true,
+        ]);
+
+        self::assertTrue($options->excludeDataClasses);
+    }
+
+    public function testExcludeDataClassesSkipsDataClasses(): void
+    {
+        $rule = new WmcRule(new WmcOptions(excludeDataClasses: true));
+
+        $symbolPath = SymbolPath::forClass('App\Dto', 'UserDto');
+        $classInfo = new SymbolInfo($symbolPath, 'src/Dto/UserDto.php', 10);
+
+        // WMC of 60 is above error threshold (50), but isDataClass = 1
+        $metricBag = (new MetricBag())
+            ->with('wmc', 60)
+            ->with('isDataClass', 1);
+
+        $repository = $this->createMock(MetricRepositoryInterface::class);
+        $repository->method('all')
+            ->with(SymbolType::Class_)
+            ->willReturn([$classInfo]);
+        $repository->method('get')
+            ->with($symbolPath)
+            ->willReturn($metricBag);
+
+        $context = new AnalysisContext($repository);
+        $violations = $rule->analyze($context);
+
+        // Should skip data class
+        self::assertCount(0, $violations);
+    }
+
+    public function testExcludeDataClassesDisabledDoesNotSkip(): void
+    {
+        $rule = new WmcRule(new WmcOptions(excludeDataClasses: false));
+
+        $symbolPath = SymbolPath::forClass('App\Dto', 'UserDto');
+        $classInfo = new SymbolInfo($symbolPath, 'src/Dto/UserDto.php', 10);
+
+        // WMC of 60 is above error threshold (50), and isDataClass = 1
+        $metricBag = (new MetricBag())
+            ->with('wmc', 60)
+            ->with('isDataClass', 1);
+
+        $repository = $this->createMock(MetricRepositoryInterface::class);
+        $repository->method('all')
+            ->with(SymbolType::Class_)
+            ->willReturn([$classInfo]);
+        $repository->method('get')
+            ->with($symbolPath)
+            ->willReturn($metricBag);
+
+        $context = new AnalysisContext($repository);
+        $violations = $rule->analyze($context);
+
+        // Should NOT skip when excludeDataClasses is false
+        self::assertCount(1, $violations);
+        self::assertSame(Severity::Error, $violations[0]->severity);
     }
 }

@@ -26,6 +26,7 @@ final class WmcRule extends AbstractRule
 {
     public const string NAME = 'wmc';
     private const string METRIC_WMC = 'wmc';
+    private const string METRIC_IS_DATA_CLASS = 'isDataClass';
 
     public function __construct(
         RuleOptionsInterface $options,
@@ -58,7 +59,7 @@ final class WmcRule extends AbstractRule
      */
     public function requires(): array
     {
-        return [self::METRIC_WMC];
+        return [self::METRIC_WMC, self::METRIC_IS_DATA_CLASS];
     }
 
     /**
@@ -74,6 +75,12 @@ final class WmcRule extends AbstractRule
 
         foreach ($context->metrics->all(SymbolType::Class_) as $classInfo) {
             $metrics = $context->metrics->get($classInfo->symbolPath);
+
+            // Skip data classes if configured
+            if ($this->options->excludeDataClasses && $metrics->get(self::METRIC_IS_DATA_CLASS) === 1) {
+                continue;
+            }
+
             $wmc = $metrics->get(self::METRIC_WMC);
 
             if ($wmc === null) {
@@ -120,6 +127,7 @@ final class WmcRule extends AbstractRule
         return [
             'wmc-warning' => 'warning',
             'wmc-error' => 'error',
+            'wmc-exclude-data-classes' => 'excludeDataClasses',
         ];
     }
 }

@@ -397,7 +397,7 @@ PHP;
     {
         $definitions = $this->collector->getMetricDefinitions();
 
-        self::assertCount(12, $definitions);
+        self::assertCount(15, $definitions);
 
         $metricNames = array_map(fn($d) => $d->name, $definitions);
         self::assertContains('methodCount', $metricNames);
@@ -412,6 +412,9 @@ PHP;
         self::assertContains('propertyCountProtected', $metricNames);
         self::assertContains('propertyCountPrivate', $metricNames);
         self::assertContains('promotedPropertyCount', $metricNames);
+        self::assertContains('isReadonly', $metricNames);
+        self::assertContains('isPromotedPropertiesOnly', $metricNames);
+        self::assertContains('isDataClass', $metricNames);
 
         // Check collected at level
         foreach ($definitions as $def) {

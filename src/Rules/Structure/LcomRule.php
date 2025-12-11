@@ -56,7 +56,7 @@ final class LcomRule extends AbstractRule
      */
     public function requires(): array
     {
-        return [self::METRIC_LCOM];
+        return [self::METRIC_LCOM, 'methodCount', 'isReadonly'];
     }
 
     /**
@@ -72,6 +72,18 @@ final class LcomRule extends AbstractRule
 
         foreach ($context->metrics->all(SymbolType::Class_) as $classInfo) {
             $metrics = $context->metrics->get($classInfo->symbolPath);
+
+            // Skip readonly classes if configured
+            if ($this->options->excludeReadonly && $metrics->get('isReadonly') === 1) {
+                continue;
+            }
+
+            // Skip classes with too few methods
+            $methodCount = (int) ($metrics->get('methodCount') ?? 0);
+            if ($methodCount < $this->options->minMethods) {
+                continue;
+            }
+
             $lcom = $metrics->get(self::METRIC_LCOM);
 
             if ($lcom === null) {
@@ -112,6 +124,8 @@ final class LcomRule extends AbstractRule
         return [
             'lcom-warning' => 'warning',
             'lcom-error' => 'error',
+            'lcom-exclude-readonly' => 'excludeReadonly',
+            'lcom-min-methods' => 'minMethods',
         ];
     }
 }

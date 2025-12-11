@@ -51,6 +51,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
     private const METRIC_PROPERTY_COUNT_PRIVATE = 'propertyCountPrivate';
     private const METRIC_PROMOTED_PROPERTY_COUNT = 'promotedPropertyCount';
 
+    // RFC-008: Class characteristics for false positive reduction
+    private const METRIC_IS_READONLY = 'isReadonly';
+    private const METRIC_IS_PROMOTED_PROPERTIES_ONLY = 'isPromotedPropertiesOnly';
+    private const METRIC_IS_DATA_CLASS = 'isDataClass';
+
     public function __construct()
     {
         $this->visitor = new MethodCountVisitor();
@@ -79,6 +84,10 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
             self::METRIC_PROPERTY_COUNT_PROTECTED,
             self::METRIC_PROPERTY_COUNT_PRIVATE,
             self::METRIC_PROMOTED_PROPERTY_COUNT,
+            // RFC-008: Class characteristics for false positive reduction
+            self::METRIC_IS_READONLY,
+            self::METRIC_IS_PROMOTED_PROPERTIES_ONLY,
+            self::METRIC_IS_DATA_CLASS,
         ];
     }
 
@@ -92,6 +101,18 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
         \assert($this->visitor instanceof MethodCountVisitor);
 
         foreach ($this->visitor->getClassMetrics() as $classFqn => $metrics) {
+            // RFC-008: Calculate derived class characteristics
+            // isPromotedPropertiesOnly = all properties are promoted
+            $isPromotedOnly = $metrics->propertyCount > 0
+                && $metrics->propertyCount === $metrics->promotedPropertyCount;
+
+            // isDataClass = only getters/setters/constructor (no other logic)
+            $nonAccessorMethods = $metrics->methodCountTotal
+                - $metrics->getterCount
+                - $metrics->setterCount
+                - ($metrics->hasConstructor ? 1 : 0);
+            $isDataClass = $nonAccessorMethods === 0;
+
             $bag = $bag
                 ->with(self::METRIC_METHOD_COUNT . ':' . $classFqn, $metrics->methodCount())
                 ->with(self::METRIC_METHOD_COUNT_TOTAL . ':' . $classFqn, $metrics->methodCountTotal)
@@ -104,7 +125,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 ->with(self::METRIC_PROPERTY_COUNT_PUBLIC . ':' . $classFqn, $metrics->propertyCountPublic)
                 ->with(self::METRIC_PROPERTY_COUNT_PROTECTED . ':' . $classFqn, $metrics->propertyCountProtected)
                 ->with(self::METRIC_PROPERTY_COUNT_PRIVATE . ':' . $classFqn, $metrics->propertyCountPrivate)
-                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT . ':' . $classFqn, $metrics->promotedPropertyCount);
+                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT . ':' . $classFqn, $metrics->promotedPropertyCount)
+                // RFC-008: Class characteristics for false positive reduction
+                ->with(self::METRIC_IS_READONLY . ':' . $classFqn, $metrics->isReadonly ? 1 : 0)
+                ->with(self::METRIC_IS_PROMOTED_PROPERTIES_ONLY . ':' . $classFqn, $isPromotedOnly ? 1 : 0)
+                ->with(self::METRIC_IS_DATA_CLASS . ':' . $classFqn, $isDataClass ? 1 : 0);
         }
 
         return $bag;
@@ -120,6 +145,16 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
         $result = [];
 
         foreach ($this->visitor->getClassMetrics() as $metrics) {
+            // RFC-008: Calculate derived class characteristics
+            $isPromotedOnly = $metrics->propertyCount > 0
+                && $metrics->propertyCount === $metrics->promotedPropertyCount;
+
+            $nonAccessorMethods = $metrics->methodCountTotal
+                - $metrics->getterCount
+                - $metrics->setterCount
+                - ($metrics->hasConstructor ? 1 : 0);
+            $isDataClass = $nonAccessorMethods === 0;
+
             $bag = (new MetricBag())
                 ->with(self::METRIC_METHOD_COUNT, $metrics->methodCount())
                 ->with(self::METRIC_METHOD_COUNT_TOTAL, $metrics->methodCountTotal)
@@ -132,7 +167,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 ->with(self::METRIC_PROPERTY_COUNT_PUBLIC, $metrics->propertyCountPublic)
                 ->with(self::METRIC_PROPERTY_COUNT_PROTECTED, $metrics->propertyCountProtected)
                 ->with(self::METRIC_PROPERTY_COUNT_PRIVATE, $metrics->propertyCountPrivate)
-                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT, $metrics->promotedPropertyCount);
+                ->with(self::METRIC_PROMOTED_PROPERTY_COUNT, $metrics->promotedPropertyCount)
+                // RFC-008: Class characteristics for false positive reduction
+                ->with(self::METRIC_IS_READONLY, $metrics->isReadonly ? 1 : 0)
+                ->with(self::METRIC_IS_PROMOTED_PROPERTIES_ONLY, $isPromotedOnly ? 1 : 0)
+                ->with(self::METRIC_IS_DATA_CLASS, $isDataClass ? 1 : 0);
 
             $result[] = new ClassWithMetrics(
                 namespace: $metrics->namespace,
@@ -224,6 +263,32 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 name: self::METRIC_PROMOTED_PROPERTY_COUNT,
                 collectedAt: SymbolLevel::Class_,
                 aggregations: $aggregations,
+            ),
+            // RFC-008: Class characteristics for false positive reduction
+            // These are boolean flags (0/1), so Sum gives count of matching classes
+            new MetricDefinition(
+                name: self::METRIC_IS_READONLY,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: [
+                    SymbolLevel::Namespace_->value => [AggregationStrategy::Sum],
+                    SymbolLevel::Project->value => [AggregationStrategy::Sum],
+                ],
+            ),
+            new MetricDefinition(
+                name: self::METRIC_IS_PROMOTED_PROPERTIES_ONLY,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: [
+                    SymbolLevel::Namespace_->value => [AggregationStrategy::Sum],
+                    SymbolLevel::Project->value => [AggregationStrategy::Sum],
+                ],
+            ),
+            new MetricDefinition(
+                name: self::METRIC_IS_DATA_CLASS,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: [
+                    SymbolLevel::Namespace_->value => [AggregationStrategy::Sum],
+                    SymbolLevel::Project->value => [AggregationStrategy::Sum],
+                ],
             ),
         ];
     }

@@ -23,6 +23,8 @@ final readonly class MaintainabilityOptions implements RuleOptionsInterface
         public bool $enabled = true,
         public float $warning = 65.0,
         public float $error = 20.0,
+        public bool $excludeTests = true,
+        public int $minLoc = 10,
     ) {}
 
     /**
@@ -38,6 +40,8 @@ final readonly class MaintainabilityOptions implements RuleOptionsInterface
             enabled: (bool) ($config['enabled'] ?? true),
             warning: (float) ($config['warning'] ?? 65.0),
             error: (float) ($config['error'] ?? 20.0),
+            excludeTests: (bool) ($config['exclude_tests'] ?? $config['excludeTests'] ?? true),
+            minLoc: (int) ($config['min_loc'] ?? $config['minLoc'] ?? 10),
         );
     }
 
