@@ -90,8 +90,16 @@ final class StrategySelector implements StrategySelectorInterface
         if (!str_starts_with($projectRoot, '/')) {
             $projectRoot = getcwd() . '/' . $projectRoot;
         }
-        $projectRoot = realpath($projectRoot) ?: $projectRoot;
-        $this->amphpStrategy->setProjectRoot($projectRoot);
+        $resolvedRoot = realpath($projectRoot);
+        if ($resolvedRoot === false) {
+            $this->logger->warning(
+                'StrategySelector: project root does not exist, using sequential fallback',
+                ['projectRoot' => $projectRoot],
+            );
+
+            return $this->sequentialStrategy;
+        }
+        $this->amphpStrategy->setProjectRoot($resolvedRoot);
 
         // Set cache directory if caching is enabled
         if ($config->cacheEnabled) {

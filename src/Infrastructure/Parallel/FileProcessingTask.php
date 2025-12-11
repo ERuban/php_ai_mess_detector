@@ -37,12 +37,17 @@ final class FileProcessingTask implements Task
      * Executes the task in the worker process.
      *
      * @param Channel<mixed, mixed> $channel Communication channel (unused)
-     * @param Cancellation $cancellation Cancellation token
+     * @param Cancellation $cancellation Cancellation token for graceful shutdown
+     *
+     * @throws \Amp\CancelledException If cancellation was requested before processing started
      *
      * @return FileProcessingResult The result of processing the file
      */
     public function run(Channel $channel, Cancellation $cancellation): FileProcessingResult
     {
+        // Check for cancellation before starting work
+        $cancellation->throwIfRequested();
+
         // Get or create FileProcessor via WorkerBootstrap
         // WorkerBootstrap caches the processor for reuse across tasks in the same worker
         $processor = WorkerBootstrap::getFileProcessor(

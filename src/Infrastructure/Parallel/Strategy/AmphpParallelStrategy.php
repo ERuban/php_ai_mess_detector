@@ -8,7 +8,6 @@ use AiMessDetector\Analysis\Collection\FileProcessingResult;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
 use AiMessDetector\Analysis\Collection\Strategy\ParallelCapableInterface;
 use AiMessDetector\Infrastructure\Parallel\FileProcessingTask;
-use Amp\Future;
 use Amp\Parallel\Worker\ContextWorkerPool;
 use Amp\Parallel\Worker\Execution;
 use Psr\Log\LoggerInterface;
@@ -106,8 +105,17 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     /**
      * Execute processing for files.
      *
+     * NOTE: In parallel mode, the $processor callable is NOT used. Instead, files are
+     * processed by FileProcessingTask in worker processes using WorkerBootstrap.
+     * The $processor is only used for sequential fallback scenarios (small file count,
+     * missing project root, parallel not available, etc.).
+     *
+     * This design choice is intentional: closures cannot be serialized to worker processes,
+     * and we need a consistent, pre-configured collector pipeline in each worker.
+     *
      * @param list<SplFileInfo> $files
-     * @param callable(SplFileInfo): mixed $processor Processor function (returns FileProcessingResult in production)
+     * @param callable(SplFileInfo): mixed $processor Processor function (used only in sequential mode)
+     * @param bool $canParallelize Whether parallel execution is allowed (default: true)
      *
      * @return list<mixed>
      */
@@ -152,9 +160,13 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
     /**
      * Executes files in parallel using amphp/parallel worker pool.
      *
+     * Uses graceful error handling: if individual files fail, they are recorded
+     * as FileProcessingResult::failure() rather than failing the entire batch.
+     * This ensures partial results are not lost due to a single file error.
+     *
      * @param list<SplFileInfo> $files
      *
-     * @return list<mixed> Returns list of FileProcessingResult
+     * @return list<mixed> Returns list of FileProcessingResult (success or failure for each file)
      */
     private function executeParallel(array $files): array
     {
@@ -174,6 +186,7 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
 
         try {
             // Submit all tasks
+            /** @var list<array{file: SplFileInfo, execution: Execution<FileProcessingResult, mixed, mixed>}> $executions */
             $executions = [];
             foreach ($files as $file) {
                 $task = new FileProcessingTask(
@@ -181,23 +194,56 @@ final class AmphpParallelStrategy implements ExecutionStrategyInterface, Paralle
                     projectRoot: $this->projectRoot,
                     cacheDir: $this->cacheDir,
                 );
-                $executions[] = $pool->submit($task);
+                $executions[] = [
+                    'file' => $file,
+                    'execution' => $pool->submit($task),
+                ];
             }
 
-            // Await all results
-            /** @var list<Future<FileProcessingResult>> $futures */
-            $futures = array_map(
-                static fn(Execution $execution): Future => $execution->getFuture(),
-                $executions,
-            );
+            // Await all results with graceful error handling
+            $results = [];
+            $errorCount = 0;
 
-            /** @var list<FileProcessingResult> $results */
-            $results = Future\await($futures);
+            foreach ($executions as $item) {
+                $file = $item['file'];
+                $execution = $item['execution'];
+
+                try {
+                    /** @var FileProcessingResult $result */
+                    $result = $execution->getFuture()->await();
+                    $results[] = $result;
+                } catch (Throwable $e) {
+                    // Record failure for this specific file, continue processing others
+                    $errorCount++;
+                    $this->logger->warning(
+                        'AmphpParallelStrategy: file processing failed',
+                        [
+                            'file' => $file->getPathname(),
+                            'error' => $e->getMessage(),
+                        ],
+                    );
+                    $results[] = FileProcessingResult::failure(
+                        $file->getPathname(),
+                        $e->getMessage(),
+                    );
+                }
+            }
+
+            if ($errorCount > 0) {
+                $this->logger->warning(
+                    'AmphpParallelStrategy: parallel processing completed with errors',
+                    [
+                        'total_files' => \count($files),
+                        'failed_files' => $errorCount,
+                    ],
+                );
+            }
 
             return $results;
         } catch (Throwable $e) {
+            // This catches errors in task submission, not execution
             $this->logger->error(
-                'AmphpParallelStrategy: parallel processing failed, results may be incomplete',
+                'AmphpParallelStrategy: parallel processing failed during submission',
                 ['error' => $e->getMessage()],
             );
 
