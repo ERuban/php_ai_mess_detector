@@ -7,6 +7,7 @@ namespace AiMessDetector\Tests\Unit\Metrics\Coupling;
 use AiMessDetector\Analysis\Collection\Dependency\DependencyGraph;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Metric\MetricBag;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Core\Violation\SymbolPath;
 use AiMessDetector\Metrics\Coupling\DistanceCollector;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -39,6 +40,21 @@ final class DistanceCollectorTest extends TestCase
     public function provides_returnsDistance(): void
     {
         self::assertSame(['distance'], $this->collector->provides());
+    }
+
+    #[Test]
+    public function getMetricDefinitions_returnsOneDefinition(): void
+    {
+        $definitions = $this->collector->getMetricDefinitions();
+
+        self::assertCount(1, $definitions);
+
+        $distance = $definitions[0];
+        self::assertSame('distance', $distance->name);
+        self::assertSame(SymbolLevel::Namespace_, $distance->collectedAt);
+        self::assertSame([], $distance->aggregations);
+        self::assertSame([], $distance->getStrategiesForLevel(SymbolLevel::Project));
+        self::assertFalse($distance->hasAggregationsForLevel(SymbolLevel::Project));
     }
 
     #[Test]

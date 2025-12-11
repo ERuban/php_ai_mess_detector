@@ -8,6 +8,8 @@ use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Repository\InMemoryMetricRepository;
 use AiMessDetector\Core\Dependency\Dependency;
 use AiMessDetector\Core\Dependency\DependencyType;
+use AiMessDetector\Core\Metric\AggregationStrategy;
+use AiMessDetector\Core\Metric\SymbolLevel;
 use AiMessDetector\Core\Violation\Location;
 use AiMessDetector\Core\Violation\SymbolPath;
 use AiMessDetector\Metrics\Coupling\CouplingCollector;
@@ -43,6 +45,57 @@ final class CouplingCollectorTest extends TestCase
     public function provides_returnsCouplingMetrics(): void
     {
         self::assertSame(['ca', 'ce', 'cbo', 'instability'], $this->collector->provides());
+    }
+
+    #[Test]
+    public function getMetricDefinitions_returnsFourDefinitions(): void
+    {
+        $definitions = $this->collector->getMetricDefinitions();
+
+        self::assertCount(4, $definitions);
+
+        // ca metric
+        $ca = $definitions[0];
+        self::assertSame('ca', $ca->name);
+        self::assertSame(SymbolLevel::Class_, $ca->collectedAt);
+        self::assertSame(
+            [AggregationStrategy::Sum],
+            $ca->getStrategiesForLevel(SymbolLevel::Namespace_),
+        );
+        self::assertSame([], $ca->getStrategiesForLevel(SymbolLevel::Project));
+
+        // ce metric
+        $ce = $definitions[1];
+        self::assertSame('ce', $ce->name);
+        self::assertSame(SymbolLevel::Class_, $ce->collectedAt);
+        self::assertSame(
+            [AggregationStrategy::Sum],
+            $ce->getStrategiesForLevel(SymbolLevel::Namespace_),
+        );
+        self::assertSame([], $ce->getStrategiesForLevel(SymbolLevel::Project));
+
+        // cbo metric
+        $cbo = $definitions[2];
+        self::assertSame('cbo', $cbo->name);
+        self::assertSame(SymbolLevel::Class_, $cbo->collectedAt);
+        self::assertSame(
+            [AggregationStrategy::Sum, AggregationStrategy::Average, AggregationStrategy::Max],
+            $cbo->getStrategiesForLevel(SymbolLevel::Namespace_),
+        );
+        self::assertSame(
+            [AggregationStrategy::Sum, AggregationStrategy::Average, AggregationStrategy::Max],
+            $cbo->getStrategiesForLevel(SymbolLevel::Project),
+        );
+
+        // instability metric
+        $instability = $definitions[3];
+        self::assertSame('instability', $instability->name);
+        self::assertSame(SymbolLevel::Class_, $instability->collectedAt);
+        self::assertSame(
+            [AggregationStrategy::Average],
+            $instability->getStrategiesForLevel(SymbolLevel::Namespace_),
+        );
+        self::assertSame([], $instability->getStrategiesForLevel(SymbolLevel::Project));
     }
 
     #[Test]
