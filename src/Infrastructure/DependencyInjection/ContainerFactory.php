@@ -12,9 +12,8 @@ use AiMessDetector\Analysis\Collection\Dependency\DependencyGraphBuilder;
 use AiMessDetector\Analysis\Collection\FileProcessor;
 use AiMessDetector\Analysis\Collection\FileProcessorInterface;
 use AiMessDetector\Analysis\Collection\Metric\CompositeCollector;
+use AiMessDetector\Analysis\Collection\Strategy\AmphpParallelStrategy;
 use AiMessDetector\Analysis\Collection\Strategy\ExecutionStrategyInterface;
-use AiMessDetector\Analysis\Collection\Strategy\ParallelStrategyInterface;
-use AiMessDetector\Analysis\Collection\Strategy\PcntlForkStrategy;
 use AiMessDetector\Analysis\Collection\Strategy\SequentialStrategy;
 use AiMessDetector\Analysis\Collection\Strategy\StrategySelector;
 use AiMessDetector\Analysis\Collection\Strategy\WorkerCountDetector;
@@ -48,6 +47,8 @@ use AiMessDetector\Core\Metric\GlobalContextCollectorInterface;
 use AiMessDetector\Core\Metric\MetricCollectorInterface;
 use AiMessDetector\Core\Metric\MetricRepositoryInterface;
 use AiMessDetector\Core\Namespace_\NamespaceDetectorInterface;
+use AiMessDetector\Core\Profiler\ProfilerHolder;
+use AiMessDetector\Core\Progress\ProgressReporter;
 use AiMessDetector\Core\Rule\RuleInterface;
 use AiMessDetector\Infrastructure\Ast\CachedFileParser;
 use AiMessDetector\Infrastructure\Ast\FileParserFactory;
@@ -68,6 +69,7 @@ use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\Configuration
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\FormatterCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\GlobalCollectorCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleCompilerPass;
+use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleOptionsCompilerPass;
 use AiMessDetector\Infrastructure\DependencyInjection\CompilerPass\RuleRegistryCompilerPass;
 use AiMessDetector\Infrastructure\Logging\DelegatingLogger;
 use AiMessDetector\Infrastructure\Logging\LoggerFactory;
@@ -77,33 +79,9 @@ use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistry;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
-use AiMessDetector\Rules\Architecture\CircularDependencyOptions;
-use AiMessDetector\Rules\Architecture\CircularDependencyRule;
-use AiMessDetector\Rules\Complexity\CognitiveComplexityOptions;
-use AiMessDetector\Rules\Complexity\CognitiveComplexityRule;
-use AiMessDetector\Rules\Complexity\ComplexityOptions;
-use AiMessDetector\Rules\Complexity\ComplexityRule;
-use AiMessDetector\Rules\Complexity\NpathComplexityOptions;
-use AiMessDetector\Rules\Complexity\NpathComplexityRule;
-use AiMessDetector\Rules\Coupling\CouplingOptions;
-use AiMessDetector\Rules\Coupling\CouplingRule;
-use AiMessDetector\Rules\Coupling\DistanceOptions;
-use AiMessDetector\Rules\Coupling\DistanceRule;
-use AiMessDetector\Rules\Maintainability\MaintainabilityOptions;
-use AiMessDetector\Rules\Maintainability\MaintainabilityRule;
-use AiMessDetector\Rules\Size\PropertyCountOptions;
-use AiMessDetector\Rules\Size\PropertyCountRule;
-use AiMessDetector\Rules\Size\SizeOptions;
-use AiMessDetector\Rules\Size\SizeRule;
-use AiMessDetector\Rules\Structure\InheritanceOptions;
-use AiMessDetector\Rules\Structure\InheritanceRule;
-use AiMessDetector\Rules\Structure\LcomOptions;
-use AiMessDetector\Rules\Structure\LcomRule;
-use AiMessDetector\Rules\Structure\NocOptions;
-use AiMessDetector\Rules\Structure\NocRule;
-use AiMessDetector\Rules\Structure\WmcOptions;
-use AiMessDetector\Rules\Structure\WmcRule;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Config\FileLocator;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Loader\PhpFileLoader;
@@ -137,6 +115,9 @@ final class ContainerFactory
     public function create(): ContainerBuilder
     {
         $container = new ContainerBuilder();
+
+        // Configure global aliases for autowiring
+        $this->configureDefaults($container);
 
         // Autoconfigure: all RuleInterface implementations get tagged and made lazy
         $container->registerForAutoconfiguration(RuleInterface::class)
@@ -172,6 +153,9 @@ final class ContainerFactory
 
         // Register progress reporting (runtime-configurable)
         $this->registerProgress($container);
+
+        // Register profiler (runtime-configurable)
+        $this->registerProfiler($container);
 
         // Register cache infrastructure
         $this->registerCache($container);
@@ -210,7 +194,18 @@ final class ContainerFactory
         $container->addCompilerPass(new CollectorCompilerPass());
         $container->addCompilerPass(new GlobalCollectorCompilerPass());
         $container->addCompilerPass(new RuleRegistryCompilerPass());
-        $container->addCompilerPass(new RuleCompilerPass());
+        // RuleOptionsCompilerPass MUST run AFTER autoconfiguration (TYPE_OPTIMIZE)
+        // but BEFORE RuleCompilerPass. Using TYPE_BEFORE_REMOVING with high priority.
+        $container->addCompilerPass(
+            new RuleOptionsCompilerPass(),
+            PassConfig::TYPE_BEFORE_REMOVING,
+            100, // High priority to run before RuleCompilerPass
+        );
+        $container->addCompilerPass(
+            new RuleCompilerPass(),
+            PassConfig::TYPE_BEFORE_REMOVING,
+            50, // Lower priority, runs after RuleOptionsCompilerPass
+        );
         $container->addCompilerPass(new FormatterCompilerPass());
         $container->addCompilerPass(new ConfigurationStageCompilerPass());
 
@@ -218,6 +213,22 @@ final class ContainerFactory
         $container->compile();
 
         return $container;
+    }
+
+    /**
+     * Configures global aliases for autowiring.
+     *
+     * These aliases allow services to depend on LoggerInterface/ProgressReporter
+     * without knowing the concrete implementation (DelegatingLogger/DelegatingProgressReporter).
+     */
+    private function configureDefaults(ContainerBuilder $container): void
+    {
+        // After DelegatingLogger is registered, alias LoggerInterface to it
+        // This allows autowiring of LoggerInterface to resolve to DelegatingLogger
+        $container->registerAliasForArgument(DelegatingLogger::class, LoggerInterface::class);
+
+        // After DelegatingProgressReporter is registered, alias ProgressReporter to it
+        $container->registerAliasForArgument(DelegatingProgressReporter::class, ProgressReporter::class);
     }
 
     /**
@@ -299,6 +310,7 @@ final class ContainerFactory
         $container->set(LoggerHolder::class, new LoggerHolder());
 
         // DelegatingLogger - proxies to LoggerHolder
+        // Note: LoggerHolder is synthetic, so we can't use autowiring here
         $container->register(DelegatingLogger::class)
             ->setArguments([new Reference(LoggerHolder::class)]);
     }
@@ -322,8 +334,25 @@ final class ContainerFactory
         $container->set(ProgressReporterHolder::class, new ProgressReporterHolder());
 
         // DelegatingProgressReporter - proxies to ProgressReporterHolder
+        // Note: ProgressReporterHolder is synthetic, so we can't use autowiring here
         $container->register(DelegatingProgressReporter::class)
             ->setArguments([new Reference(ProgressReporterHolder::class)]);
+    }
+
+    /**
+     * Registers profiler infrastructure.
+     *
+     * ProfilerHolder is a mutable singleton that holds the current profiler.
+     * It's initialized with NullProfiler (no-op) and can be reconfigured at runtime
+     * in AnalyzeCommand based on CLI options (--profile).
+     */
+    private function registerProfiler(ContainerBuilder $container): void
+    {
+        // ProfilerHolder - mutable, holds current profiler
+        $container->register(ProfilerHolder::class)
+            ->setSynthetic(true)
+            ->setPublic(true);
+        $container->set(ProfilerHolder::class, new ProfilerHolder());
     }
 
     private function registerCache(ContainerBuilder $container): void
@@ -331,6 +360,7 @@ final class ContainerFactory
         $container->register(CacheKeyGenerator::class);
 
         // CacheFactory creates FileCache lazily based on runtime configuration
+        // Note: ConfigurationProviderInterface is synthetic, so we can't use autowiring here
         $container->register(CacheFactory::class)
             ->setArguments([new Reference(ConfigurationProviderInterface::class)])
             ->setPublic(true);
@@ -421,8 +451,8 @@ final class ContainerFactory
         // WorkerCountDetector for auto-detecting CPU cores
         $container->register(WorkerCountDetector::class);
 
-        // PcntlForkStrategy for Unix systems
-        $container->register(PcntlForkStrategy::class);
+        // AmphpParallelStrategy for parallel processing via amphp/parallel
+        $container->register(AmphpParallelStrategy::class);
 
         // SequentialStrategy as fallback
         $container->register(SequentialStrategy::class);
@@ -430,74 +460,46 @@ final class ContainerFactory
         // StrategySelector chooses best available strategy
         $container->register(StrategySelector::class)
             ->setArguments([
-                new Reference(PcntlForkStrategy::class),
+                new Reference(AmphpParallelStrategy::class),
                 new Reference(SequentialStrategy::class),
             ]);
-
-        // ParallelStrategyInterface uses selector factory
-        $container->register(ParallelStrategyInterface::class)
-            ->setFactory([new Reference(StrategySelector::class), 'select']);
-
     }
 
     /**
-     * Registers all rules statically with their options factories.
+     * Registers all rules automatically via registerClasses().
      *
-     * Both rules and their options are marked as lazy to ensure they are only
-     * instantiated when accessed. This allows RuleOptionsFactory to be configured
-     * at runtime BEFORE rules read their options.
+     * Rules are discovered from src/Rules/**\/*Rule.php and auto-tagged via
+     * registerForAutoconfiguration(RuleInterface::class). Their Options
+     * are registered by RuleOptionsCompilerPass using Rule::getOptionsClass().
+     *
+     * This approach eliminates manual registration when adding new rules:
+     * just create the Rule class and Options class, and they're automatically
+     * registered without touching ContainerFactory.
+     *
+     * NOTE: Autowiring is DISABLED for rules because their constructor takes
+     * RuleOptionsInterface which requires CompilerPass to resolve correctly.
+     * RuleOptionsCompilerPass injects the correct Options reference.
      */
     private function registerRules(ContainerBuilder $container): void
     {
-        // Complexity rules
-        $this->registerRule($container, ComplexityRule::class, ComplexityOptions::class);
-        $this->registerRule($container, CognitiveComplexityRule::class, CognitiveComplexityOptions::class);
-        $this->registerRule($container, NpathComplexityRule::class, NpathComplexityOptions::class);
+        $srcDir = \dirname(__DIR__, 2); // src/
+        $loader = new PhpFileLoader($container, new FileLocator($srcDir));
 
-        // Size rules
-        $this->registerRule($container, SizeRule::class, SizeOptions::class);
-        $this->registerRule($container, PropertyCountRule::class, PropertyCountOptions::class);
-
-        // Maintainability rules
-        $this->registerRule($container, MaintainabilityRule::class, MaintainabilityOptions::class);
-
-        // Structure rules
-        $this->registerRule($container, LcomRule::class, LcomOptions::class);
-        $this->registerRule($container, InheritanceRule::class, InheritanceOptions::class);
-        $this->registerRule($container, WmcRule::class, WmcOptions::class);
-        $this->registerRule($container, NocRule::class, NocOptions::class);
-
-        // Coupling rules
-        $this->registerRule($container, CouplingRule::class, CouplingOptions::class);
-        $this->registerRule($container, DistanceRule::class, DistanceOptions::class);
-
-        // Architecture rules
-        $this->registerRule($container, CircularDependencyRule::class, CircularDependencyOptions::class);
-    }
-
-    /**
-     * Registers a single rule with its options using a factory pattern.
-     *
-     * @param ContainerBuilder $container The DI container
-     * @param class-string<RuleInterface> $ruleClass The rule class to register
-     * @param class-string $optionsClass The options class for the rule
-     */
-    private function registerRule(
-        ContainerBuilder $container,
-        string $ruleClass,
-        string $optionsClass,
-    ): void {
-        // Register options with factory (using FQCN as service ID)
-        $container->register($optionsClass)
-            ->setFactory([new Reference(RuleOptionsFactory::class), 'create'])
-            ->setArguments([$ruleClass::NAME, $optionsClass])
+        // Auto-register all *Rule.php from src/Rules/**
+        // Classes implementing RuleInterface will be auto-tagged and made lazy
+        // via registerForAutoconfiguration() in create()
+        // Autowiring is DISABLED - RuleOptionsCompilerPass handles argument injection
+        $prototype = (new Definition())
+            ->setAutoconfigured(true)
+            ->setAutowired(false)
             ->setLazy(true);
 
-        // Register rule with options dependency
-        $container->register($ruleClass)
-            ->setArguments([new Reference($optionsClass)])
-            ->addTag(RuleCompilerPass::TAG)
-            ->setLazy(true);
+        $loader->registerClasses(
+            $prototype,
+            'AiMessDetector\\Rules\\',
+            $srcDir . '/Rules/**/*Rule.php',
+            $srcDir . '/Rules/AbstractRule.php',
+        );
     }
 
     private function registerRuleRegistry(ContainerBuilder $container): void
@@ -572,6 +574,7 @@ final class ContainerFactory
                 new Reference(DependencyCollectorInterface::class),
                 new Reference(DependencyGraphBuilder::class),
                 new Reference(DelegatingLogger::class),
+                new Reference(ProfilerHolder::class),
             ])
             ->setPublic(true);
         $container->setAlias(AnalysisPipelineInterface::class, AnalysisPipeline::class)
@@ -640,6 +643,7 @@ final class ContainerFactory
                 new Reference(LoggerFactory::class),
                 new Reference(LoggerHolder::class),
                 new Reference(ProgressReporterHolder::class),
+                new Reference(ProfilerHolder::class),
                 new Reference(ConfigurationPipeline::class),
             ])
             ->setPublic(true);
@@ -665,8 +669,7 @@ final class ContainerFactory
             ->setPublic(true);
 
         // GraphExportCommand
-        $container->register(DependencyGraphBuilder::class);
-
+        // Note: DependencyGraphBuilder is already registered in registerAnalysis()
         $container->register(GraphExportCommand::class)
             ->setArguments([
                 new Reference(FileDiscoveryInterface::class),

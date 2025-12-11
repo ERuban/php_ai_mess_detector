@@ -134,9 +134,15 @@ AiMessDetector/
 │   │   │   └── CircularDependencyDetector.php
 │   │   └── Strategy/                        # Стратегии выполнения
 │   │       ├── ExecutionStrategyInterface.php
+│   │       ├── ParallelCapableInterface.php
 │   │       ├── SequentialStrategy.php
-│   │       ├── PcntlForkStrategy.php
-│   │       └── IpcChannel.php
+│   │       ├── AmphpParallelStrategy.php
+│   │       ├── StrategySelector.php
+│   │       └── Serializer/
+│   │           ├── SerializerInterface.php
+│   │           ├── IgbinarySerializer.php
+│   │           ├── PhpSerializer.php
+│   │           └── SerializerSelector.php
 │   │
 │   ├── Aggregation/                         # Фаза 3: Агрегация
 │   │   ├── MetricAggregator.php             # Агрегация по уровням
@@ -180,6 +186,16 @@ AiMessDetector/
     │   ├── CacheInterface.php
     │   ├── FileCache.php
     │   └── CacheKeyGenerator.php
+    ├── Profiler/
+    │   ├── ProfilerInterface.php
+    │   ├── Profiler.php                     # Span-based профайлер
+    │   ├── NullProfiler.php
+    │   ├── Span.php                         # Value object
+    │   ├── ProfilerHolder.php               # Synthetic service holder
+    │   └── Export/
+    │       ├── ProfileExporterInterface.php
+    │       ├── JsonExporter.php
+    │       └── ChromeTracingExporter.php
     ├── DependencyInjection/
     │   ├── ContainerFactory.php
     │   └── CompilerPass/

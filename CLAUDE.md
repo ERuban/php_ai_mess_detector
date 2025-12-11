@@ -82,7 +82,7 @@ src/
 │   │   ├── Metric/         # CompositeCollector, GlobalCollectorSorter
 │   │   ├── Dependency/     # DependencyGraph, DependencyCollector, CircularDependencyDetector
 │   │   │   └── Export/     # DotExporter для визуализации графа
-│   │   └── Strategy/       # ExecutionStrategy (Sequential, PcntlFork), IpcChannel
+│   │   └── Strategy/       # ExecutionStrategy (Sequential, AmphpParallel), Serializer
 │   ├── Aggregation/        # MetricAggregator, GlobalCollectorRunner
 │   ├── RuleExecution/      # RuleExecutor
 │   ├── Repository/         # InMemoryMetricRepository
@@ -102,6 +102,7 @@ src/
     ├── Git/                # GitClient, GitScopeParser, GitFileDiscovery
     ├── Logging/            # ConsoleLogger, FileLogger, LoggerFactory
     ├── Rule/               # RuleRegistry
+    ├── Profiler/           # ProfilerInterface, Profiler, NullProfiler, Span, Export
     ├── DependencyInjection/
     └── Console/            # AnalyzeCommand, BaselineCleanupCommand, Hook commands
         ├── Command/        # Команды CLI
@@ -122,7 +123,9 @@ src/
 - **Architecture**: Circular Dependency Detection, Dependency Graph Export (DOT)
 
 ### Инфраструктура
-- **Parallel Processing**: Multi-worker обработка файлов
+- **Parallel Processing**: Multi-worker обработка файлов через amphp/parallel
+- **Profiler**: Внутренний span-based профайлер для диагностики производительности
+- **Serialization**: Автоматический выбор лучшего сериализатора (igbinary/PHP serialize)
 - **Git Integration**: Анализ только измененных файлов, staged files
 - **Baseline Support**: Игнорирование известных проблем, @aimd-ignore tags
 - **Multiple Formats**: Text, JSON, Checkstyle, SARIF, GitLab Code Quality
@@ -234,6 +237,22 @@ if ($node instanceof Class_ && $node->name !== null) {
 2. Реализуй `ConfigurationStageInterface`
 3. Класс будет зарегистрирован **автоматически** и добавлен в `ConfigurationPipeline`
 
+**Добавление нового правила:**
+1. Создай класс `*Rule.php` в `src/Rules/{Category}/` (например, `src/Rules/Complexity/`)
+2. Реализуй `RuleInterface` (или расширь `AbstractRule`)
+3. Добавь константу `NAME` со slug'ом правила (например, `'complexity'`)
+4. Добавь статический метод `getOptionsClass()` возвращающий класс Options
+5. Создай класс Options в том же каталоге, реализующий `RuleOptionsInterface`
+6. Класс будет зарегистрирован **автоматически** — НЕ нужно менять `ContainerFactory`
+
+**Как работает регистрация правил:**
+1. `registerClasses()` сканирует `src/Rules/**/*Rule.php`
+2. `registerForAutoconfiguration(RuleInterface::class)` добавляет тег `aimd.rule`
+3. `RuleOptionsCompilerPass` автоматически регистрирует Options через `RuleOptionsFactory::create()`
+4. `RuleCompilerPass` собирает все правила в `RuleExecutor`
+
+**Важно:** Правила НЕ используют autowiring для конструктора (из-за `RuleOptionsInterface`). Аргумент `$options` инъектируется через `RuleOptionsCompilerPass`.
+
 **Важно:** Коллекторы должны размещаться в подкаталогах `src/Metrics/{Category}/`, файлы в корне `src/Metrics/` (кроме базовых классов) игнорируются.
 
 **Exclude-паттерны (не регистрируются как сервисы):**
@@ -245,6 +264,7 @@ if ($node instanceof Class_ && $node->name !== null) {
 **CompilerPass'ы собирают сервисы по тегам:**
 - `CollectorCompilerPass` → `CompositeCollector`
 - `GlobalCollectorCompilerPass` → `GlobalCollectorRunner`
+- `RuleOptionsCompilerPass` → регистрирует Options для правил
 - `RuleCompilerPass` → `RuleExecutor::$rules`
 - `RuleRegistryCompilerPass` → `RuleRegistry::$ruleClasses`
 - `FormatterCompilerPass` → `FormatterRegistry`
@@ -358,6 +378,7 @@ if ($node instanceof Class_ && $node->name !== null) {
 |------------|--------|-----------|
 | PHP | ^8.4 | Runtime |
 | nikic/php-parser | ^5.0 | Парсинг AST |
+| amphp/parallel | ^2.0 | Параллельная обработка файлов |
 | symfony/console | ^8.0 | CLI |
 | symfony/dependency-injection | ^8.0 | DI контейнер |
 | symfony/yaml | ^8.0 | YAML конфигурация |
@@ -422,6 +443,11 @@ bin/aimd analyze src/ --no-progress
 bin/aimd analyze src/ --no-cache
 bin/aimd analyze src/ --clear-cache
 bin/aimd analyze src/ --cache-dir=.custom-cache
+
+# Профилирование производительности
+bin/aimd analyze src/ --profile              # Выводит summary в stderr
+bin/aimd analyze src/ --profile=profile.json # Экспортирует в JSON
+bin/aimd analyze src/ --profile=trace.json --profile-format=chrome  # Chrome Tracing
 ```
 
 ### Git Integration Commands

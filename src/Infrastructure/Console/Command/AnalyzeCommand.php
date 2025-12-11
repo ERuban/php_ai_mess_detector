@@ -20,6 +20,7 @@ use AiMessDetector\Configuration\Pipeline\ConfigurationPipeline;
 use AiMessDetector\Configuration\Pipeline\ResolvedConfiguration;
 use AiMessDetector\Configuration\RuleOptionsFactory;
 use AiMessDetector\Configuration\RuleOptionsParserFactory;
+use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Progress\NullProgressReporter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
@@ -32,6 +33,7 @@ use AiMessDetector\Infrastructure\Git\GitScopeFilter;
 use AiMessDetector\Infrastructure\Git\GitScopeParser;
 use AiMessDetector\Infrastructure\Logging\LoggerFactory;
 use AiMessDetector\Infrastructure\Logging\LoggerHolder;
+use AiMessDetector\Infrastructure\Profiler\Profiler;
 use AiMessDetector\Infrastructure\Rule\Exception\ConflictingCliAliasException;
 use AiMessDetector\Infrastructure\Rule\RuleRegistryInterface;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
@@ -67,6 +69,7 @@ final class AnalyzeCommand extends Command
         private readonly LoggerFactory $loggerFactory,
         private readonly LoggerHolder $loggerHolder,
         private readonly ProgressReporterHolder $progressReporterHolder,
+        private readonly ProfilerHolder $profilerHolder,
         private readonly ConfigurationPipeline $configurationPipeline,
     ) {
         parent::__construct();
@@ -210,6 +213,20 @@ final class AnalyzeCommand extends Command
                 null,
                 InputOption::VALUE_NONE,
                 'Disable progress bar',
+            )
+            ->addOption(
+                'profile',
+                null,
+                InputOption::VALUE_OPTIONAL,
+                'Enable profiling and export to file (or show summary if no file specified)',
+                false,
+            )
+            ->addOption(
+                'profile-format',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Profile export format (json or chrome-tracing)',
+                'json',
             );
 
         // Dynamic rule options from registry
@@ -314,7 +331,11 @@ final class AnalyzeCommand extends Command
 
         $this->generateBaselineIfRequested($result->violations, $input, $output);
 
-        return $this->outputResults($filteredViolations, $result, $input, $output);
+        $exitCode = $this->outputResults($filteredViolations, $result, $input, $output);
+
+        $this->outputProfile($input, $output);
+
+        return $exitCode;
     }
 
     /**
@@ -339,6 +360,9 @@ final class AnalyzeCommand extends Command
 
         // Configure progress reporter
         $this->configureProgressReporter($input, $output);
+
+        // Configure profiler
+        $this->configureProfiler($input);
 
         // Create RuleOptionsParser for CLI rule options
         $ruleOptionsParserFactory = new RuleOptionsParserFactory();
@@ -502,6 +526,22 @@ final class AnalyzeCommand extends Command
 
         // Use console progress bar
         $this->progressReporterHolder->setReporter(new ConsoleProgressBar($output));
+    }
+
+    /**
+     * Configures profiler based on CLI options.
+     */
+    private function configureProfiler(InputInterface $input): void
+    {
+        $profileOption = $input->getOption('profile');
+
+        // If --profile was not provided, profiler stays as NullProfiler (default)
+        if ($profileOption === false) {
+            return;
+        }
+
+        // Enable profiler if --profile or --profile=file was provided
+        $this->profilerHolder->set(new Profiler());
     }
 
     /**
@@ -856,5 +896,119 @@ final class AnalyzeCommand extends Command
         }
 
         return 0;
+    }
+
+    /**
+     * Outputs profiling results if profiling was enabled.
+     */
+    private function outputProfile(InputInterface $input, OutputInterface $output): void
+    {
+        $profiler = $this->profilerHolder->get();
+
+        if (!$profiler->isEnabled()) {
+            return;
+        }
+
+        $profileOption = $input->getOption('profile');
+
+        // If --profile without value, output summary to stderr
+        if ($profileOption === null) {
+            $summary = $this->formatProfileSummary($profiler->getSummary());
+            $output->writeln('', OutputInterface::OUTPUT_NORMAL | OutputInterface::VERBOSITY_NORMAL);
+            $output->writeln($summary, OutputInterface::OUTPUT_NORMAL | OutputInterface::VERBOSITY_NORMAL);
+
+            return;
+        }
+
+        // Export to file
+        /** @var string $formatOption */
+        $formatOption = $input->getOption('profile-format') ?? 'json';
+
+        // Validate format
+        if (!\in_array($formatOption, ['json', 'chrome-tracing'], true)) {
+            $output->writeln(
+                \sprintf('<error>Invalid profile format: %s. Valid formats: json, chrome-tracing</error>', $formatOption),
+                OutputInterface::OUTPUT_NORMAL | OutputInterface::VERBOSITY_NORMAL,
+            );
+
+            return;
+        }
+
+        /** @var 'json'|'chrome-tracing' $format */
+        $format = $formatOption;
+
+        $profileData = $profiler->export($format);
+
+        // Atomic write: write to temp file first, then rename
+        $tmpFile = $profileOption . '.tmp.' . getmypid();
+        file_put_contents($tmpFile, $profileData);
+        rename($tmpFile, $profileOption);
+
+        $output->writeln(
+            \sprintf('<info>Profile exported to %s</info>', $profileOption),
+            OutputInterface::OUTPUT_NORMAL | OutputInterface::VERBOSITY_NORMAL,
+        );
+    }
+
+    /**
+     * Formats profiling summary for console output.
+     *
+     * @param array<string, array{total: float, count: int, avg: float, memory: int}> $summary
+     */
+    private function formatProfileSummary(array $summary): string
+    {
+        if ($summary === []) {
+            return '<comment>No profiling data available</comment>';
+        }
+
+        // Calculate total time
+        $totalTime = 0.0;
+        foreach ($summary as $stat) {
+            $totalTime += $stat['total'];
+        }
+
+        // Sort by total time descending
+        uasort($summary, fn($a, $b) => $b['total'] <=> $a['total']);
+
+        $lines = ['<comment>Profile summary:</comment>'];
+
+        foreach ($summary as $name => $stat) {
+            $percentage = $totalTime > 0 ? ($stat['total'] / $totalTime) * 100 : 0;
+            $memory = $this->formatBytes($stat['memory']);
+
+            $lines[] = \sprintf(
+                '  <info>%s</info>: %.3fs (%3.0f%%) | %s | %dx',
+                str_pad($name, 15),
+                $stat['total'] / 1000, // ms to s
+                $percentage,
+                str_pad($memory, 8),
+                $stat['count'],
+            );
+        }
+
+        // Add peak memory
+        $peakMemory = memory_get_peak_usage(true);
+        $lines[] = \sprintf('<comment>Peak memory:</comment> %s', $this->formatBytes($peakMemory));
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Formats bytes to human-readable format.
+     */
+    private function formatBytes(int $bytes): string
+    {
+        if ($bytes < 0) {
+            return \sprintf('%d B', $bytes);
+        }
+
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $bytes = max($bytes, 0);
+        $pow = $bytes > 0 ? floor(log($bytes, 1024)) : 0;
+        $pow = min($pow, \count($units) - 1);
+
+        $bytes /= (1024 ** $pow);
+
+        return \sprintf('%.1f %s', $bytes, $units[(int) $pow]);
     }
 }

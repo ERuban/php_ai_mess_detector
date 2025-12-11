@@ -16,6 +16,7 @@ use AiMessDetector\Configuration\ConfigurationProviderInterface;
 use AiMessDetector\Core\Dependency\DependencyCollectorInterface;
 use AiMessDetector\Core\Dependency\DependencyGraphInterface;
 use AiMessDetector\Core\Dependency\EmptyDependencyGraph;
+use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Rule\AnalysisContext;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -46,6 +47,7 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         private readonly ?DependencyCollectorInterface $dependencyCollector = null,
         ?DependencyGraphBuilder $graphBuilder = null,
         private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly ?ProfilerHolder $profilerHolder = null,
     ) {
         // Create aggregator with collectors from CompositeCollector
         $this->aggregator = new MetricAggregator($this->compositeCollector->getCollectors());
@@ -55,6 +57,9 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
     public function analyze(string|array $paths, ?FileDiscoveryInterface $discovery = null): AnalysisResult
     {
         $startTime = microtime(true);
+        $profiler = $this->profilerHolder?->get();
+
+        $profiler?->start('analysis', 'pipeline');
 
         $this->logger->info('Starting analysis', [
             'paths' => \is_array($paths) ? $paths : [$paths],
@@ -67,8 +72,10 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         $this->dependencyCollector?->reset();
 
         // Phase 1: Discovery
+        $profiler?->start('discovery', 'pipeline');
         $normalizedPaths = \is_array($paths) ? array_values($paths) : $paths;
         $files = iterator_to_array($discovery->discover($normalizedPaths), false);
+        $profiler?->stop('discovery');
 
         $this->logger->info('Discovered files', ['count' => \count($files)]);
 
@@ -76,11 +83,13 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting collection phase', ['files' => \count($files)]);
 
+        $profiler?->start('collection', 'pipeline');
         $collectionResult = $this->collectionOrchestrator->collect(
             $files,
             $repository,
             $this->dependencyCollector,
         );
+        $profiler?->stop('collection');
 
         $collectionTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Collection completed', [
@@ -91,13 +100,17 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
 
         // Phase 2.5: Build dependency graph
         $this->logger->debug('Building dependency graph');
+        $profiler?->start('dependency', 'pipeline');
         $graph = $this->buildDependencyGraph();
+        $profiler?->stop('dependency');
 
         // Phase 3: Aggregation
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting aggregation phase');
 
+        $profiler?->start('aggregation', 'pipeline');
         $this->aggregator->aggregate($repository);
+        $profiler?->stop('aggregation');
 
         $aggregationTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Aggregation completed', [
@@ -110,14 +123,18 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
                 'count' => $this->globalCollectorRunner->count(),
             ]);
         }
+        $profiler?->start('global', 'pipeline');
         $this->globalCollectorRunner->run($graph, $repository);
+        $profiler?->stop('global');
 
         // Phase 4: Rule execution
         $phaseStartTime = microtime(true);
         $this->logger->debug('Starting analysis phase');
 
+        $profiler?->start('rules', 'pipeline');
         $context = new AnalysisContext($repository, $this->configurationProvider->getRuleOptions());
         $violations = $this->ruleExecutor->execute($context);
+        $profiler?->stop('rules');
 
         $analysisTime = microtime(true) - $phaseStartTime;
         $this->logger->info('Analysis completed', [
@@ -134,6 +151,8 @@ final class AnalysisPipeline implements AnalysisPipelineInterface
             'files_analyzed' => $collectionResult->filesAnalyzed,
             'files_skipped' => $collectionResult->filesSkipped,
         ]);
+
+        $profiler?->stop('analysis');
 
         return new AnalysisResult(
             violations: $violations,

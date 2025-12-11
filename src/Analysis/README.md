@@ -48,12 +48,16 @@ Analysis/
 │   │
 │   └── Strategy/                        # Стратегии выполнения
 │       ├── ExecutionStrategyInterface.php # Интерфейс стратегии
-│       ├── ParallelStrategyInterface.php  # Legacy интерфейс
+│       ├── ParallelCapableInterface.php  # Интерфейс для параллельных стратегий
 │       ├── SequentialStrategy.php       # Последовательная обработка
-│       ├── PcntlForkStrategy.php        # pcntl_fork параллелизация
+│       ├── AmphpParallelStrategy.php    # amphp/parallel параллелизация
 │       ├── StrategySelector.php         # Выбор стратегии
 │       ├── WorkerCountDetector.php      # Определение количества воркеров
-│       └── IpcChannel.php               # Межпроцессная коммуникация
+│       └── Serializer/                  # Сериализация данных
+│           ├── SerializerInterface.php
+│           ├── IgbinarySerializer.php
+│           ├── PhpSerializer.php
+│           └── SerializerSelector.php
 │
 ├── Aggregation/                         # Фаза 3: Агрегация
 │   ├── MetricAggregator.php             # Агрегация метрик по уровням
@@ -285,55 +289,62 @@ Fallback для Windows или систем без pcntl.
 
 **Алгоритм:** Последовательно вызывает processor для каждого файла.
 
-### PcntlForkStrategy
+### AmphpParallelStrategy
 
-> **Расположение:** `Collection/Strategy/PcntlForkStrategy.php`
+> **Расположение:** `Collection/Strategy/AmphpParallelStrategy.php`
 
-Реализация через `pcntl_fork()`.
+Реализация через библиотеку `amphp/parallel` — производственно-готовое решение для параллельной обработки.
 
 **Плюсы:**
-- Работает из коробки в PHP (если доступно pcntl)
-- Shared-nothing архитектура — никаких race conditions
-- Равномерное распределение нагрузки через load balancing
+- Автоматический выбор лучшего транспорта (ext-parallel threads или pcntl fork)
+- Оптимизированное IPC (встроенное в библиотеку)
+- Поддержка различных сериализаторов (igbinary/PHP serialize)
+- Graceful fallback при недоступности расширений
 
 **Минусы:**
-- Не работает на Windows
-- Overhead на fork
+- Дополнительная зависимость (~500KB)
+- Требует ext-pcntl или ext-parallel
 
 **Алгоритм:**
-1. Разделение файлов на батчи (load balancing по размеру файлов)
-2. Для каждого батча: fork child process
-3. В child: обработка батча + отправка результата через IpcChannel
-4. В parent: waitpid для всех children + сбор результатов
-5. Обработка ошибок (worker crash, parser errors)
+1. Создание воркер-пула через `amphp/parallel`
+2. Распределение файлов между воркерами
+3. Обработка файлов в параллель с автоматической сериализацией
+4. Сбор результатов от воркеров
+5. Обработка ошибок и таймаутов
 
 ### StrategySelector
 
-Выбирает оптимальную стратегию на основе доступности pcntl и количества файлов.
+Выбирает оптимальную стратегию на основе доступности amphp/parallel.
 
 **Логика:**
-- pcntl недоступен → `SequentialStrategy`
-- `canParallelize=false` (dependency collection) → `SequentialStrategy`
-- Файлов мало (< workers * 2) → `SequentialStrategy`
-- Иначе → `PcntlForkStrategy`
+- amphp/parallel доступен И (ext-pcntl ИЛИ ext-parallel) → `AmphpParallelStrategy`
+- Иначе → `SequentialStrategy` (fallback)
 
-### IpcChannel — Межпроцессная коммуникация
+### Serializer — Стратегии сериализации
 
-> **Расположение:** `Collection/Strategy/IpcChannel.php`
+> **Расположение:** `Collection/Strategy/Serializer/`
 
-Передача данных между parent и child процессами через временные файлы.
+Выделенная система сериализации данных для межпроцессного обмена.
 
-**Методы:**
-- `create(): self` — создать channel с уникальным путём
-- `send(mixed $data): void` — сериализация + atomic write
-- `receive(): mixed` — чтение + десериализация
-- `close(): void` — удаление временного файла
+**SerializerInterface:**
+- `isAvailable(): bool` — проверка доступности
+- `getPriority(): int` — приоритет выбора (выше = лучше)
+- `serialize(mixed $data): string` — сериализация
+- `unserialize(string $data): mixed` — десериализация
 
-**Atomic write:**
-```php
-// Используем LOCK_EX для предотвращения race conditions
-file_put_contents($this->path, serialize($data), LOCK_EX);
-```
+**IgbinarySerializer:**
+- Использует `ext-igbinary` (если доступно)
+- ~2-5× быстрее PHP serialize
+- ~50% меньше размер данных
+- Приоритет: 100
+
+**PhpSerializer:**
+- Встроенный PHP serialize/unserialize
+- Всегда доступен (fallback)
+- Приоритет: 0
+
+**SerializerSelector:**
+Автоматически выбирает лучший доступный сериализатор по приоритету.
 
 ### Конфигурация
 
@@ -725,12 +736,12 @@ final class CircularDependencyRule implements RuleInterface
 15. [ ] Интеграция графа в AnalysisContext
 
 **Parallel Collection:**
-16. [ ] ParallelStrategyInterface
+16. [ ] ExecutionStrategyInterface
 17. [ ] SequentialStrategy (fallback)
-18. [ ] IpcChannel (межпроцессная коммуникация)
-19. [ ] PcntlForkStrategy
-20. [ ] ParallelCollector
-21. [ ] Интеграция в Analyzer
+18. [ ] AmphpParallelStrategy (amphp/parallel)
+19. [ ] SerializerInterface + IgbinarySerializer + PhpSerializer
+20. [ ] StrategySelector (автоматический выбор)
+21. [ ] Интеграция в CollectionOrchestrator
 
 **Testing:**
 22. [ ] Unit-тесты для всех компонентов

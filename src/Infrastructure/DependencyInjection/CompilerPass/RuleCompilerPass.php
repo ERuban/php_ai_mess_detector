@@ -29,6 +29,7 @@ final class RuleCompilerPass implements CompilerPassInterface
             $rules[] = new Reference($id);
         }
 
-        $definition->setArgument('$rules', $rules);
+        // Use index 0 instead of named argument to avoid conflicts with TYPE_BEFORE_REMOVING phase
+        $definition->setArgument(0, $rules);
     }
 }
