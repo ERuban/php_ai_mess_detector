@@ -9,15 +9,16 @@ use AiMessDetector\Infrastructure\Parallel\Serializer\PhpSerializer;
 use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerInterface;
 use AiMessDetector\Infrastructure\Parallel\Serializer\SerializerSelector;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 #[CoversClass(SerializerSelector::class)]
 final class SerializerSelectorTest extends TestCase
 {
-    public function testSelectHighestPriorityAvailable(): void
+    #[Test]
+    public function itSelectsHighestPriorityAvailable(): void
     {
-        // Создаём моки сериализаторов с разными приоритетами
         $lowPriority = $this->createMock(SerializerInterface::class);
         $lowPriority->method('isAvailable')->willReturn(true);
         $lowPriority->method('getPriority')->willReturn(10);
@@ -41,7 +42,8 @@ final class SerializerSelectorTest extends TestCase
         self::assertSame($highPriority, $selected);
     }
 
-    public function testSkipsUnavailableSerializers(): void
+    #[Test]
+    public function itSkipsUnavailableSerializers(): void
     {
         $unavailable = $this->createMock(SerializerInterface::class);
         $unavailable->method('isAvailable')->willReturn(false);
@@ -61,7 +63,8 @@ final class SerializerSelectorTest extends TestCase
         self::assertSame($available, $selected);
     }
 
-    public function testThrowsExceptionWhenNoSerializersAvailable(): void
+    #[Test]
+    public function itThrowsExceptionWhenNoSerializersAvailable(): void
     {
         $unavailable1 = $this->createMock(SerializerInterface::class);
         $unavailable1->method('isAvailable')->willReturn(false);
@@ -80,7 +83,8 @@ final class SerializerSelectorTest extends TestCase
         $selector->select();
     }
 
-    public function testThrowsExceptionWhenEmptyArray(): void
+    #[Test]
+    public function itThrowsExceptionWhenEmptyArray(): void
     {
         $selector = new SerializerSelector([]);
 
@@ -90,12 +94,12 @@ final class SerializerSelectorTest extends TestCase
         $selector->select();
     }
 
-    public function testCreateDefaultContainsBothSerializers(): void
+    #[Test]
+    public function itCreatesDefaultWithBothSerializers(): void
     {
         $selector = SerializerSelector::createDefault();
         $selected = $selector->select();
 
-        // Должен выбрать один из доступных сериализаторов
         self::assertInstanceOf(SerializerInterface::class, $selected);
 
         // Если igbinary доступен — выберет его (приоритет 100)
@@ -107,7 +111,8 @@ final class SerializerSelectorTest extends TestCase
         }
     }
 
-    public function testDefaultSelectorAlwaysHasAtLeastPhpSerializer(): void
+    #[Test]
+    public function itAlwaysHasAtLeastPhpSerializerInDefault(): void
     {
         $selector = SerializerSelector::createDefault();
 
@@ -117,7 +122,8 @@ final class SerializerSelectorTest extends TestCase
         self::assertTrue($selected->isAvailable());
     }
 
-    public function testPriorityOrderingWithEqualPriorities(): void
+    #[Test]
+    public function itHandlesEqualPriorities(): void
     {
         $serializer1 = $this->createMock(SerializerInterface::class);
         $serializer1->method('isAvailable')->willReturn(true);
@@ -135,7 +141,6 @@ final class SerializerSelectorTest extends TestCase
         $selected = $selector->select();
 
         // При одинаковом приоритете должен выбрать один из них
-        // (порядок зависит от стабильности сортировки)
         self::assertContains($selected, [$serializer1, $serializer2]);
     }
 }

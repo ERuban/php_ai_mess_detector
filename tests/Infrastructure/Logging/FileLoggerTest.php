@@ -22,18 +22,28 @@ final class FileLoggerTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Cleanup temp directory
+        // Cleanup temp directory recursively
         if (is_dir($this->tempDir)) {
-            $files = glob($this->tempDir . '/*');
-            if ($files !== false) {
-                foreach ($files as $file) {
-                    if (is_file($file)) {
-                        unlink($file);
-                    }
-                }
-            }
-            rmdir($this->tempDir);
+            $this->removeDirectory($this->tempDir);
         }
+    }
+
+    private function removeDirectory(string $dir): void
+    {
+        if (!is_dir($dir)) {
+            return;
+        }
+
+        $files = array_diff(scandir($dir) ?: [], ['.', '..']);
+        foreach ($files as $file) {
+            $path = $dir . '/' . $file;
+            if (is_dir($path)) {
+                $this->removeDirectory($path);
+            } else {
+                unlink($path);
+            }
+        }
+        rmdir($dir);
     }
 
     public function testWritesToFile(): void

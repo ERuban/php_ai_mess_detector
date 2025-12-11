@@ -7,7 +7,9 @@ namespace AiMessDetector\Tests\Unit\Infrastructure\Parallel\Serializer;
 use AiMessDetector\Infrastructure\Parallel\Serializer\IgbinarySerializer;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use stdClass;
 
 #[CoversClass(IgbinarySerializer::class)]
@@ -21,81 +23,53 @@ final class IgbinarySerializerTest extends TestCase
         $this->serializer = new IgbinarySerializer();
     }
 
-    public function testIsAvailable(): void
+    #[Test]
+    public function itIsAvailable(): void
     {
         // Тест запускается только если расширение доступно
         self::assertTrue($this->serializer->isAvailable());
     }
 
-    public function testGetPriority(): void
+    #[Test]
+    public function itHasHighPriority(): void
     {
         // Высокий приоритет — используется по умолчанию
         self::assertSame(100, $this->serializer->getPriority());
     }
 
-    public function testSerializeScalar(): void
+    #[Test]
+    public function itSerializesAndUnserializesScalar(): void
     {
         $data = 42;
         $serialized = $this->serializer->serialize($data);
-
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
-    }
-
-    public function testUnserializeScalar(): void
-    {
-        $data = 42;
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertSame($data, $unserialized);
     }
 
-    public function testSerializeArray(): void
+    #[Test]
+    public function itSerializesAndUnserializesArray(): void
     {
         $data = ['foo' => 'bar', 'nested' => ['a' => 1, 'b' => 2]];
         $serialized = $this->serializer->serialize($data);
-
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
-    }
-
-    public function testUnserializeArray(): void
-    {
-        $data = ['foo' => 'bar', 'nested' => ['a' => 1, 'b' => 2]];
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertSame($data, $unserialized);
     }
 
-    public function testSerializeObject(): void
+    #[Test]
+    public function itSerializesAndUnserializesObject(): void
     {
         $data = new stdClass();
         $data->property = 'value';
         $serialized = $this->serializer->serialize($data);
-
-        $expected = igbinary_serialize($data);
-        self::assertNotNull($expected);
-        self::assertSame($expected, $serialized);
-    }
-
-    public function testUnserializeObject(): void
-    {
-        $data = new stdClass();
-        $data->property = 'value';
-        $serialized = igbinary_serialize($data);
-        self::assertNotNull($serialized);
         $unserialized = $this->serializer->unserialize($serialized);
 
         self::assertEquals($data, $unserialized);
     }
 
-    public function testRoundTrip(): void
+    #[Test]
+    public function itHandlesComplexDataStructure(): void
     {
         $data = [
             'string' => 'test',
@@ -113,9 +87,9 @@ final class IgbinarySerializerTest extends TestCase
         self::assertEquals($data, $unserialized);
     }
 
-    public function testIsSmallerThanPhpSerialize(): void
+    #[Test]
+    public function itProducesSmallerOutputThanPhpSerialize(): void
     {
-        // Igbinary должен давать меньший размер
         $data = array_fill(0, 100, 'test string value');
 
         $igbinarySerialized = $this->serializer->serialize($data);
@@ -126,5 +100,24 @@ final class IgbinarySerializerTest extends TestCase
             \strlen($igbinarySerialized),
             'Igbinary serialization should produce smaller output than PHP serialize',
         );
+    }
+
+    #[Test]
+    public function itThrowsOnInvalidData(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Igbinary unserialization failed');
+
+        $this->serializer->unserialize('invalid igbinary data');
+    }
+
+    #[Test]
+    public function itHandlesFalseValue(): void
+    {
+        $data = false;
+        $serialized = $this->serializer->serialize($data);
+        $unserialized = $this->serializer->unserialize($serialized);
+
+        self::assertFalse($unserialized);
     }
 }

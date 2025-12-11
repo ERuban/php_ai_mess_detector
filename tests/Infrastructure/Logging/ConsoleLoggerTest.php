@@ -14,7 +14,7 @@ final class ConsoleLoggerTest extends TestCase
 {
     public function testLogsToOutput(): void
     {
-        $output = new BufferedOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_VERBOSE);
         $logger = new ConsoleLogger($output);
 
         $logger->info('Test message');
@@ -39,7 +39,7 @@ final class ConsoleLoggerTest extends TestCase
 
     public function testFormatsContext(): void
     {
-        $output = new BufferedOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_VERBOSE);
         $logger = new ConsoleLogger($output);
 
         $logger->info('Processing', ['file' => 'test.php', 'count' => 42]);
@@ -52,7 +52,7 @@ final class ConsoleLoggerTest extends TestCase
 
     public function testDifferentLogLevels(): void
     {
-        $output = new BufferedOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_DEBUG);
         $logger = new ConsoleLogger($output, LogLevel::DEBUG);
 
         $logger->debug('Debug message');
@@ -84,7 +84,7 @@ final class ConsoleLoggerTest extends TestCase
 
     public function testEmptyContext(): void
     {
-        $output = new BufferedOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_VERBOSE);
         $logger = new ConsoleLogger($output);
 
         $logger->info('Message without context');
@@ -98,7 +98,7 @@ final class ConsoleLoggerTest extends TestCase
 
     public function testTimestampIncluded(): void
     {
-        $output = new BufferedOutput();
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_VERBOSE);
         $logger = new ConsoleLogger($output);
 
         $logger->info('Test');
