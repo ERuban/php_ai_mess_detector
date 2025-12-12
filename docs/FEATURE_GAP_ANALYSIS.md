@@ -11,15 +11,15 @@
 
 ### Clean Code Rules
 
-| Правило | Описание | Приоритет |
-|---------|----------|-----------|
-| `BooleanArgumentFlag` | Обнаружение boolean флагов в аргументах методов | Средний |
-| `ElseExpression` | Использование `else` (предпочтение early return) | Низкий |
-| `StaticAccess` | Статические вызовы (нарушение DI) | Средний |
-| `UndefinedVariable` | Использование неопределённых переменных | Высокий |
-| `DuplicatedArrayKey` | Дублирование ключей в массивах | Средний |
-| `MissingImport` | Использование классов без use/import | Средний |
-| `ErrorControlOperator` | Использование `@` для подавления ошибок | Средний |
+| Правило | Описание | Приоритет | Статус |
+|---------|----------|-----------|--------|
+| `BooleanArgumentFlag` | Обнаружение boolean флагов в аргументах методов | Средний | ✅ `boolean-argument` |
+| `ElseExpression` | Использование `else` (предпочтение early return) | Низкий | |
+| `StaticAccess` | Статические вызовы (нарушение DI) | Средний | |
+| `UndefinedVariable` | Использование неопределённых переменных | Высокий | PHPStan |
+| `DuplicatedArrayKey` | Дублирование ключей в массивах | Средний | PHPStan |
+| `MissingImport` | Использование классов без use/import | Средний | PHPStan |
+| `ErrorControlOperator` | Использование `@` для подавления ошибок | Средний | ✅ `error-suppression` |
 
 ### Naming Rules
 
@@ -44,20 +44,20 @@
 
 ### Design Rules
 
-| Правило | Описание | Приоритет |
-|---------|----------|-----------|
-| `GotoStatement` | Использование `goto` | Высокий |
-| `EvalExpression` | Использование `eval()` | Высокий |
-| `ExitExpression` | Использование `exit()`/`die()` | Средний |
-| `CountInLoopExpression` | `count()` внутри условия цикла | Средний |
-| `DevelopmentCodeFragment` | `var_dump()`, `print_r()` в коде | Высокий |
-| `EmptyCatchBlock` | Пустые блоки catch | Высокий |
+| Правило | Описание | Приоритет | Статус |
+|---------|----------|-----------|--------|
+| `GotoStatement` | Использование `goto` | Высокий | ✅ `goto` |
+| `EvalExpression` | Использование `eval()` | Высокий | ✅ `eval` |
+| `ExitExpression` | Использование `exit()`/`die()` | Средний | ✅ `exit` |
+| `CountInLoopExpression` | `count()` внутри условия цикла | Средний | ✅ `count-in-loop` |
+| `DevelopmentCodeFragment` | `var_dump()`, `print_r()` в коде | Высокий | ✅ `debug-code` |
+| `EmptyCatchBlock` | Пустые блоки catch | Высокий | ✅ `empty-catch` |
 
 ### Controversial Rules
 
-| Правило | Описание | Приоритет |
-|---------|----------|-----------|
-| `Superglobals` | Прямой доступ к $_GET, $_POST и т.д. | Средний |
+| Правило | Описание | Приоритет | Статус |
+|---------|----------|-----------|--------|
+| `Superglobals` | Прямой доступ к $_GET, $_POST и т.д. | Средний | ✅ `superglobals` |
 | `CamelCaseClassName` | Имена классов в CamelCase | Низкий |
 | `CamelCaseMethodName` | Имена методов в camelCase | Низкий |
 | `CamelCasePropertyName` | Имена свойств в camelCase | Низкий |
@@ -87,9 +87,9 @@
 | Метрика | Описание | В AIMD |
 |---------|----------|--------|
 | `nop` | Number of Packages | Частично (namespace) |
-| `nof` | Number of Functions | ❌ |
-| `noi` | Number of Interfaces | ❌ |
-| `not` | Number of Traits | ❌ |
+| `nof` | Number of Functions | ✅ `functionCount` |
+| `noi` | Number of Interfaces | ✅ `interfaceCount` |
+| `not` | Number of Traits | ✅ `traitCount` |
 | `noam` | Number of Added Methods | ❌ |
 | `norm` | Number of Overwritten Methods | ❌ |
 
@@ -99,7 +99,7 @@
 |---------|----------|--------|
 | `hnt` | Hierarchy Nesting Level | ❌ |
 | `varsi` | Variances in Inheritance | ❌ |
-| `woc` | Weight of Class | ❌ |
+| `woc` | Weight of Class | ✅ `woc` |
 | `rcr` | Reverse Code Reference | ❌ |
 
 ### Форматы вывода
@@ -116,17 +116,17 @@
 
 ### Высокий приоритет (Quick Wins)
 
-1. **UnusedPrivateField / UnusedPrivateMethod** — часто востребовано
-2. **DevelopmentCodeFragment** — var_dump/print_r в продакшене
-3. **EmptyCatchBlock** — скрытые ошибки
-4. **GotoStatement / EvalExpression** — антипаттерны безопасности
+1. **UnusedPrivateField / UnusedPrivateMethod** — часто востребовано (требует data-flow анализа)
+2. ✅ **DevelopmentCodeFragment** — var_dump/print_r в продакшене — **РЕАЛИЗОВАНО** (правило `debug-code`)
+3. ✅ **EmptyCatchBlock** — скрытые ошибки — **РЕАЛИЗОВАНО** (правило `empty-catch`)
+4. ✅ **GotoStatement / EvalExpression** — антипаттерны безопасности — **РЕАЛИЗОВАНО** (правила `goto`, `eval`)
 
 ### Средний приоритет
 
-1. **BooleanArgumentFlag** — улучшает читаемость API
-2. **StaticAccess** — нарушение DI принципов
-3. **CountInLoopExpression** — производительность
-4. **Superglobals** — архитектурные нарушения
+1. ✅ **BooleanArgumentFlag** — улучшает читаемость API — **РЕАЛИЗОВАНО** (правило `boolean-argument`)
+2. **StaticAccess** — нарушение DI принципов (много исключений)
+3. ✅ **CountInLoopExpression** — производительность — **РЕАЛИЗОВАНО** (правило `count-in-loop`)
+4. ✅ **Superglobals** — архитектурные нарушения — **РЕАЛИЗОВАНО** (правило `superglobals`)
 
 ### Низкий приоритет (Optional)
 
@@ -150,3 +150,7 @@
 | Дата | Изменение |
 |------|-----------|
 | 2025-12-10 | Создан документ на основе сравнительного анализа |
+| 2025-12-11 | Реализованы Code Smell правила: goto, eval, exit, empty-catch, debug-code, error-suppression, count-in-loop, superglobals |
+| 2025-12-11 | Добавлена метрика functionCount (аналог nof из PDepend) |
+| 2025-12-11 | Добавлено правило boolean-argument (аналог BooleanArgumentFlag из PHPMD) |
+| 2025-12-11 | Добавлена метрика woc (Weight of Class из PDepend) |
