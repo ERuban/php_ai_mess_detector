@@ -24,6 +24,7 @@ use AiMessDetector\Core\Profiler\ProfilerHolder;
 use AiMessDetector\Core\Progress\NullProgressReporter;
 use AiMessDetector\Infrastructure\Cache\CacheFactory;
 use AiMessDetector\Infrastructure\Console\CliOptionsParser;
+use AiMessDetector\Infrastructure\Console\OutputHelper;
 use AiMessDetector\Infrastructure\Console\Progress\ConsoleProgressBar;
 use AiMessDetector\Infrastructure\Console\Progress\ProgressReporterHolder;
 use AiMessDetector\Infrastructure\Git\GitClient;
@@ -862,7 +863,7 @@ final class AnalyzeCommand extends Command
             ->filesSkipped($result->filesSkipped)
             ->duration($result->duration)
             ->build();
-        $output->write($formatter->format($report));
+        OutputHelper::write($output, $formatter->format($report));
 
         return $this->determineExitCode($violations);
     }

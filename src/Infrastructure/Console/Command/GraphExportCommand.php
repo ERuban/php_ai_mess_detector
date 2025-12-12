@@ -13,6 +13,7 @@ use AiMessDetector\Analysis\Discovery\FileDiscoveryInterface;
 use AiMessDetector\Core\Ast\FileParserInterface;
 use AiMessDetector\Core\Dependency\Dependency;
 use AiMessDetector\Core\Exception\ParseException;
+use AiMessDetector\Infrastructure\Console\OutputHelper;
 use InvalidArgumentException;
 use PhpParser\NodeTraverser;
 use Psr\Log\LoggerInterface;
@@ -180,7 +181,7 @@ final class GraphExportCommand extends Command
             $output->writeln(\sprintf('<info>Graph exported to %s</info>', $outputFile));
             $output->writeln(\sprintf('<comment>Render with: dot -Tpng %s -o graph.png</comment>', $outputFile));
         } else {
-            $output->write($content);
+            OutputHelper::write($output, $content);
         }
 
         return self::SUCCESS;
