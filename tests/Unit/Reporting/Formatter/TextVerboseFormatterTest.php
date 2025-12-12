@@ -47,9 +47,11 @@ No violations found.
 
 --------------------------------------------------
 Files: 42 analyzed, 0 skipped | Errors: 0 | Warnings: 0 | Time: 0.15s
+
 TEXT;
 
         self::assertSame($expected, $output);
+        self::assertStringEndsWith("\n", $output);
     }
 
     public function testFormatReportWithViolationsSortedBySeverity(): void
@@ -98,9 +100,11 @@ Violations:
 
 --------------------------------------------------
 Files: 42 analyzed, 1 skipped | Errors: 1 | Warnings: 1 | Time: 0.23s
+
 TEXT;
 
         self::assertSame($expected, $output);
+        self::assertStringEndsWith("\n", $output);
     }
 
     public function testFormatNamespaceLevelViolation(): void

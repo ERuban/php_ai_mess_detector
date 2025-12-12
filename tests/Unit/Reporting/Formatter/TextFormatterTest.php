@@ -38,7 +38,7 @@ final class TextFormatterTest extends TestCase
 
         $output = $this->formatter->format($report);
 
-        self::assertSame('0 error(s), 0 warning(s) in 42 file(s)', $output);
+        self::assertSame("0 error(s), 0 warning(s) in 42 file(s)\n", $output);
     }
 
     public function testFormatSingleViolation(): void
@@ -59,7 +59,7 @@ final class TextFormatterTest extends TestCase
 
         $output = $this->formatter->format($report);
 
-        $lines = explode("\n", $output);
+        $lines = explode("\n", rtrim($output, "\n"));
 
         self::assertCount(3, $lines);
         self::assertSame(
@@ -68,6 +68,7 @@ final class TextFormatterTest extends TestCase
         );
         self::assertSame('', $lines[1]);
         self::assertSame('1 error(s), 0 warning(s) in 1 file(s)', $lines[2]);
+        self::assertStringEndsWith("\n", $output);
     }
 
     public function testFormatMultipleViolations(): void
@@ -96,13 +97,14 @@ final class TextFormatterTest extends TestCase
 
         $output = $this->formatter->format($report);
 
-        $lines = explode("\n", $output);
+        $lines = explode("\n", rtrim($output, "\n"));
 
         self::assertCount(4, $lines);
         self::assertStringStartsWith('src/Service/UserService.php:42: error[cyclomatic-complexity]:', $lines[0]);
         self::assertStringStartsWith('src/Service/UserService.php:120: warning[cyclomatic-complexity]:', $lines[1]);
         self::assertSame('', $lines[2]);
         self::assertSame('1 error(s), 1 warning(s) in 1 file(s)', $lines[3]);
+        self::assertStringEndsWith("\n", $output);
     }
 
     public function testFormatClassLevelViolation(): void

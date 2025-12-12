@@ -48,7 +48,7 @@ final class TextVerboseFormatter implements FormatterInterface
         $lines[] = self::SEPARATOR_SINGLE;
         $lines[] = $this->formatSummary($report);
 
-        return implode("\n", $lines);
+        return implode("\n", $lines) . "\n";
     }
 
     public function getName(): string

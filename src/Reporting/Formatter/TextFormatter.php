@@ -36,7 +36,7 @@ final class TextFormatter implements FormatterInterface
         }
         $lines[] = $this->formatSummary($report);
 
-        return implode("\n", $lines);
+        return implode("\n", $lines) . "\n";
     }
 
     public function getName(): string
