@@ -28,6 +28,15 @@ use AiMessDetector\Metrics\Structure\RfcCollector;
 use AiMessDetector\Metrics\Structure\TccLccCollector;
 use AiMessDetector\Reporting\Formatter\FormatterRegistryInterface;
 use AiMessDetector\Rules\Architecture\CircularDependencyRule;
+use AiMessDetector\Rules\CodeSmell\BooleanArgumentRule;
+use AiMessDetector\Rules\CodeSmell\CountInLoopRule;
+use AiMessDetector\Rules\CodeSmell\DebugCodeRule;
+use AiMessDetector\Rules\CodeSmell\EmptyCatchRule;
+use AiMessDetector\Rules\CodeSmell\ErrorSuppressionRule;
+use AiMessDetector\Rules\CodeSmell\EvalRule;
+use AiMessDetector\Rules\CodeSmell\ExitRule;
+use AiMessDetector\Rules\CodeSmell\GotoRule;
+use AiMessDetector\Rules\CodeSmell\SuperglobalsRule;
 use AiMessDetector\Rules\Complexity\CognitiveComplexityRule;
 use AiMessDetector\Rules\Complexity\ComplexityRule;
 use AiMessDetector\Rules\Complexity\NpathComplexityRule;
@@ -332,6 +341,15 @@ final class ContainerFactoryTest extends TestCase
             CouplingRule::class,
             DistanceRule::class,
             CircularDependencyRule::class,
+            BooleanArgumentRule::class,
+            CountInLoopRule::class,
+            DebugCodeRule::class,
+            EmptyCatchRule::class,
+            ErrorSuppressionRule::class,
+            EvalRule::class,
+            ExitRule::class,
+            GotoRule::class,
+            SuperglobalsRule::class,
         ];
 
         $registeredClasses = $registry->getClasses();
