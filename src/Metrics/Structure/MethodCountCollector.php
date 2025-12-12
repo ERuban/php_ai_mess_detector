@@ -31,6 +31,7 @@ use SplFileInfo;
  * - propertyCountProtected: protected properties
  * - propertyCountPrivate: private properties
  * - promotedPropertyCount: constructor promoted properties (PHP 8+)
+ * - woc: Weight of Class (ratio of public methods to total methods, 0-100)
  *
  * Anonymous classes are ignored.
  */
@@ -55,6 +56,9 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
     private const METRIC_IS_READONLY = 'isReadonly';
     private const METRIC_IS_PROMOTED_PROPERTIES_ONLY = 'isPromotedPropertiesOnly';
     private const METRIC_IS_DATA_CLASS = 'isDataClass';
+
+    // PDepend WOC metric
+    private const METRIC_WOC = 'woc';
 
     public function __construct()
     {
@@ -88,6 +92,8 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
             self::METRIC_IS_READONLY,
             self::METRIC_IS_PROMOTED_PROPERTIES_ONLY,
             self::METRIC_IS_DATA_CLASS,
+            // PDepend WOC metric
+            self::METRIC_WOC,
         ];
     }
 
@@ -113,6 +119,12 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 - ($metrics->hasConstructor ? 1 : 0);
             $isDataClass = $nonAccessorMethods === 0;
 
+            // WOC = publicMethods / totalMethods (percentage 0-100)
+            // Higher WOC = more public surface, potentially less encapsulation
+            $woc = $metrics->methodCountTotal > 0
+                ? (int) round(($metrics->methodCountPublic / $metrics->methodCountTotal) * 100)
+                : 0;
+
             $bag = $bag
                 ->with(self::METRIC_METHOD_COUNT . ':' . $classFqn, $metrics->methodCount())
                 ->with(self::METRIC_METHOD_COUNT_TOTAL . ':' . $classFqn, $metrics->methodCountTotal)
@@ -129,7 +141,9 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 // RFC-008: Class characteristics for false positive reduction
                 ->with(self::METRIC_IS_READONLY . ':' . $classFqn, $metrics->isReadonly ? 1 : 0)
                 ->with(self::METRIC_IS_PROMOTED_PROPERTIES_ONLY . ':' . $classFqn, $isPromotedOnly ? 1 : 0)
-                ->with(self::METRIC_IS_DATA_CLASS . ':' . $classFqn, $isDataClass ? 1 : 0);
+                ->with(self::METRIC_IS_DATA_CLASS . ':' . $classFqn, $isDataClass ? 1 : 0)
+                // PDepend WOC metric
+                ->with(self::METRIC_WOC . ':' . $classFqn, $woc);
         }
 
         return $bag;
@@ -155,6 +169,11 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 - ($metrics->hasConstructor ? 1 : 0);
             $isDataClass = $nonAccessorMethods === 0;
 
+            // WOC = publicMethods / totalMethods (percentage 0-100)
+            $woc = $metrics->methodCountTotal > 0
+                ? (int) round(($metrics->methodCountPublic / $metrics->methodCountTotal) * 100)
+                : 0;
+
             $bag = (new MetricBag())
                 ->with(self::METRIC_METHOD_COUNT, $metrics->methodCount())
                 ->with(self::METRIC_METHOD_COUNT_TOTAL, $metrics->methodCountTotal)
@@ -171,7 +190,9 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 // RFC-008: Class characteristics for false positive reduction
                 ->with(self::METRIC_IS_READONLY, $metrics->isReadonly ? 1 : 0)
                 ->with(self::METRIC_IS_PROMOTED_PROPERTIES_ONLY, $isPromotedOnly ? 1 : 0)
-                ->with(self::METRIC_IS_DATA_CLASS, $isDataClass ? 1 : 0);
+                ->with(self::METRIC_IS_DATA_CLASS, $isDataClass ? 1 : 0)
+                // PDepend WOC metric
+                ->with(self::METRIC_WOC, $woc);
 
             $result[] = new ClassWithMetrics(
                 namespace: $metrics->namespace,
@@ -288,6 +309,23 @@ final class MethodCountCollector extends AbstractCollector implements ClassMetri
                 aggregations: [
                     SymbolLevel::Namespace_->value => [AggregationStrategy::Sum],
                     SymbolLevel::Project->value => [AggregationStrategy::Sum],
+                ],
+            ),
+            // PDepend WOC metric (percentage 0-100)
+            new MetricDefinition(
+                name: self::METRIC_WOC,
+                collectedAt: SymbolLevel::Class_,
+                aggregations: [
+                    SymbolLevel::Namespace_->value => [
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Min,
+                        AggregationStrategy::Max,
+                    ],
+                    SymbolLevel::Project->value => [
+                        AggregationStrategy::Average,
+                        AggregationStrategy::Min,
+                        AggregationStrategy::Max,
+                    ],
                 ],
             ),
         ];
