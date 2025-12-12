@@ -14,7 +14,7 @@ use PhpParser\Node;
 use SplFileInfo;
 
 /**
- * Collects class, interface, trait, and enum counts for files.
+ * Collects class, interface, trait, enum, and function counts for files.
  *
  * Metrics format:
  * - classCount:{path}
@@ -22,8 +22,10 @@ use SplFileInfo;
  * - interfaceCount:{path}
  * - traitCount:{path}
  * - enumCount:{path}
+ * - functionCount:{path}
  *
  * Anonymous classes are ignored.
+ * Only standalone functions are counted (not class methods).
  */
 final class ClassCountCollector extends AbstractCollector
 {
@@ -33,6 +35,7 @@ final class ClassCountCollector extends AbstractCollector
     private const METRIC_INTERFACE_COUNT = 'interfaceCount';
     private const METRIC_TRAIT_COUNT = 'traitCount';
     private const METRIC_ENUM_COUNT = 'enumCount';
+    private const METRIC_FUNCTION_COUNT = 'functionCount';
 
     public function __construct()
     {
@@ -55,6 +58,7 @@ final class ClassCountCollector extends AbstractCollector
             self::METRIC_INTERFACE_COUNT,
             self::METRIC_TRAIT_COUNT,
             self::METRIC_ENUM_COUNT,
+            self::METRIC_FUNCTION_COUNT,
         ];
     }
 
@@ -70,7 +74,8 @@ final class ClassCountCollector extends AbstractCollector
             ->with(self::METRIC_ABSTRACT_CLASS_COUNT, $this->visitor->getAbstractClassCount())
             ->with(self::METRIC_INTERFACE_COUNT, $this->visitor->getInterfaceCount())
             ->with(self::METRIC_TRAIT_COUNT, $this->visitor->getTraitCount())
-            ->with(self::METRIC_ENUM_COUNT, $this->visitor->getEnumCount());
+            ->with(self::METRIC_ENUM_COUNT, $this->visitor->getEnumCount())
+            ->with(self::METRIC_FUNCTION_COUNT, $this->visitor->getFunctionCount());
     }
 
     /**
@@ -111,6 +116,11 @@ final class ClassCountCollector extends AbstractCollector
             ),
             new MetricDefinition(
                 name: self::METRIC_ENUM_COUNT,
+                collectedAt: SymbolLevel::File,
+                aggregations: $aggregations,
+            ),
+            new MetricDefinition(
+                name: self::METRIC_FUNCTION_COUNT,
                 collectedAt: SymbolLevel::File,
                 aggregations: $aggregations,
             ),

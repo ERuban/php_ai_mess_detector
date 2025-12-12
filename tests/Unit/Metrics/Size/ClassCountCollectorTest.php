@@ -35,7 +35,7 @@ final class ClassCountCollectorTest extends TestCase
     public function testProvides(): void
     {
         self::assertSame(
-            ['classCount', 'abstractClassCount', 'interfaceCount', 'traitCount', 'enumCount'],
+            ['classCount', 'abstractClassCount', 'interfaceCount', 'traitCount', 'enumCount', 'functionCount'],
             $this->collector->provides(),
         );
     }
@@ -50,6 +50,7 @@ final class ClassCountCollectorTest extends TestCase
         self::assertSame(0, $metrics->get('interfaceCount'));
         self::assertSame(0, $metrics->get('traitCount'));
         self::assertSame(0, $metrics->get('enumCount'));
+        self::assertSame(0, $metrics->get('functionCount'));
     }
 
     public function testSingleClass(): void
@@ -223,6 +224,7 @@ PHP;
         self::assertSame(2, $metrics->get('interfaceCount'));
         self::assertSame(1, $metrics->get('traitCount'));
         self::assertSame(1, $metrics->get('enumCount'));
+        self::assertSame(0, $metrics->get('functionCount'));
     }
 
     public function testAnonymousClassIsIgnored(): void
@@ -305,6 +307,95 @@ PHP;
         $metrics = $this->collectMetrics($code);
 
         self::assertSame(2, $metrics->get('classCount'));
+    }
+
+    public function testStandaloneFunction(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App\Helpers;
+
+function calculateSum(int $a, int $b): int
+{
+    return $a + $b;
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(0, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('functionCount'));
+    }
+
+    public function testMultipleStandaloneFunctions(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App\Helpers;
+
+function add(int $a, int $b): int { return $a + $b; }
+function subtract(int $a, int $b): int { return $a - $b; }
+function multiply(int $a, int $b): int { return $a * $b; }
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(3, $metrics->get('functionCount'));
+    }
+
+    public function testClassMethodsNotCountedAsFunctions(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+class Calculator
+{
+    public function add(int $a, int $b): int
+    {
+        return $a + $b;
+    }
+
+    public function subtract(int $a, int $b): int
+    {
+        return $a - $b;
+    }
+}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(1, $metrics->get('classCount'));
+        self::assertSame(0, $metrics->get('functionCount'));
+    }
+
+    public function testMixedFunctionsAndClasses(): void
+    {
+        $code = <<<'PHP'
+<?php
+
+namespace App;
+
+function helperFunction(): void {}
+
+class Service
+{
+    public function method(): void {}
+}
+
+function anotherHelper(): void {}
+
+interface Contract {}
+PHP;
+
+        $metrics = $this->collectMetrics($code);
+
+        self::assertSame(1, $metrics->get('classCount'));
+        self::assertSame(1, $metrics->get('interfaceCount'));
+        self::assertSame(2, $metrics->get('functionCount'));
     }
 
     public function testReset(): void
@@ -455,7 +546,7 @@ PHP;
     {
         $definitions = $this->collector->getMetricDefinitions();
 
-        self::assertCount(5, $definitions);
+        self::assertCount(6, $definitions);
 
         $metricNames = array_map(fn($d) => $d->name, $definitions);
         self::assertContains('classCount', $metricNames);
@@ -463,6 +554,7 @@ PHP;
         self::assertContains('interfaceCount', $metricNames);
         self::assertContains('traitCount', $metricNames);
         self::assertContains('enumCount', $metricNames);
+        self::assertContains('functionCount', $metricNames);
 
         foreach ($definitions as $definition) {
             self::assertSame(SymbolLevel::File, $definition->collectedAt);

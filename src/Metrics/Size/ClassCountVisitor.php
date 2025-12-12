@@ -8,14 +8,16 @@ use AiMessDetector\Metrics\ResettableVisitorInterface;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Enum_;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Trait_;
 use PhpParser\NodeVisitorAbstract;
 
 /**
- * Visitor for counting classes, interfaces, traits, and enums.
+ * Visitor for counting classes, interfaces, traits, enums, and standalone functions.
  *
  * Ignores anonymous classes (Class_ nodes without a name).
+ * Counts only standalone functions (not class methods).
  */
 final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableVisitorInterface
 {
@@ -24,6 +26,7 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
     private int $interfaceCount = 0;
     private int $traitCount = 0;
     private int $enumCount = 0;
+    private int $functionCount = 0;
 
     public function reset(): void
     {
@@ -32,6 +35,7 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
         $this->interfaceCount = 0;
         $this->traitCount = 0;
         $this->enumCount = 0;
+        $this->functionCount = 0;
     }
 
     public function enterNode(Node $node): ?int
@@ -65,6 +69,12 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
             return null;
         }
 
+        if ($node instanceof Function_) {
+            ++$this->functionCount;
+
+            return null;
+        }
+
         return null;
     }
 
@@ -91,5 +101,10 @@ final class ClassCountVisitor extends NodeVisitorAbstract implements ResettableV
     public function getEnumCount(): int
     {
         return $this->enumCount;
+    }
+
+    public function getFunctionCount(): int
+    {
+        return $this->functionCount;
     }
 }
