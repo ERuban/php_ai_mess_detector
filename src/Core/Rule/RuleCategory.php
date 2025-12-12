@@ -13,4 +13,5 @@ enum RuleCategory: string
     case Maintainability = 'maintainability';
     case Coupling = 'coupling';
     case Architecture = 'architecture';
+    case CodeSmell = 'code-smell';
 }
