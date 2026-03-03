@@ -1,0 +1,14 @@
+* text=auto eol=lf
+
+*.phar binary
+
+*.php diff=php
+
+* export-ignore
+/bin/ -export-ignore
+/docs/ -export-ignore
+/docs/** -export-ignore
+/src/ -export-ignore
+/src/** -export-ignore
+/composer.json -export-ignore
+/README.md -export-ignore
